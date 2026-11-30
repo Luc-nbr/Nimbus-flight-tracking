@@ -197,6 +197,15 @@ export function parseAirLabs(body: Any, direction: Direction, timeZone: string |
 
 const timeOf = (f: BoardFlight) => f.revised ?? f.scheduled ?? f.actual ?? "";
 
+/** Flights whose most relevant time is at or after `since` (flights without a time are kept). */
+export function since(list: BoardFlight[], since: Date): BoardFlight[] {
+  const cut = since.toISOString();
+  return list.filter((f) => {
+    const t = f.actual ?? f.revised ?? f.scheduled;
+    return !t || t >= cut;
+  });
+}
+
 /** Sort by the most relevant time; drop codeshare duplicates of the same callsign and time. */
 export function tidy(list: BoardFlight[]): BoardFlight[] {
   const seen = new Set<string>();

@@ -1,7 +1,7 @@
 // Run: node --import tsx --test supabase/functions/airport-board/test/normalize.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adbTime, fromOpenSky, localToUtc, parseAeroDataBox, parseAirLabs, tidy } from "../normalize.ts";
+import { adbTime, fromOpenSky, localToUtc, parseAeroDataBox, parseAirLabs, since, tidy } from "../normalize.ts";
 
 // Shaped after AeroDataBox's OpenAPI AirportFidsContract / AirportFlightContract.
 const adb = {
@@ -139,4 +139,18 @@ test("AirLabs status maps to the board vocabulary", () => {
   assert.equal(one("active", "departures"), "Departed");
   assert.equal(one("active", "arrivals"), "EnRoute");
   assert.equal(one("landed", "arrivals"), "Arrived");
+});
+
+test("since keeps flights from the cut-off on, and flights without a time", () => {
+  const l = parseAirLabs(
+    [
+      { flight_iata: "OLD1", dep_time_utc: "2026-11-30 18:00" },
+      { flight_iata: "DEP2", dep_time_utc: "2026-11-30 18:00", dep_actual_utc: "2026-11-30 21:30" },
+      { flight_iata: "NEW3", dep_time_utc: "2026-11-30 22:30" },
+      { flight_iata: "NONE" },
+    ],
+    "departures",
+    "UTC",
+  );
+  assert.deepEqual(since(l, new Date("2026-11-30T21:00:00Z")).map((f) => f.number), ["DEP2", "NEW3", "NONE"]);
 });

@@ -13,7 +13,7 @@
 //
 // Results are cached per airport in public.airport_board_cache, so every
 // pilot looking at the same airport shares one upstream call: AeroDataBox
-// for 15 minutes, AirLabs for 30 (AIRLABS_TTL_MINUTES), OpenSky for 6 hours.
+// for 15 minutes, AirLabs for 2 hours (AIRLABS_TTL_MINUTES), OpenSky for 6 hours.
 // Every upstream call has a time limit (AIRPORT_BOARD_TIMEOUT_MS), so a slow
 // or unreachable source can never hold the board up. Keys never leave the server.
 
@@ -22,6 +22,7 @@ import {
   fromOpenSky,
   parseAeroDataBox,
   parseAirLabs,
+  since,
   tidy,
   type BoardAirport,
   type BoardFlight,
@@ -34,7 +35,11 @@ const ADB_KEY = Deno.env.get("AERODATABOX_API_KEY") ?? "";
 const AIRLABS_BASE = Deno.env.get("AIRLABS_BASE_URL") ?? "https://airlabs.co/api/v9";
 const AIRLABS_KEY = Deno.env.get("AIRLABS_API_KEY") ?? "";
 // Free AirLabs keys return at most 50 results per request.
-const AIRLABS_LIMIT = Deno.env.get("AIRLABS_LIMIT") ?? "50";
+const AIRLABS_LIMIT = String(Number(Deno.env.get("AIRLABS_LIMIT")) || 50);
+// Pages per direction per refresh: each page is one AirLabs request.
+const AIRLABS_MAX_PAGES = Math.max(1, Number(Deno.env.get("AIRLABS_MAX_PAGES")) || 4);
+// Stop paging once this many flights from now on are in.
+const AIRLABS_MIN_UPCOMING = Number(Deno.env.get("AIRLABS_MIN_UPCOMING")) || 20;
 const OSKY_BASE = Deno.env.get("OPENSKY_BASE_URL") ?? "https://opensky-network.org/api";
 const OSKY_TOKEN_URL =
   Deno.env.get("OPENSKY_TOKEN_URL") ?? "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token";
@@ -43,7 +48,8 @@ const OSKY_SECRET = Deno.env.get("OPENSKY_CLIENT_SECRET") ?? "";
 
 const TIMEOUT_MS = Number(Deno.env.get("AIRPORT_BOARD_TIMEOUT_MS")) || 8_000;
 const ADB_TTL_MS = 15 * 60_000;
-const AIRLABS_TTL_MS = (Number(Deno.env.get("AIRLABS_TTL_MINUTES")) || 30) * 60_000;
+// AirLabs free plan: 1,000 requests a month, and one refresh costs up to 2 x AIRLABS_MAX_PAGES.
+const AIRLABS_TTL_MS = (Number(Deno.env.get("AIRLABS_TTL_MINUTES")) || 120) * 60_000;
 const OSKY_TTL_MS = 6 * 3600_000;
 
 const cors = {
@@ -176,14 +182,33 @@ async function loadAirLabs(icao: string): Promise<Board> {
   // AirLabs knows most airports by IATA code; fall back to ICAO.
   const key = here?.iata_code ? "iata" : "icao";
   const code = here?.iata_code ?? icao;
+  const now = Date.now();
+  const recent = new Date(now - 60 * 60_000); // same look-back as AeroDataBox
+  const nowIso = new Date(now).toISOString();
+  const upcoming = (l: BoardFlight[]) => l.filter((f) => (f.revised ?? f.scheduled ?? "") >= nowIso).length;
+  // AirLabs starts its list well before now and a page holds few flights (50 on
+  // the free plan, codeshares included), so page on until enough flights from
+  // now on are in, AirLabs has no more, or AIRLABS_MAX_PAGES is reached.
   const get = async (direction: Direction) => {
     const side = direction === "departures" ? "dep" : "arr";
-    const params = new URLSearchParams({ [`${side}_${key}`]: code, limit: AIRLABS_LIMIT, api_key: AIRLABS_KEY });
-    const res = await upstream("AirLabs", `${AIRLABS_BASE}/schedules?${params}`);
-    const body = await res.json().catch(() => null);
-    if (body?.error) throw new Error(`AirLabs ${body.error.code ?? res.status}${body.error.message ? `: ${body.error.message}` : ""}`);
-    if (!res.ok) throw new Error(`AirLabs ${res.status}`);
-    return parseAirLabs(body, direction, timeZone);
+    const flights: BoardFlight[] = [];
+    for (let page = 0; page < AIRLABS_MAX_PAGES; page++) {
+      const params = new URLSearchParams({
+        [`${side}_${key}`]: code,
+        limit: AIRLABS_LIMIT,
+        offset: String(page * Number(AIRLABS_LIMIT)),
+        api_key: AIRLABS_KEY,
+      });
+      const res = await upstream("AirLabs", `${AIRLABS_BASE}/schedules?${params}`);
+      const body = await res.json().catch(() => null);
+      if (body?.error) throw new Error(`AirLabs ${body.error.code ?? res.status}${body.error.message ? `: ${body.error.message}` : ""}`);
+      if (!res.ok) throw new Error(`AirLabs ${res.status}`);
+      flights.push(...parseAirLabs(body, direction, timeZone));
+      const items = Array.isArray(body) ? body : Array.isArray(body?.response) ? body.response : [];
+      const hasMore = typeof body?.request?.has_more === "boolean" ? body.request.has_more : items.length >= Number(AIRLABS_LIMIT);
+      if (!hasMore || upcoming(flights) >= AIRLABS_MIN_UPCOMING) break;
+    }
+    return since(flights, recent);
   };
   const [departures, arrivals] = await Promise.all([get("departures"), get("arrivals")]);
   return enrich({ departures, arrivals });

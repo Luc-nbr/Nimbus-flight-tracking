@@ -91,15 +91,21 @@ Design decisions are documented in [docs/design-system.md](docs/design-system.md
 
    Other secrets the function reads: `AERODATABOX_API_KEY`,
    `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, and the tuning values
-   `AIRLABS_TTL_MINUTES` (default 30), `AIRLABS_LIMIT` (results per request,
-   default 50, the free plan's maximum) and `AIRPORT_BOARD_TIMEOUT_MS`
-   (time limit per upstream call, default 8000).
+   `AIRLABS_TTL_MINUTES` (cache time, default 120), `AIRLABS_LIMIT` (results
+   per request, default 50, the free plan's maximum), `AIRLABS_MAX_PAGES`
+   (pages per direction per refresh, default 4), `AIRLABS_MIN_UPCOMING` (stop
+   paging once this many upcoming flights are in, default 20) and
+   `AIRPORT_BOARD_TIMEOUT_MS` (time limit per upstream call, default 8000).
+
+   AirLabs' free plan allows 1,000 requests a month. One board refresh costs
+   2 to 2 × `AIRLABS_MAX_PAGES` requests (departures and arrivals), and the
+   cache makes that at most one refresh per airport per `AIRLABS_TTL_MINUTES`.
 
    ```bash
    npx supabase functions deploy airport-board
    ```
 
-   Results are cached per airport (AeroDataBox 15 min, AirLabs 30 min,
+   Results are cached per airport (AeroDataBox 15 min, AirLabs 2 h,
    OpenSky 6 h), so all pilots share the same calls.
 
 ## 2. Build the app

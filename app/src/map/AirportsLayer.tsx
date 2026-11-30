@@ -1,3 +1,4 @@
+import { palette } from "../lib/palette";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { supabase } from "../lib/supabase";
@@ -82,7 +83,7 @@ export function AirportsLayer() {
           "text-anchor": "top",
           "text-optional": true,
         },
-        paint: { "text-color": "#cbd5e1", "text-halo-color": "#0f172a", "text-halo-width": 1.2, "icon-opacity": 1 },
+        paint: { "text-color": palette.labelText, "text-halo-color": palette.halo, "text-halo-width": 1.2, "icon-opacity": 1 },
       },
     ],
     { onClick: (e) => navigate(`/airports/${e.features?.[0]?.properties?.ident}`) },

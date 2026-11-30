@@ -70,7 +70,7 @@ export function Community() {
   const [tab, setTab] = useState<Tab>("feed");
   const { data: following } = useFollowing(me);
   const { data: flights, isLoading } = useFlightList(tab, following, me);
-  const { data: airports } = useAirports((flights ?? []).flatMap((f) => [f.departure_icao, f.arrival_icao]));
+  const { data: airports } = useAirports((flights ?? []).flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
   const routes = useMemo(
     () => (flights ?? []).filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! })),
     [flights],

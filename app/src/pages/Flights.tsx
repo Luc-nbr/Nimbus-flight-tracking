@@ -22,7 +22,7 @@ export function Flights() {
   const all = useMemo(() => flights ?? [], [flights]);
   const completed = all.filter((f) => f.status === "completed");
   const totalNm = completed.reduce((s, f) => s + (f.distance_nm ?? 0), 0);
-  const { data: airports } = useAirports(all.flatMap((f) => [f.departure_icao, f.arrival_icao]));
+  const { data: airports } = useAirports(all.flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
 
   const visible = useMemo(() => {
     const term = q.trim().toLowerCase();

@@ -20,7 +20,7 @@ export function Pilot() {
   const { data: stats } = usePilotStats(pilot?.id);
   const { data: counts } = useFollowCounts(pilot?.id);
   const { data: following } = useFollowing(session?.user.id);
-  const { data: airports } = useAirports(flights.flatMap((f) => [f.departure_icao, f.arrival_icao]));
+  const { data: airports } = useAirports(flights.flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
   const routes = useMemo(
     () => flights.filter((f) => f.status === "completed" && f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! })),
     [flights],
@@ -78,7 +78,7 @@ export function Pilot() {
             <StatsGrid stats={stats} />
           </div>
           <div className="space-y-2 px-3 pb-3">
-            <div className="px-1 text-micro font-medium uppercase tracking-wide text-muted">Recent flights</div>
+            <div className="px-1 text-body text-text">Recent flights</div>
             {flights.length === 0 && <Empty title="No public flights yet" />}
             {flights.slice(0, 30).map((f) => (
               <FlightCard key={f.id} flight={f} airports={airports} />

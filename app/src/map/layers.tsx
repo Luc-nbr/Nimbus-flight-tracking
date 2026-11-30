@@ -1,5 +1,6 @@
 import { Popup } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { palette } from "../lib/palette";
 import { ALTITUDE_COLOR, EMPTY_FC, altitudeCurtain, altitudeSegments, boundsOf, deadReckon, greatCircle, unwrap } from "../lib/map";
 import { useLayers } from "../lib/networks";
 import type { TrafficTarget } from "../lib/networks";
@@ -89,7 +90,7 @@ export function TrafficLayer({
           "text-anchor": "top",
           "text-optional": true,
         },
-        paint: { "text-color": "#f8fafc", "text-halo-color": "#0f172a", "text-halo-width": 1.5 },
+        paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 1.5 },
       },
     ],
     { onClick: (e) => onSelect?.(e.features?.[0]?.properties?.id as string) },
@@ -148,10 +149,10 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
   }, [map, follow, sample, terrain3d]);
 
   useGeoJsonLayer("own-planned", planned, [
-    { id: "own-planned", type: "line", paint: { "line-color": "#94a3b8", "line-width": 1.5, "line-dasharray": [2, 2] } },
+    { id: "own-planned", type: "line", paint: { "line-color": palette.labelText, "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
   ]);
   useGeoJsonLayer("own-trail", flown, [
-    { id: "own-trail", type: "line", layout: { "line-cap": "round" }, paint: { "line-color": ALTITUDE_COLOR as never, "line-width": 3 } },
+    { id: "own-trail", type: "line", layout: { "line-cap": "round" }, paint: { "line-color": palette.accent, "line-width": 3 } },
   ]);
   useGeoJsonLayer("own-plane", plane, [
     {
@@ -231,7 +232,7 @@ export function RoutesLayer({
       id: "routes",
       type: "line",
       paint: {
-        "line-color": ["case", ["get", "hl"], "#22c55e", "#f8fafc"],
+        "line-color": ["case", ["get", "hl"], palette.accent, palette.text],
         "line-width": ["case", ["get", "hl"], 2.5, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]],
         "line-opacity": ["case", ["get", "hl"], 1, 0.55],
       },
@@ -251,7 +252,7 @@ export function RoutesLayer({
         "text-anchor": "top",
         "text-optional": true,
       },
-      paint: { "text-color": "#f8fafc", "text-halo-color": "#0f172a", "text-halo-width": 1.5 },
+      paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 1.5 },
     },
   ]);
 
@@ -301,10 +302,10 @@ export function TrackLayer({
   );
 
   useGeoJsonLayer("track-planned", plan, [
-    { id: "track-planned", type: "line", paint: { "line-color": "#94a3b8", "line-width": 1.5, "line-dasharray": [2, 2] } },
+    { id: "track-planned", type: "line", paint: { "line-color": palette.labelText, "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
   ]);
   useGeoJsonLayer("track", segments, [
-    { id: "track", type: "line", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ALTITUDE_COLOR as never, "line-width": 3.5 } },
+    { id: "track", type: "line", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": palette.accent, "line-width": 3.5 } },
   ]);
   useGeoJsonLayer("track-plane", plane, [
     {
@@ -350,7 +351,7 @@ export function AirportFocus({ airport }: { airport: Airport | null | undefined 
     title.style.fontWeight = "600";
     title.textContent = `${airport.ident}${airport.iata_code ? ` / ${airport.iata_code}` : ""}`;
     const sub = document.createElement("div");
-    sub.style.cssText = "font-size:12px;color:#94a3b8";
+    sub.style.cssText = `font-size:12px;color:${palette.muted}`;
     sub.textContent = `${airport.name} · ${[airport.municipality, airport.iso_country].filter(Boolean).join(", ")}`;
     box.append(title, sub);
     const popup = new Popup({ closeOnClick: true, offset: 10 }).setLngLat([airport.longitude, airport.latitude]).setDOMContent(box).addTo(map);
@@ -413,7 +414,7 @@ export function NetworkLayer({
           "text-anchor": "top",
           "text-optional": true,
         },
-        paint: { "text-color": "#cbd5e1", "text-halo-color": "#0f172a", "text-halo-width": 1.2 },
+        paint: { "text-color": palette.labelText, "text-halo-color": palette.halo, "text-halo-width": 1.2 },
       },
     ],
     {

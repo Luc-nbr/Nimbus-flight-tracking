@@ -28,13 +28,13 @@ export function LayerBar({ items }: { items: LayerInfo[] }) {
   return (
     <div className="pointer-events-none absolute right-3 top-3 z-10 flex items-start gap-2">
       {active.length > 0 && (
-        <ul className="pointer-events-auto w-56 space-y-1.5 rounded-sm border border-edge/60 bg-panel/85 p-2.5 backdrop-blur-md" aria-label="Map legend">
+        <ul className="pointer-events-auto w-56 space-y-1.5 rounded-xl border border-white/[0.06] bg-panel/95 p-3 backdrop-blur-md" aria-label="Map legend">
           {active.map((i) => {
             const age = i.updatedAt !== undefined ? ageLabel(i.updatedAt) : null;
             return (
               <li key={i.key} className="text-micro">
                 <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 shrink-0" style={{ background: i.color }} aria-hidden="true" />
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: i.color }} aria-hidden="true" />
                   <span className="flex-1 text-text">{i.name}</span>
                   <span className="tabular text-text">{i.count ?? 0}</span>
                 </div>
@@ -46,7 +46,7 @@ export function LayerBar({ items }: { items: LayerInfo[] }) {
           })}
         </ul>
       )}
-      <div className="pointer-events-auto flex flex-col overflow-hidden rounded-sm border border-edge/60 bg-panel/85 backdrop-blur-md" role="toolbar" aria-label="Map layers">
+      <div className="pointer-events-auto flex flex-col overflow-hidden rounded-xl border border-white/[0.06] bg-panel/95 backdrop-blur-md" role="toolbar" aria-label="Map layers">
         {items.map((i) => {
           const on = layers[i.key];
           return (
@@ -58,7 +58,7 @@ export function LayerBar({ items }: { items: LayerInfo[] }) {
               aria-label={`${on ? "Hide" : "Show"} ${i.name}`}
               className={`tabular relative grid h-10 w-11 cursor-pointer place-items-center border-b border-line text-[10px] last:border-b-0 ${on ? "text-text" : "text-muted hover:text-text"}`}
             >
-              {on && <span className="absolute bottom-1.5 left-0 top-1.5 w-[3px]" style={{ background: i.color }} aria-hidden="true" />}
+              {on && <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full" style={{ background: i.color }} aria-hidden="true" />}
               {i.code}
             </button>
           );

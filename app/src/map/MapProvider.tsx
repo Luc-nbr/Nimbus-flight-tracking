@@ -5,6 +5,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MAP_STYLE, addCameraIcon, addAirportIcon, addPlaneIcon, tuneDarkStyle } from "../lib/map";
+import { palette } from "../lib/palette";
 
 setWorkerUrl(workerUrl);
 
@@ -37,16 +38,16 @@ export function MapProvider({ children }: { children: ReactNode }) {
     m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     m.on("load", () => {
       tuneDarkStyle(m);
-      addPlaneIcon(m, "nimbus-plane", "#f8fafc");
-      addPlaneIcon(m, "nimbus-plane-own", "#22c55e");
-      addPlaneIcon(m, "nimbus-plane-selected", "#22c55e");
-      addPlaneIcon(m, "nimbus-plane-track", "#22c55e");
-      addPlaneIcon(m, "nimbus-plane-vatsim", "#38bdf8");
-      addPlaneIcon(m, "nimbus-plane-ivao", "#a78bfa");
-      addPlaneIcon(m, "nimbus-plane-ai", "#94a3b8");
+      addPlaneIcon(m, "nimbus-plane", palette.planeOther);
+      addPlaneIcon(m, "nimbus-plane-own", palette.plane);
+      addPlaneIcon(m, "nimbus-plane-selected", palette.plane);
+      addPlaneIcon(m, "nimbus-plane-track", palette.plane);
+      addPlaneIcon(m, "nimbus-plane-vatsim", palette.vatsim);
+      addPlaneIcon(m, "nimbus-plane-ivao", palette.ivao);
+      addPlaneIcon(m, "nimbus-plane-ai", palette.ai);
       addCameraIcon(m);
-      addAirportIcon(m, "nimbus-airport", "#ac739a");
-      addAirportIcon(m, "nimbus-airport-hl", "#e3a9d0");
+      addAirportIcon(m, "nimbus-airport", palette.airport);
+      addAirportIcon(m, "nimbus-airport-hl", palette.airportHighlight);
       setMap(m);
     });
     (window as unknown as { __nimbusMap?: MlMap }).__nimbusMap = m;

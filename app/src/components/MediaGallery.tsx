@@ -132,7 +132,7 @@ function Lightbox({
 
   // Portal to <body>: the glass panels' backdrop-filter would otherwise trap a fixed overlay.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#0b1222]/95 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Screenshot viewer">
+    <div className="fixed inset-0 z-50 flex flex-col bg-bg/95 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Screenshot viewer">
       <div className="flex items-center justify-between border-b border-line px-4 py-2">
         <span className="label">
           {index + 1} / {media.length}

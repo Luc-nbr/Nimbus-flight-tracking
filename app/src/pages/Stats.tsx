@@ -1,3 +1,4 @@
+import { chartTooltip, palette } from "../lib/palette";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { StatsGrid } from "../components/StatsGrid";
@@ -10,7 +11,7 @@ import type { FlightWithPilot } from "../lib/types";
 import { RoutesLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
 
-const tooltip = { contentStyle: { background: "#1b2336", border: "1px solid #2a3448", borderRadius: 2, fontSize: 12 }, cursor: { fill: "#252a35" } };
+const tooltip = chartTooltip;
 
 function top<T extends string>(values: (T | null)[], n = 5) {
   const m = new Map<T, number>();
@@ -99,36 +100,36 @@ export function Stats() {
             <div className="space-y-5 p-4">
               <StatsGrid stats={stats} />
               <section>
-                <h3 className="mb-2 text-micro font-medium uppercase tracking-wide text-muted">Hours per month</h3>
+                <h3 className="mb-2 text-body text-text">Hours per month</h3>
                 <div className="h-40">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={months} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                      <CartesianGrid stroke="#2a3448" strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="month" stroke="#94a3b8" fontSize={10} />
-                      <YAxis stroke="#94a3b8" fontSize={10} />
+                      <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="month" stroke={palette.muted} fontSize={10} />
+                      <YAxis stroke={palette.muted} fontSize={10} />
                       <Tooltip {...tooltip} formatter={(v) => [`${v} h`, "Block time"]} />
-                      <Bar dataKey="hours" fill="#22c55e" radius={0} />
+                      <Bar dataKey="hours" fill={palette.accent} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </section>
               <section>
-                <h3 className="mb-2 text-micro font-medium uppercase tracking-wide text-muted">Landing rates (fpm)</h3>
+                <h3 className="mb-2 text-body text-text">Landing rates (fpm)</h3>
                 <div className="h-32">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={landings} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                      <CartesianGrid stroke="#2a3448" strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="label" stroke="#94a3b8" fontSize={10} />
-                      <YAxis stroke="#94a3b8" fontSize={10} allowDecimals={false} />
+                      <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="label" stroke={palette.muted} fontSize={10} />
+                      <YAxis stroke={palette.muted} fontSize={10} allowDecimals={false} />
                       <Tooltip {...tooltip} formatter={(v) => [v, "Landings"]} />
-                      <Bar dataKey="count" fill="#f8fafc" radius={0} />
+                      <Bar dataKey="count" fill={palette.text} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </section>
               <div className="grid grid-cols-2 gap-4 text-body">
                 <section>
-                  <h3 className="mb-2 text-micro font-medium uppercase tracking-wide text-muted">Top aircraft</h3>
+                  <h3 className="mb-2 text-body text-text">Top aircraft</h3>
                   {top(done.map((f) => f.aircraft_icao ?? f.aircraft_title)).map(([k, n]) => (
                     <div key={k} className="flex justify-between py-0.5">
                       <span className="truncate">{k}</span>
@@ -137,7 +138,7 @@ export function Stats() {
                   ))}
                 </section>
                 <section>
-                  <h3 className="mb-2 text-micro font-medium uppercase tracking-wide text-muted">Top airports</h3>
+                  <h3 className="mb-2 text-body text-text">Top airports</h3>
                   {top(done.flatMap((f) => [f.departure_icao, f.arrival_icao])).map(([k, n]) => (
                     <div key={k} className="flex justify-between py-0.5">
                       <span>{k}</span>
@@ -147,7 +148,7 @@ export function Stats() {
                 </section>
               </div>
               <section className="text-body">
-                <h3 className="mb-2 text-micro font-medium uppercase tracking-wide text-muted">Simulators</h3>
+                <h3 className="mb-2 text-body text-text">Simulators</h3>
                 {top(done.map((f) => f.sim)).map(([k, n]) => (
                   <div key={k} className="flex justify-between py-0.5">
                     <span>{SIM_LABEL[k] ?? k}</span>

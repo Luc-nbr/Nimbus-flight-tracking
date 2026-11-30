@@ -52,3 +52,35 @@ export const BackIcon = (p: SVGProps<SVGSVGElement>) => (
 export const LayersIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 13 9 5 9-5" /></svg>
 );
+/** Filled aircraft seen from above, nose to the right (for route lines). */
+export const PlaneSolid = (p: SVGProps<SVGSVGElement>) => (
+  <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" {...p}>
+    <path d="M21.5 12c0-.8-.7-1.4-1.5-1.4h-5.2L9.6 3h-2l2.6 7.6H5.4L3.6 8.2H2l1.1 3.8L2 15.8h1.6l1.8-2.4h4.8L7.6 21h2l5.2-7.6H20c.8 0 1.5-.6 1.5-1.4z" />
+  </svg>
+);
+export const FollowIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="6.5" />
+    <circle cx="12" cy="12" r="2" />
+    <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+  </svg>
+);
+export const ShareIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />
+    <path d="M5 12v7.5h14V12" />
+  </svg>
+);
+export const UserIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="8" r="3.8" />
+    <path d="M4.5 20.5c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6" />
+  </svg>
+);
+export const RouteIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <circle cx="6" cy="18" r="2.2" />
+    <circle cx="18" cy="6" r="2.2" />
+    <path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8" />
+  </svg>
+);

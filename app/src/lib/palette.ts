@@ -1,0 +1,35 @@
+/**
+ * Colours for places that cannot read CSS variables: MapLibre paint, canvas
+ * icons and Recharts. Keep in sync with the tokens in styles.css.
+ */
+export const palette = {
+  background: "#0e0e0f",
+  chrome: "#0b0b0c",
+  card: "#161617",
+  tile: "#202022",
+  tileStrong: "#2a2a2d",
+  divider: "#2a2a2d",
+  border: "#3a3a3e",
+  text: "#f4f4f5",
+  muted: "#9a9aa0",
+  accent: "#ff6b3d", // routes, progress, selection
+  highlight: "#f5b82e", // flight numbers, the route badge
+  good: "#4ade80",
+  caution: "#f59e0b",
+  bad: "#ef4444",
+  plane: "#f4f4f5", // Nimbus traffic and the selected aircraft
+  planeOther: "#b9b9be",
+  vatsim: "#38bdf8",
+  ivao: "#a78bfa",
+  ai: "#9a9aa0",
+  airport: "#c58fb4",
+  airportHighlight: "#f0c4e2",
+  halo: "#0b0b0c",
+  labelText: "#d4d4d8",
+} as const;
+
+/** Recharts tooltip in the app's colours. */
+export const chartTooltip = {
+  contentStyle: { background: palette.tile, border: `1px solid ${palette.divider}`, borderRadius: 10, fontSize: 12, fontFamily: "JetBrains Mono, monospace" },
+  cursor: { fill: "rgb(255 255 255 / 0.04)" },
+};

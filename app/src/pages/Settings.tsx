@@ -9,7 +9,7 @@ import { Panel, PanelStack } from "../shell/Panel";
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="space-y-3 border-b border-line p-4 last:border-b-0">
-      <h3 className="text-micro font-semibold uppercase tracking-wide text-muted">{title}</h3>
+      <h3 className="text-body text-text">{title}</h3>
       {children}
     </section>
   );
@@ -76,7 +76,7 @@ function ProfileForm() {
         <textarea value={form.bio} onChange={set("bio")} rows={3} maxLength={500} className={inputClass} />
       </Field>
       <label className="flex items-center gap-2 text-body">
-        <input type="checkbox" checked={form.is_public} onChange={(e) => setForm({ ...form, is_public: e.target.checked })} className="accent-[#22c55e]" />
+        <input type="checkbox" checked={form.is_public} onChange={(e) => setForm({ ...form, is_public: e.target.checked })} className="accent-[#ff6b3d]" />
         Public profile (others can see your profile, flights and live position)
       </label>
       <div className="flex items-center gap-3">
@@ -132,7 +132,7 @@ function TrackerForm() {
         </Field>
       </div>
       <label className="flex items-center gap-2 text-body">
-        <input type="checkbox" checked={s.publicFlights} onChange={(e) => update({ publicFlights: e.target.checked })} className="accent-[#22c55e]" />
+        <input type="checkbox" checked={s.publicFlights} onChange={(e) => update({ publicFlights: e.target.checked })} className="accent-[#ff6b3d]" />
         New flights are public
       </label>
       <div className="flex items-center gap-3">

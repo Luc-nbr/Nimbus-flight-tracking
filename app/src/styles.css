@@ -1,42 +1,42 @@
 @import "tailwindcss";
 
 /*
- * Nimbus design tokens. Source: ui-ux-pro-max design-system search
- * ("real-time monitoring dashboard dark mode") -> pattern Real-Time / Operations,
- * palette "Dark tech + status green", typography "Dashboard Data"
- * (Fira Code for headings and data, Fira Sans for text), style Dark Mode with
- * glass panels over the map. See docs/design-system.md.
+ * Nimbus design tokens. Graphite cards over a darkened satellite map, one
+ * orange accent for routes, progress and selection, amber for flight numbers,
+ * and a single monospace face (JetBrains Mono) for text and data alike.
+ * JS-side copies (map, charts) live in src/lib/palette.ts. See docs/design-system.md.
  */
 :root {
-  /* semantic colours (ui-ux-pro-max palette) */
-  --background: #0f172a;
-  --chrome: #0b1222; /* title bar and rail, one step below background */
-  --card: #1b2336;
-  --muted: #272f42;
-  --border: #475569;
-  --divider: #2a3448;
-  --foreground: #f8fafc;
-  --muted-foreground: #94a3b8; /* 7.2:1 on --card */
-  --primary: #1e293b;
-  --accent: #22c55e;
-  --accent-strong: #4ade80;
-  --on-accent: #0f172a;
+  --background: #0e0e0f;
+  --chrome: #0b0b0c; /* title bar and rail */
+  --card: #161617; /* panels and cards */
+  --muted: #202022; /* tiles inside a card */
+  --primary: #2a2a2d; /* inputs, pills, pressed tiles */
+  --border: #3a3a3e;
+  --divider: #2a2a2d;
+  --foreground: #f4f4f5;
+  --muted-foreground: #9a9aa0; /* 6.9:1 on --card */
+  --accent: #ff6b3d;
+  --accent-strong: #ff875f;
+  --on-accent: #1a0c06;
+  --highlight: #f5b82e;
+  --good: #4ade80;
   --destructive: #ef4444;
   --caution: #f59e0b;
   --ring: #ffffff;
   /* traffic sources on the map */
-  --t-nimbus: #f8fafc;
+  --t-nimbus: #f4f4f5;
   --t-vatsim: #38bdf8;
   --t-ivao: #a78bfa;
-  --t-ai: #94a3b8;
-  --airport: #ac739a; /* aerodrome marker */
-  /* type scale (dense dashboard): 11 / 13 / 15 / 20 / 28 */
+  --t-ai: #9a9aa0;
+  --airport: #c58fb4; /* aerodrome marker */
+  /* type scale: 11 / 13 / 15 / 20 / 30 */
   --fs-micro: 11px;
   --fs-body: 13px;
   --fs-lead: 15px;
   --fs-h3: 20px;
-  --fs-h2: 28px;
-  --radius: 4px;
+  --fs-h2: 30px;
+  --radius: 10px;
 }
 
 @theme inline {
@@ -51,20 +51,26 @@
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-ink: var(--on-accent);
-  --color-good: var(--accent);
+  --color-highlight: var(--highlight);
+  --color-good: var(--good);
   --color-warn: var(--caution);
   --color-bad: var(--destructive);
   --color-vatsim: var(--t-vatsim);
   --color-ivao: var(--t-ivao);
   --color-ai: var(--t-ai);
-  --font-sans: "Fira Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fira Code", ui-monospace, monospace;
-  --font-mono: "Fira Code", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  --font-sans: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  --font-display: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
   --text-micro: var(--fs-micro);
   --text-body: var(--fs-body);
   --text-lead: var(--fs-lead);
   --text-h3: var(--fs-h3);
   --text-h2: var(--fs-h2);
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
 }
 
 html,
@@ -95,20 +101,39 @@ textarea,
   letter-spacing: -0.01em;
 }
 
-/* Micro label: uppercase, tracked, condensed (airport signage). */
+/* Small label above a value ("Scheduled", "Sofia"): quiet, sentence case. */
 .label {
   font-family: var(--font-mono);
   font-size: var(--fs-micro);
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 400;
+  letter-spacing: 0;
   color: var(--muted-foreground);
 }
 
 .display {
   font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+/* A tile inside a card: the building block of every panel. */
+.tile {
+  background: var(--muted);
+  border-radius: var(--radius);
+}
+
+/* Small rounded tag (number, registration, sim). */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  background: var(--primary);
+  padding: 2px 7px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -161,7 +186,7 @@ textarea {
   padding: 2px 6px;
 }
 .maplibregl-ctrl-attrib {
-  background: rgb(15 23 42 / 0.75) !important;
+  background: rgb(11 11 12 / 0.75) !important;
   color: var(--muted-foreground) !important;
   font-size: 10px;
 }
@@ -171,6 +196,8 @@ textarea {
 .maplibregl-ctrl-group {
   background: var(--card) !important;
   border: 1px solid var(--divider);
+  border-radius: var(--radius) !important;
+  overflow: hidden;
 }
 .maplibregl-ctrl-group button + button {
   border-top-color: var(--divider) !important;

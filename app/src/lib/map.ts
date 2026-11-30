@@ -178,39 +178,78 @@ export function addAirportIcon(map: MlMap, name: string, color: string) {
   map.addImage(name, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
 }
 
-/** Recolour OpenFreeMap's very dark style: grey land, darker sea, readable labels. */
+/** Recolour OpenFreeMap's dark style in the graphite palette: grey land, near-black sea, readable labels. */
 export function tuneDarkStyle(map: MlMap) {
   const set = (layer: string, prop: string, value: string) => {
     if (map.getLayer(layer)) map.setPaintProperty(layer, prop as Parameters<MlMap["setPaintProperty"]>[1], value);
   };
-  // Slate land on a deeper sea, from the design-system background (#0f172a).
-  set("background", "background-color", "#1e293b");
-  set("water", "fill-color", "#0b1220");
-  set("waterway", "line-color", "#0b1220");
-  set("landcover_wood", "fill-color", "#1f2b3e");
-  set("landuse_park", "fill-color", "#1f2b3e");
-  set("landuse_residential", "fill-color", "#222e43");
-  set("landcover_ice_shelf", "fill-color", "#27344b");
-  set("landcover_glacier", "fill-color", "#27344b");
-  set("building", "fill-color", "#1a2436");
-  set("aeroway-area", "fill-color", "#253247");
-  set("aeroway-runway", "line-color", "#3d4b63");
-  set("aeroway-taxiway", "line-color", "#2f3c52");
-  set("highway_minor", "line-color", "#28344a");
-  set("highway_major_inner", "line-color", "#2d3a51");
-  set("highway_motorway_inner", "line-color", "#334158");
-  set("boundary_country_z0-4", "line-color", "#475569");
-  set("boundary_country_z5-", "line-color", "#475569");
-  set("boundary_state", "line-color", "#334155");
-  set("water_name", "text-color", "#475569");
+  set("background", "background-color", "#1c1c1e");
+  set("water", "fill-color", "#0c0c0d");
+  set("waterway", "line-color", "#0c0c0d");
+  set("landcover_wood", "fill-color", "#202022");
+  set("landuse_park", "fill-color", "#202022");
+  set("landuse_residential", "fill-color", "#222224");
+  set("landcover_ice_shelf", "fill-color", "#29292c");
+  set("landcover_glacier", "fill-color", "#29292c");
+  set("building", "fill-color", "#19191b");
+  set("aeroway-area", "fill-color", "#29292c");
+  set("aeroway-runway", "line-color", "#46464b");
+  set("aeroway-taxiway", "line-color", "#36363a");
+  set("highway_minor", "line-color", "#2a2a2d");
+  set("highway_major_inner", "line-color", "#323235");
+  set("highway_motorway_inner", "line-color", "#38383c");
+  set("boundary_country_z0-4", "line-color", "#5a5a60");
+  set("boundary_country_z5-", "line-color", "#5a5a60");
+  set("boundary_state", "line-color", "#3a3a3e");
+  set("water_name", "text-color", "#5a5a60");
   set("water_name", "text-halo-color", "rgba(0,0,0,0)");
   for (const id of ["place_other", "place_suburb", "place_village", "place_town", "place_city", "place_city_large", "place_state"]) {
-    set(id, "text-color", "#94a3b8");
-    set(id, "text-halo-color", "#0f172a");
+    set(id, "text-color", "#a1a1a8");
+    set(id, "text-halo-color", "#0b0b0c");
   }
   for (const id of ["place_country_other", "place_country_minor", "place_country_major"]) {
-    set(id, "text-color", "#cbd5e1");
-    set(id, "text-halo-color", "#0f172a");
+    set(id, "text-color", "#d4d4d8");
+    set(id, "text-halo-color", "#0b0b0c");
+  }
+}
+
+/**
+ * Sentinel-2 cloudless 2024 mosaic by EOX (CC BY-NC-SA 4.0: fine for personal,
+ * non-commercial use), no key needed. Shown darkened under the vector borders
+ * and labels.
+ */
+const SATELLITE_SOURCE = "nimbus-satellite";
+const SATELLITE_LAYER = "nimbus-satellite";
+const SATELLITE_TILES = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg";
+const SATELLITE_ATTRIBUTION =
+  '<a href="https://s2maps.eu" target="_blank" rel="noreferrer">Sentinel-2 cloudless 2024</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024)';
+
+/** Switch between the darkened satellite base and the plain graphite chart. */
+export function setSatellite(map: MlMap, on: boolean) {
+  const style = map.getStyle();
+  if (!style?.layers) return;
+  if (!map.getSource(SATELLITE_SOURCE)) {
+    map.addSource(SATELLITE_SOURCE, { type: "raster", tiles: [SATELLITE_TILES], tileSize: 256, maxzoom: 14, attribution: SATELLITE_ATTRIBUTION });
+  }
+  if (!map.getLayer(SATELLITE_LAYER)) {
+    // Directly above the background, under every vector layer.
+    const above = style.layers.find((l) => l.id !== "background")?.id;
+    map.addLayer(
+      {
+        id: SATELLITE_LAYER,
+        type: "raster",
+        source: SATELLITE_SOURCE,
+        paint: { "raster-brightness-max": 0.62, "raster-saturation": -0.35, "raster-contrast": 0.08, "raster-fade-duration": 200 },
+      },
+      above,
+    );
+  }
+  map.setLayoutProperty(SATELLITE_LAYER, "visibility", on ? "visible" : "none");
+  // The chart's own land, water and buildings would hide the imagery.
+  for (const l of style.layers) {
+    if (l.id === SATELLITE_LAYER || ("source" in l && String(l.source).startsWith("nimbus"))) continue;
+    const base = l.type === "background" || l.type === "fill" || l.type === "fill-extrusion" || l.id === "waterway" || l.id.startsWith("highway") || l.id.startsWith("road") || l.id.startsWith("bridge") || l.id.startsWith("tunnel");
+    if (base) map.setLayoutProperty(l.id, "visibility", on ? "none" : "visible");
   }
 }
 
@@ -221,14 +260,14 @@ export function addCameraIcon(map: MlMap, name = "nimbus-camera") {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#0f172a";
+  ctx.fillStyle = "#161617";
   ctx.beginPath();
   ctx.arc(20, 20, 19, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = "#f8fafc";
+  ctx.strokeStyle = "#f4f4f5";
   ctx.lineWidth = 2.5;
   ctx.strokeRect(10, 14, 20, 14);
-  ctx.fillStyle = "#f8fafc";
+  ctx.fillStyle = "#f4f4f5";
   ctx.fillRect(15, 11, 8, 4);
   ctx.beginPath();
   ctx.arc(20, 21, 4.2, 0, Math.PI * 2);

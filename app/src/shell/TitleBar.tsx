@@ -156,7 +156,7 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
         {profile && (
           <Link
             to={`/pilots/${profile.username}`}
-            className="display grid h-7 w-7 place-items-center border border-line bg-panel-2 text-[13px] uppercase text-accent hover:border-accent"
+            className="display grid h-7 w-7 place-items-center rounded-full border border-line bg-panel-2 text-[13px] uppercase text-accent hover:border-accent"
             title={profile.username}
           >
             {profile.username.slice(0, 1)}

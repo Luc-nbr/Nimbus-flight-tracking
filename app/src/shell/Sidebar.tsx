@@ -50,7 +50,7 @@ export function Sidebar({ status }: { status: TrackerStatus | null }) {
           <NavLink
             to={`/pilots/${profile.username}`}
             title="Your profile"
-            className="display grid h-9 w-9 place-items-center border border-line bg-panel-2 text-[15px] uppercase text-accent hover:border-accent"
+            className="display grid h-9 w-9 place-items-center rounded-full border border-line bg-panel-2 text-[15px] uppercase text-accent hover:border-accent"
           >
             {profile.username.slice(0, 1)}
           </NavLink>

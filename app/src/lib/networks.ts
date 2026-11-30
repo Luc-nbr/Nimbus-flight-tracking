@@ -98,10 +98,11 @@ export interface LayerSettings {
   ivao: boolean;
   ai: boolean;
   terrain3d: boolean;
+  satellite: boolean;
 }
 
 const KEY = "nimbus.layers";
-const DEFAULTS: LayerSettings = { nimbus: true, vatsim: false, ivao: false, ai: true, terrain3d: false };
+const DEFAULTS: LayerSettings = { nimbus: true, vatsim: false, ivao: false, ai: true, terrain3d: false, satellite: true };
 
 function load(): LayerSettings {
   try {

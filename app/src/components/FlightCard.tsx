@@ -1,20 +1,28 @@
 import { Link } from "react-router";
-import { flightMinutes, formatHhMm, formatStamp, punctuality } from "../lib/format";
+import { flightMinutes, formatDuration, punctuality } from "../lib/format";
 import type { Airport } from "../lib/queries";
 import type { FlightWithPilot } from "../lib/types";
+import { AirlineMark, RouteProgress, airlineCode, cityOf, shortCode } from "./FlightBits";
 import { LandingRate, PhasePill, SimBadge } from "./ui";
-
-const code = (icao: string | null, airports?: Map<string, Airport>, unknown = "····") => {
-  if (!icao) return unknown;
-  const iata = airports?.get(icao)?.iata_code;
-  return iata ? `${icao}/${iata}` : icao;
-};
 
 const PUNCT = { good: "text-good", ok: "text-text", bad: "text-bad" };
 
+const SHORT_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
+/** "26 Nov, 22:29Z": compact enough for the card footer. */
+const shortStamp = (iso: string | null) => (iso ? `${SHORT_DATE.format(new Date(iso))}Z` : "");
+
+/** How far along its route a flight is, 0..1. */
+export function flightProgress(f: Pick<FlightWithPilot, "status" | "distance_nm" | "planned_distance_nm">): number {
+  if (f.status === "completed") return 1;
+  const planned = f.planned_distance_nm ?? 0;
+  if (planned > 0) return Math.min(0.97, f.distance_nm / planned);
+  return f.status === "active" ? 0.5 : 0.35;
+}
+
 /**
- * A flight as an ATC flight strip: status band on the left, callsign large,
- * routing and times in mono, annotations on the bottom row.
+ * A flight as a route card: airline mark and flight number, tags for aircraft
+ * and registration, city over a large airport code on both ends and the route
+ * line with the aircraft where it is. Live flights carry the accent border.
  */
 export function FlightCard({
   flight: f,
@@ -28,38 +36,52 @@ export function FlightCard({
   onHover?: (hovering: boolean) => void;
 }) {
   const live = f.status === "active";
-  const title = [f.callsign, f.flight_number].filter((x, i, a) => x && a.indexOf(x) === i).join("/") || f.aircraft_icao || "Flight";
+  const aborted = f.status === "aborted";
+  const number = f.flight_number || f.callsign || f.aircraft_icao || "Flight";
   const p = punctuality(f);
-  const arrival = f.arrival_icao ?? (live ? f.planned_arrival_icao : null);
-  const band = live ? "bg-accent" : f.status === "aborted" ? "bg-bad/70" : "bg-text/25";
+  // Where it went, or for live and aborted flights where it was going (shown dimmed when not reached).
+  const arrival = f.arrival_icao ?? f.planned_arrival_icao;
+  const reached = Boolean(f.arrival_icao) || live;
   return (
     <Link
       to={`/flights/${f.id}`}
       onMouseEnter={() => onHover?.(true)}
       onMouseLeave={() => onHover?.(false)}
-      className="group relative block rounded-sm border border-line bg-panel-2 py-2.5 pl-4 pr-3 hover:border-accent/60"
+      className={`group block rounded-xl border-2 bg-panel-2 px-3.5 py-3 ${live ? "border-accent" : "border-transparent hover:border-accent/60"}`}
     >
-      <span className={`absolute bottom-0 left-0 top-0 w-1 ${band}`} />
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="display truncate text-h3 uppercase leading-none tracking-wide group-hover:text-accent">{title}</span>
-        <span className="tabular shrink-0 text-micro text-muted">{formatStamp(f.started_at)}</span>
-      </div>
-      {showPilot && f.pilot && <div className="label mt-1 !normal-case !tracking-normal">{f.pilot.display_name || f.pilot.username}</div>}
-      <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-2">
-        <span className="tabular truncate text-body">
-          {code(f.departure_icao, airports)} <span className="text-accent">›</span> {code(arrival, airports, live ? "…" : "····")}
-        </span>
-        <span className="shrink-0 text-body">
-          {live ? <PhasePill phase={f.phase} live /> : f.status === "aborted" ? <span className="label !text-bad">Aborted</span> : <LandingRate fpm={f.landing_rate_fpm} />}
+      <div className="flex items-center gap-2.5">
+        <AirlineMark code={airlineCode(f.callsign, f.flight_number)} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-body text-text">{number}</div>
+          {showPilot && f.pilot && <div className="truncate text-micro text-muted">{f.pilot.display_name || f.pilot.username}</div>}
+        </div>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {f.aircraft_icao && <span className="pill">{f.aircraft_icao}</span>}
+          {f.registration && <span className="pill">{f.registration}</span>}
         </span>
       </div>
-      <div className="mt-1.5 flex items-center justify-between gap-2 text-micro text-muted">
+
+      <div className="mt-3 flex items-end justify-between gap-3 text-micro text-muted">
+        <span className="truncate">{cityOf(f.departure_icao, airports)}</span>
+        <span className="truncate text-right">{cityOf(arrival, airports)}</span>
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="display text-h2 leading-none text-text">{shortCode(f.departure_icao, airports) ?? "····"}</span>
+        <RouteProgress progress={flightProgress(f)} tone={aborted ? "bad" : "accent"} />
+        <span className={`display text-h2 leading-none ${arrival && reached ? "text-text" : "text-muted"}`}>{shortCode(arrival, airports) ?? "····"}</span>
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2 text-micro text-muted">
         <span className="tabular flex min-w-0 items-center gap-2 truncate">
-          <span>BLK {formatHhMm(flightMinutes(f))}</span>
-          {p && <span className={PUNCT[p.tone]}>{p.label.toUpperCase()}</span>}
-          <span className="truncate">{[f.aircraft_icao || f.aircraft_title, f.registration].filter(Boolean).join(" · ")}</span>
+          <span>{shortStamp(f.started_at)}</span>
+          <span aria-hidden>·</span>
+          <span>{formatDuration(flightMinutes(f))}</span>
+          {p && <span className={PUNCT[p.tone]}>{p.label}</span>}
         </span>
-        <SimBadge sim={f.sim} />
+        <span className="flex shrink-0 items-center gap-2">
+          {live ? <PhasePill phase={f.phase} live /> : aborted ? <span className="text-bad">Aborted</span> : <LandingRate fpm={f.landing_rate_fpm} />}
+          <SimBadge sim={f.sim} />
+        </span>
       </div>
     </Link>
   );

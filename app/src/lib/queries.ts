@@ -7,7 +7,7 @@ import type { Flight, FlightEvent, FlightWithPilot, PilotStats, Position, Profil
 export const PILOT = "pilot:profiles!flights_user_id_fkey(username, display_name, avatar_url)";
 /** Columns for flight lists (no heavy planned path). */
 export const LIST_COLUMNS =
-  "id, user_id, status, is_public, sim, aircraft_title, aircraft_icao, callsign, flight_number, registration, departure_icao, arrival_icao, planned_departure_icao, planned_arrival_icao, scheduled_out_at, scheduled_in_at, started_at, block_off_at, block_on_at, ended_at, takeoff_at, landing_at, distance_nm, max_altitude_ft, landing_rate_fpm, landing_g, bounces, phase, last_update_at, created_at";
+  "id, user_id, status, is_public, sim, aircraft_title, aircraft_icao, callsign, flight_number, registration, departure_icao, arrival_icao, planned_departure_icao, planned_arrival_icao, planned_distance_nm, scheduled_out_at, scheduled_in_at, started_at, block_off_at, block_on_at, ended_at, takeoff_at, landing_at, distance_nm, max_altitude_ft, landing_rate_fpm, landing_g, bounces, phase, last_update_at, created_at";
 
 export interface Airport {
   ident: string;

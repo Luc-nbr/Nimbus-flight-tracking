@@ -106,11 +106,11 @@ export function Spinner() {
   return <div className="mx-auto my-10 h-0.5 w-24 animate-pulse rounded-full bg-accent" />;
 }
 
-/** Hairline section heading inside panels. */
+/** Quiet section heading above a group of tiles. */
 export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
-    <div className="tile mb-2 flex items-center justify-between gap-3 px-3 py-2">
-      <span className="text-body text-text">{children}</span>
+    <div className="mb-2 flex items-center justify-between gap-3 px-1">
+      <span className="text-body font-medium text-text">{children}</span>
       {aside}
     </div>
   );

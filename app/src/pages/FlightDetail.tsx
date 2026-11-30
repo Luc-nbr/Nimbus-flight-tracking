@@ -4,8 +4,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { flightProgress } from "../components/FlightCard";
 import { AirlineMark, RouteProgress, airlineCode, cityOf, shortCode } from "../components/FlightBits";
-import { BackIcon, FollowIcon, PlaneSolid, ShareIcon, UserIcon } from "../components/icons";
-import { Button, Empty, LandingRate, PhasePill, SimBadge, Spinner, inputClass } from "../components/ui";
+import { BackIcon, FollowIcon, ShareIcon, UserIcon } from "../components/icons";
+import { Button, Empty, LandingRate, PhasePill, Spinner, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
   PHASE_LABEL,
@@ -158,8 +158,8 @@ function OwnerTools({ flight }: { flight: FlightWithPilot }) {
     navigate("/flights");
   };
   return (
-    <div className="tile space-y-2 p-3">
-      <div className="text-body text-text">Your notes</div>
+    <div className="space-y-2">
+      <div className="px-1 text-body font-medium">Your notes</div>
       <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} maxLength={2000} className={inputClass} placeholder="Weather, ATC, what went well…" />
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" disabled={saving || notes === (flight.notes ?? "")} onClick={() => void save({ notes: notes || null })}>
@@ -239,11 +239,13 @@ export function FlightDetail() {
     }
   };
 
-  const cell = "tile px-3 py-2.5";
-  const row = (label: string, value: React.ReactNode) => (
-    <div className={`${cell} flex items-baseline justify-between gap-2`}>
-      <span className="label">{label}</span>
-      <span className="tabular truncate text-body text-text">{value}</span>
+  const hhmm = (iso: string | null | undefined) => (iso ? formatTimeUtc(iso).slice(0, 5) : "--:--");
+  const eta = remainingMin != null ? new Date(Date.now() + remainingMin * 60_000).toISOString() : null;
+  /** A label/value line inside a grouped tile, with a hairline between lines. */
+  const line = (label: string, value: React.ReactNode, figures = true) => (
+    <div className="flex items-baseline justify-between gap-3 py-2 [&+&]:border-t [&+&]:border-white/[0.06]">
+      <span className="text-muted">{label}</span>
+      <span className={`truncate text-text ${figures ? "tabular" : ""}`}>{value}</span>
     </div>
   );
 
@@ -262,97 +264,87 @@ export function FlightDetail() {
           titleClassName="text-highlight"
           subtitle={
             <span className="flex flex-wrap items-center gap-x-2">
-              <span className="text-text">{f.aircraft_title || f.aircraft_icao || "Unknown aircraft"}</span>
+              <span>{f.pilot ? pilotName(f.pilot) : "Unknown pilot"}</span>
               <span>·</span>
               {live ? <PhasePill phase={f.phase} live /> : f.status === "aborted" ? <span className="text-bad">Aborted</span> : <span>{formatStamp(f.started_at)} UTC</span>}
             </span>
           }
           actions={
-            <Link to={mine ? "/flights" : "/"} className="flex h-8 w-8 items-center justify-center rounded-full bg-panel-3 text-muted hover:text-text" title="Back">
+            <Link to={mine ? "/flights" : "/"} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text" title="Back">
               <BackIcon width={16} height={16} />
             </Link>
           }
           className="min-h-0"
         >
-          <div className="space-y-1 pt-1">
-            {/* Route */}
-            <div className="relative grid grid-cols-2 gap-1">
-              {[
-                { code: shortCode(f.departure_icao, airports), icao: f.departure_icao, city: cityOf(f.departure_icao, airports), time: f.block_off_at ?? f.started_at },
-                { code: shortCode(arrIdent, airports), icao: arrIdent, city: cityOf(arrIdent, airports), time: arrivalTime },
-              ].map((x, i) => (
-                <div key={i} className="tile px-3 py-4 text-center">
-                  <div className={`display text-h2 leading-none ${x.code ? "text-text" : "text-muted"}`}>{x.code ?? "····"}</div>
-                  <div className="mt-2 truncate text-body text-text">{x.city || x.icao || (i ? "Unknown" : "")}</div>
-                  <div className="tabular mt-1 text-micro text-muted">
-                    {x.icao && x.code !== x.icao ? `${x.icao} · ` : ""}
-                    {x.time ? `${formatTimeUtc(x.time)}` : live && i ? "en route" : "--:--"}
-                  </div>
-                </div>
-              ))}
-              <span className="absolute left-1/2 top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-bg text-highlight ring-4 ring-panel">
-                <PlaneSolid width={17} height={17} />
-              </span>
-            </div>
-
-            {/* Progress */}
-            <div className="tile px-3 py-3">
-              <RouteProgress progress={flightProgress(f)} tone={f.status === "aborted" ? "bad" : "accent"} />
-              <div className="tabular mt-2 flex justify-between gap-2 text-micro text-muted">
+          <div className="space-y-4">
+            {/* Route: both airports, the line between them, flown and remaining */}
+            <div className="tile px-4 py-4">
+              <div className="flex items-center gap-3">
+                <span className={`code text-h2 ${f.departure_icao ? "text-text" : "text-muted"}`}>{shortCode(f.departure_icao, airports) ?? "····"}</span>
+                <RouteProgress progress={flightProgress(f)} tone={f.status === "aborted" ? "bad" : "accent"} />
+                <span className={`code text-h2 ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
+              </div>
+              <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">
+                <span className="truncate">{cityOf(f.departure_icao, airports) || f.departure_icao}</span>
+                <span className="truncate text-right">{cityOf(arrIdent, airports) || arrIdent}</span>
+              </div>
+              <div className="tabular mt-3 flex justify-between gap-3 border-t border-white/[0.06] pt-3 text-[12px] text-muted">
                 <span>
                   {formatNumber(f.distance_nm)} nm · {formatDuration(flightMinutes(f))}
                 </span>
                 {live && remainingNm != null ? (
                   <span>
-                    {formatNumber(remainingNm)} nm{remainingMin != null ? ` · ${formatDuration(remainingMin)}` : ""}
+                    {formatNumber(remainingNm)} nm{remainingMin != null ? ` · ${formatDuration(remainingMin)}` : ""} to go
                   </span>
-                ) : (
-                  p && <span className={p.tone === "good" ? "text-good" : p.tone === "bad" ? "text-bad" : "text-text"}>{p.label}</span>
-                )}
+                ) : p ? (
+                  <span className={p.tone === "good" ? "text-good" : p.tone === "bad" ? "text-bad" : "text-text"}>{p.label}</span>
+                ) : null}
               </div>
             </div>
 
             {/* Times */}
-            <div className="grid grid-cols-2 gap-1">
-              {row("Scheduled", formatTimeUtc(f.scheduled_out_at).slice(0, 5) || "--:--")}
-              {row("Off block", f.block_off_at ? formatTimeUtc(f.block_off_at).slice(0, 5) : "--:--")}
-              {row("Scheduled", formatTimeUtc(f.scheduled_in_at).slice(0, 5) || "--:--")}
-              {row(
-                f.block_on_at || f.ended_at ? "On block" : "Estimated",
-                arrivalTime ? formatTimeUtc(arrivalTime).slice(0, 5) : remainingMin != null ? formatTimeUtc(new Date(Date.now() + remainingMin * 60_000).toISOString()).slice(0, 5) : "--:--",
-              )}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="tile px-4 py-1.5 text-body">
+                <div className="label pb-0.5 pt-2">Departure</div>
+                {line("Scheduled", hhmm(f.scheduled_out_at))}
+                {line("Off block", hhmm(f.block_off_at))}
+              </div>
+              <div className="tile px-4 py-1.5 text-body">
+                <div className="label pb-0.5 pt-2">Arrival</div>
+                {line("Scheduled", hhmm(f.scheduled_in_at))}
+                {arrivalTime ? line("On block", hhmm(arrivalTime)) : line("Estimated", hhmm(eta))}
+              </div>
             </div>
 
-            {/* Flight information */}
-            <div className={`${cell} text-body text-text`}>Flight information</div>
-            <div className="grid grid-cols-2 gap-1">
-              <div className={`${cell} truncate text-body`}>{f.aircraft_icao || "Aircraft"}</div>
-              <div className={`${cell} flex items-center justify-between gap-2`}>
-                <span className="tabular truncate text-body">{f.registration || "No reg."}</span>
-                <SimBadge sim={f.sim} />
+            {/* Details */}
+            <div>
+              <div className="mb-2 px-1 text-body font-medium">Details</div>
+              <div className="tile px-4 py-1 text-body">
+                {line("Aircraft", f.aircraft_title || f.aircraft_icao || "Unknown", false)}
+                {f.registration && line("Registration", f.registration)}
+                {line("Simulator", SIM_LABEL[f.sim] ?? f.sim, false)}
+                {live ? (
+                  <>
+                    {line("Ground speed", `${formatNumber(f.ground_speed_kt)} kt`)}
+                    {line("Altitude", `${formatNumber(f.altitude_ft)} ft`)}
+                  </>
+                ) : (
+                  <>
+                    {line("Air time", formatDuration(minutesBetween(f.takeoff_at, f.landing_at)))}
+                    {line("Max altitude", `${formatNumber(f.max_altitude_ft)} ft`)}
+                  </>
+                )}
+                {f.fuel_used_kg !== null && line("Fuel used", `${formatNumber(f.fuel_used_kg)} kg`)}
               </div>
-              {live ? (
-                <>
-                  {row("Speed", `${formatNumber(f.ground_speed_kt)} kt`)}
-                  {row("Altitude", `${formatNumber(f.altitude_ft)} ft`)}
-                </>
-              ) : (
-                <>
-                  {row("Air time", formatDuration(minutesBetween(f.takeoff_at, f.landing_at)))}
-                  {row("Max alt", `${formatNumber(f.max_altitude_ft)} ft`)}
-                </>
-              )}
-              {row("Block", formatDuration(flightMinutes(f)))}
-              {row("Fuel", f.fuel_used_kg !== null ? `${formatNumber(f.fuel_used_kg)} kg` : "-")}
             </div>
 
             {f.status === "completed" && f.landing_rate_fpm !== null && (
-              <>
-                <div className={`${cell} flex items-center justify-between text-body`}>
-                  <span>Landing</span>
-                  <span className="text-text">{r.label}</span>
+              <div>
+                <div className="mb-2 flex items-baseline justify-between px-1 text-body">
+                  <span className="font-medium">Landing</span>
+                  <span className="text-muted">{r.label}</span>
                 </div>
-                <div className="grid grid-cols-3 gap-1 text-center">
+                <div className="tile grid grid-cols-3 gap-y-3 px-4 py-3.5">
                   {[
                     ["Rate", <LandingRate key="r" fpm={f.landing_rate_fpm} />],
                     ["G-force", `${f.landing_g ?? "-"} G`],
@@ -361,62 +353,66 @@ export function FlightDetail() {
                     ["Bank", `${f.landing_bank_deg ?? "-"}°`],
                     ["Bounces", f.bounces],
                   ].map(([label, value]) => (
-                    <div key={label as string} className={cell}>
+                    <div key={label as string}>
                       <div className="label">{label}</div>
-                      <div className="tabular mt-1 text-body">{value}</div>
+                      <div className="tabular mt-0.5 text-body">{value}</div>
                     </div>
                   ))}
                 </div>
-              </>
+              </div>
             )}
 
             {f.planned_route && (
-              <div className={`${cell} text-micro`}>
-                <div className="text-muted">
-                  Filed route {f.planned_departure_icao} → {f.planned_arrival_icao} · {formatNumber(f.planned_distance_nm)} nm
+              <div>
+                <div className="mb-2 flex items-baseline justify-between px-1 text-body">
+                  <span className="font-medium">Filed route</span>
+                  <span className="tabular text-[12px] text-muted">{formatNumber(f.planned_distance_nm)} nm</span>
                 </div>
-                <div className="selectable mt-1 font-mono text-micro leading-relaxed text-text">{f.planned_route}</div>
+                <div className="tile selectable px-4 py-3 font-mono text-[12px] leading-relaxed text-text">{f.planned_route}</div>
               </div>
             )}
 
             {timeline.length > 0 && (
-              <ol className={`${cell} space-y-1.5 text-micro`}>
-                {timeline.map((e) => (
-                  <li key={e.id} className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-2">
-                      <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-                      {EVENT_LABEL[e.type]}
-                      {e.type === "touchdown" && <LandingRate fpm={e.data.verticalSpeedFpm as number} />}
-                    </span>
-                    <span className="tabular text-muted">{formatTimeUtc(e.occurred_at)}</span>
-                  </li>
-                ))}
-              </ol>
+              <div>
+                <div className="mb-2 px-1 text-body font-medium">Timeline</div>
+                <ol className="tile px-4 py-1 text-body">
+                  {timeline.map((e) => (
+                    <li key={e.id} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-white/[0.06]">
+                      <span className="flex items-center gap-2.5">
+                        <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                        {EVENT_LABEL[e.type]}
+                        {e.type === "touchdown" && <LandingRate fpm={e.data.verticalSpeedFpm as number} />}
+                      </span>
+                      <span className="tabular text-muted">{formatTimeUtc(e.occurred_at)}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
             )}
 
             {/* Actions */}
-            <div className="grid grid-cols-3 gap-1">
+            <div className="tile grid grid-cols-3 divide-x divide-white/[0.06] text-body">
               <button
                 onClick={() => setChase((c) => !c)}
                 disabled={positions.length < 2}
                 aria-pressed={chase}
-                className={`${cell} flex flex-col items-center gap-1.5 text-body hover:bg-panel-3 disabled:opacity-40 ${chase ? "!bg-accent/15 text-accent" : "text-text"}`}
+                className={`flex items-center justify-center gap-2 py-3 hover:text-text disabled:opacity-40 ${chase ? "text-accent" : "text-muted"}`}
               >
-                <FollowIcon width={19} height={19} />
+                <FollowIcon width={17} height={17} />
                 Follow
               </button>
-              <button onClick={() => void share()} className={`${cell} flex flex-col items-center gap-1.5 text-body text-text hover:bg-panel-3`}>
-                <ShareIcon width={19} height={19} />
+              <button onClick={() => void share()} className="flex items-center justify-center gap-2 py-3 text-muted hover:text-text">
+                <ShareIcon width={17} height={17} />
                 {copied ? "Copied" : "Share"}
               </button>
               {f.pilot ? (
-                <Link to={`/pilots/${f.pilot.username}`} className={`${cell} flex flex-col items-center gap-1.5 text-body text-text hover:bg-panel-3`} title={pilotName(f.pilot)}>
-                  <UserIcon width={19} height={19} />
+                <Link to={`/pilots/${f.pilot.username}`} className="flex items-center justify-center gap-2 py-3 text-muted hover:text-text" title={pilotName(f.pilot)}>
+                  <UserIcon width={17} height={17} />
                   Pilot
                 </Link>
               ) : (
-                <span className={`${cell} flex flex-col items-center gap-1.5 text-body text-muted`}>
-                  <UserIcon width={19} height={19} />
+                <span className="flex items-center justify-center gap-2 py-3 text-muted/50">
+                  <UserIcon width={17} height={17} />
                   Pilot
                 </span>
               )}

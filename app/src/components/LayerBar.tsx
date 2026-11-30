@@ -38,7 +38,7 @@ export function LayerBar({ items }: { items: LayerInfo[] }) {
                   <span className="flex-1 text-text">{i.name}</span>
                   <span className="tabular text-text">{i.count ?? 0}</span>
                 </div>
-                <div className={`tabular pl-4 ${i.error ? "text-bad" : age?.stale ? "text-warn" : "text-muted"}`}>
+                <div className={`pl-4 ${i.error ? "text-bad" : age?.stale ? "text-warn" : "text-muted"}`}>
                   {i.error ? i.error : i.note ? i.note : age ? `${age.text}${age.stale ? " · stale" : ""}` : "live"}
                 </div>
               </li>

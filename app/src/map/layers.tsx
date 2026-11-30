@@ -201,6 +201,8 @@ export function RoutesLayer({
       const key = [a.ident, b.ident].sort().join("-");
       seen.set(key, (seen.get(key) ?? 0) + 1);
     }
+    // Large networks (an airport's routes) get thinner lines and smaller markers.
+    const many = seen.size > 40;
     const features = [...seen.entries()].map(([key, count]) => {
       const [x, y] = key.split("-");
       const a = pts.get(x)!;
@@ -208,7 +210,7 @@ export function RoutesLayer({
       const hl = highlight && [highlight.from, highlight.to].sort().join("-") === key;
       return {
         type: "Feature" as const,
-        properties: { count, hl: Boolean(hl) },
+        properties: { count, hl: Boolean(hl), many },
         geometry: { type: "LineString" as const, coordinates: greatCircle(a, b) },
       };
     });
@@ -219,7 +221,7 @@ export function RoutesLayer({
         type: "FeatureCollection" as const,
         features: [...pts.entries()].map(([ident, c]) => ({
           type: "Feature" as const,
-          properties: { ident, hl: hlIds.includes(ident) },
+          properties: { ident, hl: hlIds.includes(ident), many },
           geometry: { type: "Point" as const, coordinates: c },
         })),
       },
@@ -233,8 +235,8 @@ export function RoutesLayer({
       type: "line",
       paint: {
         "line-color": ["case", ["get", "hl"], palette.accent, palette.text],
-        "line-width": ["case", ["get", "hl"], 2.5, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]],
-        "line-opacity": ["case", ["get", "hl"], 1, 0.55],
+        "line-width": ["case", ["get", "hl"], 2.5, ["get", "many"], 0.8, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]],
+        "line-opacity": ["case", ["get", "hl"], 1, ["get", "many"], 0.3, 0.55],
       },
     },
   ]);
@@ -244,6 +246,7 @@ export function RoutesLayer({
       type: "symbol",
       layout: {
         "icon-image": ["case", ["get", "hl"], "nimbus-airport-hl", "nimbus-airport"],
+        "icon-size": ["case", ["get", "many"], 0.5, 1],
         "icon-allow-overlap": true,
         "text-field": ["step", ["zoom"], "", 4.5, ["get", "ident"]],
         "text-size": 11,
@@ -354,7 +357,7 @@ export function AirportFocus({ airport }: { airport: Airport | null | undefined 
     sub.style.cssText = `font-size:12px;color:${palette.muted}`;
     sub.textContent = `${airport.name} · ${[airport.municipality, airport.iso_country].filter(Boolean).join(", ")}`;
     box.append(title, sub);
-    const popup = new Popup({ closeOnClick: true, offset: 10 }).setLngLat([airport.longitude, airport.latitude]).setDOMContent(box).addTo(map);
+    const popup = new Popup({ closeOnClick: true, offset: 10, focusAfterOpen: false }).setLngLat([airport.longitude, airport.latitude]).setDOMContent(box).addTo(map);
     return () => {
       popup.remove();
     };

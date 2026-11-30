@@ -211,6 +211,16 @@ export function tuneDarkStyle(map: MlMap) {
     set(id, "text-color", "#d4d4d8");
     set(id, "text-halo-color", "#0b0b0c");
   }
+  // Fewer, simpler labels: one name per place (English or Latin script, not two
+  // scripts stacked), and no regions, hamlets or street names.
+  const oneName = ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]];
+  for (const l of map.getStyle().layers ?? []) {
+    if (l.type !== "symbol") continue;
+    if (l.id.startsWith("place_") || l.id === "water_name") map.setLayoutProperty(l.id, "text-field", oneName as never);
+  }
+  for (const id of ["place_state", "place_other", "place_suburb", "highway_name_other", "highway_name_motorway", "water_name"]) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+  }
 }
 
 /**

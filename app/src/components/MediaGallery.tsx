@@ -49,7 +49,7 @@ export function MediaGallery({
   const index = media.findIndex((m) => m.id === openId);
 
   return (
-    <div className="border-t border-line p-4">
+    <div>
       <SectionTitle
         aside={
           isOwner && (
@@ -70,7 +70,7 @@ export function MediaGallery({
         </p>
       )}
       {media.length === 0 ? (
-        <p className="text-micro text-muted">Add screenshots from this flight; they are pinned on the map where you took them.</p>
+        <p className="tile px-4 py-3 text-[12px] leading-relaxed text-muted">Add screenshots from this flight; they are pinned on the map where you took them.</p>
       ) : (
         <ul className="grid grid-cols-3 gap-1.5">
           {media.map((m) => (

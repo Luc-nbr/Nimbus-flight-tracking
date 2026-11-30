@@ -19,8 +19,8 @@ export function AirlineMark({ code, size = 28 }: { code: string | null; size?: n
   const bg = code ? MARK_COLORS[h % MARK_COLORS.length] : "#2a2a2d";
   return (
     <span
-      className="display inline-flex shrink-0 items-center justify-center rounded-full text-white"
-      style={{ width: size, height: size, background: bg, fontSize: size * (text.length > 2 ? 0.32 : 0.4) }}
+      className="inline-flex shrink-0 items-center justify-center rounded-full font-mono font-semibold text-white"
+      style={{ width: size, height: size, background: bg, fontSize: size * (text.length > 2 ? 0.3 : 0.38), letterSpacing: "-0.03em" }}
       aria-hidden
     >
       {text}

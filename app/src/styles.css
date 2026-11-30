@@ -2,8 +2,8 @@
 
 /*
  * Nimbus design tokens. Graphite cards over a darkened satellite map, one
- * orange accent for routes, progress and selection, amber for flight numbers,
- * and a single monospace face (JetBrains Mono) for text and data alike.
+ * orange accent for routes, progress and selection, amber for flight numbers.
+ * Geist for text, Geist Mono only for figures and codes.
  * JS-side copies (map, charts) live in src/lib/palette.ts. See docs/design-system.md.
  */
 :root {
@@ -30,12 +30,12 @@
   --t-ivao: #a78bfa;
   --t-ai: #9a9aa0;
   --airport: #c58fb4; /* aerodrome marker */
-  /* type scale: 11 / 13 / 15 / 20 / 30 */
+  /* type scale: 11 / 13.5 / 15 / 20 / 28 */
   --fs-micro: 11px;
-  --fs-body: 13px;
+  --fs-body: 13.5px;
   --fs-lead: 15px;
   --fs-h3: 20px;
-  --fs-h2: 30px;
+  --fs-h2: 28px;
   --radius: 10px;
 }
 
@@ -58,9 +58,9 @@
   --color-vatsim: var(--t-vatsim);
   --color-ivao: var(--t-ivao);
   --color-ai: var(--t-ai);
-  --font-sans: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
-  --font-display: "JetBrains Mono", ui-monospace, monospace;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  --font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
   --text-micro: var(--fs-micro);
   --text-body: var(--fs-body);
   --text-lead: var(--fs-lead);
@@ -98,13 +98,21 @@ textarea,
 .tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+}
+
+/* Large airport code (AMS, JFK). */
+.code {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  line-height: 1;
 }
 
 /* Small label above a value ("Scheduled", "Sofia"): quiet, sentence case. */
 .label {
-  font-family: var(--font-mono);
-  font-size: var(--fs-micro);
+  font-family: var(--font-sans);
+  font-size: 12px;
   font-weight: 400;
   letter-spacing: 0;
   color: var(--muted-foreground);
@@ -112,7 +120,7 @@ textarea,
 
 .display {
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
@@ -130,7 +138,7 @@ textarea,
   background: var(--primary);
   padding: 2px 7px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.5;
   color: var(--foreground);
   font-variant-numeric: tabular-nums;

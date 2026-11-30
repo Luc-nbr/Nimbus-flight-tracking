@@ -30,6 +30,6 @@ export const palette = {
 
 /** Recharts tooltip in the app's colours. */
 export const chartTooltip = {
-  contentStyle: { background: palette.tile, border: `1px solid ${palette.divider}`, borderRadius: 10, fontSize: 12, fontFamily: "JetBrains Mono, monospace" },
+  contentStyle: { background: palette.tile, border: `1px solid ${palette.divider}`, borderRadius: 10, fontSize: 12, fontFamily: "Geist Mono Variable, monospace" },
   cursor: { fill: "rgb(255 255 255 / 0.04)" },
 };

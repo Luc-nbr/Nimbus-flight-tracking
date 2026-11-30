@@ -4,6 +4,7 @@ import { Button, Field, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { ACCENT_PRESETS, DEFAULT_ACCENT, hexToRgb, rgbToHex, setAccent, useAccent, type Rgb } from "../lib/accent";
 import { hasTracker, tracker, type ScreenshotFolder, type TrackerSettings } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
 
@@ -77,7 +78,7 @@ function ProfileForm() {
         <textarea value={form.bio} onChange={set("bio")} rows={3} maxLength={500} className={inputClass} />
       </Field>
       <label className="flex items-center gap-2 text-body">
-        <input type="checkbox" checked={form.is_public} onChange={(e) => setForm({ ...form, is_public: e.target.checked })} className="accent-[#ff6b3d]" />
+        <input type="checkbox" checked={form.is_public} onChange={(e) => setForm({ ...form, is_public: e.target.checked })} className="accent-[var(--accent)]" />
         Public profile (others can see your profile, flights and live position)
       </label>
       <div className="flex items-center gap-3">
@@ -133,7 +134,7 @@ function TrackerForm() {
         </Field>
       </div>
       <label className="flex items-center gap-2 text-body">
-        <input type="checkbox" checked={s.publicFlights} onChange={(e) => update({ publicFlights: e.target.checked })} className="accent-[#ff6b3d]" />
+        <input type="checkbox" checked={s.publicFlights} onChange={(e) => update({ publicFlights: e.target.checked })} className="accent-[var(--accent)]" />
         New flights are public
       </label>
       <div className="flex items-center gap-3">
@@ -150,6 +151,66 @@ function TrackerForm() {
           Save simulator settings
         </Button>
         {saved && <span className="text-micro text-good">Saved.</span>}
+      </div>
+    </Section>
+  );
+}
+
+/** Accent colour: a picker, R/G/B values and a few presets. Applied at once, remembered on this computer. */
+function AppearanceForm() {
+  const accent = useAccent();
+  const rgb = hexToRgb(accent) ?? [255, 107, 61];
+  const setChannel = (i: number, v: number) => {
+    const next = [...rgb] as Rgb;
+    next[i] = Number.isFinite(v) ? Math.max(0, Math.min(255, v)) : 0;
+    setAccent(rgbToHex(next));
+  };
+  return (
+    <Section title="Appearance">
+      <div className="flex items-center gap-3">
+        <label className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-full ring-2 ring-white/10" title="Pick a colour">
+          <span className="absolute inset-0" style={{ background: accent }} />
+          <input type="color" value={accent} onChange={(e) => setAccent(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Accent colour" />
+        </label>
+        <div className="grid flex-1 grid-cols-3 gap-2">
+          {(["R", "G", "B"] as const).map((c, i) => (
+            <label key={c} className="flex items-center gap-2 rounded-md bg-panel-3 px-2.5 py-1.5">
+              <span className="text-[12px] text-muted">{c}</span>
+              <input
+                type="number"
+                min={0}
+                max={255}
+                value={rgb[i]}
+                onChange={(e) => setChannel(i, Number(e.target.value))}
+                className="tabular w-full min-w-0 bg-transparent text-body text-text focus:outline-none"
+                aria-label={`${c} (0-255)`}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {ACCENT_PRESETS.map((p) => (
+          <button
+            key={p}
+            onClick={() => setAccent(p)}
+            className={`h-6 w-6 rounded-full ${p === accent ? "ring-2 ring-white ring-offset-2 ring-offset-[var(--card)]" : "ring-1 ring-white/10"}`}
+            style={{ background: p }}
+            aria-label={`Use ${p}`}
+            aria-pressed={p === accent}
+          />
+        ))}
+        {accent !== DEFAULT_ACCENT && (
+          <button onClick={() => setAccent(DEFAULT_ACCENT)} className="ml-auto rounded-full px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+            Reset
+          </button>
+        )}
+      </div>
+      <div className="flex items-center gap-3">
+        <Button>Example button</Button>
+        <span className="tabular text-[12px] text-muted">
+          {accent.toUpperCase()} · rgb({rgb.join(", ")})
+        </span>
       </div>
     </Section>
   );
@@ -186,7 +247,7 @@ function ScreenshotForm() {
           type="checkbox"
           checked={s.screenshotDetection}
           onChange={(e) => void save({ screenshotDetection: e.target.checked })}
-          className="mt-0.5 accent-[#ff6b3d]"
+          className="mt-0.5 accent-[var(--accent)]"
         />
         <span>
           Offer screenshots taken during a flight
@@ -230,6 +291,7 @@ export function Settings() {
     <PanelStack>
       <Panel eyebrow="Configuration" title="Settings" width="w-[460px]" className="min-h-0">
         <ProfileForm />
+        <AppearanceForm />
         <TrackerForm />
         <ScreenshotForm />
         <Section title="Account">

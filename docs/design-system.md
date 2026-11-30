@@ -20,7 +20,7 @@ Components only use the semantic names.
 | `--border` / `--divider` | `#3a3a3e` / `#2a2a2d` | edges and separators (used sparingly) |
 | `--foreground` | `#f4f4f5` | text |
 | `--muted-foreground` | `#9a9aa0` | labels and secondary text (6.9:1 on card) |
-| `--accent` | `#ff6b3d` | route lines, progress, selected/live card border, primary button |
+| `--accent` | `#ff6b3d` (pilot's choice) | route lines, progress, selected/live card border, primary button. Set per computer in Settings → Appearance (`lib/accent.ts` derives `--accent-strong` and the text colour on it, and recolours map layers and charts) |
 | `--highlight` | `#f5b82e` | flight numbers in headers, the route badge between two airports |
 | `--good` | `#4ade80` | soft landings, early arrivals |
 | `--destructive` / `--caution` | `#ef4444` / `#f59e0b` | aborted flights, hard landings / warnings |

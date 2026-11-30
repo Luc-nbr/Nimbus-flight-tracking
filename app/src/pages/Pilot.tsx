@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { FlightCard } from "../components/FlightCard";
 import { StatsGrid } from "../components/StatsGrid";
@@ -9,7 +9,46 @@ import { formatDate } from "../lib/format";
 import { useAirports, useFollowCounts, useFollowing, usePilotFlights, usePilotStats, useProfileByName } from "../lib/queries";
 import { supabase } from "../lib/supabase";
 import { RoutesLayer } from "../map/layers";
+import { friendState, useFriendships, useSocialActions } from "../lib/social";
 import { Panel, PanelStack } from "../shell/Panel";
+
+/** Add friend / Requested / Accept / Friends, depending on where the two pilots stand. */
+function FriendButton({ other }: { other: string }) {
+  const { session } = useAuth();
+  const me = session?.user.id;
+  const { data: list } = useFriendships(me);
+  const actions = useSocialActions();
+  const [busy, setBusy] = useState(false);
+  const state = friendState(list, me, other);
+  const run = (f: () => Promise<void>) => {
+    setBusy(true);
+    void f().finally(() => setBusy(false));
+  };
+  if (!me) return null;
+  if (state === "friends")
+    return (
+      <Button variant="secondary" disabled={busy} onClick={() => window.confirm("Remove this friend?") && run(() => actions.removeFriend(me, other))}>
+        Friends ✓
+      </Button>
+    );
+  if (state === "sent")
+    return (
+      <Button variant="secondary" disabled={busy} onClick={() => run(() => actions.removeFriend(me, other))}>
+        Requested · cancel
+      </Button>
+    );
+  if (state === "received")
+    return (
+      <Button disabled={busy} onClick={() => run(() => actions.acceptFriend(other, me))}>
+        Accept friend
+      </Button>
+    );
+  return (
+    <Button disabled={busy} onClick={() => run(() => actions.requestFriend(other))}>
+      Add friend
+    </Button>
+  );
+}
 
 export function Pilot() {
   const { username } = useParams();
@@ -70,9 +109,12 @@ export function Pilot() {
                   Edit profile
                 </Link>
               ) : (
-                <Button variant={isFollowing ? "secondary" : "primary"} onClick={() => void toggleFollow()}>
-                  {isFollowing ? "Following" : "Follow"}
-                </Button>
+                <span className="flex gap-2">
+                  <FriendButton other={pilot.id} />
+                  <Button variant="secondary" onClick={() => void toggleFollow()}>
+                    {isFollowing ? "Following" : "Follow"}
+                  </Button>
+                </span>
               )}
             </div>
             <StatsGrid stats={stats} />

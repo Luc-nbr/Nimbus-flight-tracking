@@ -2,7 +2,8 @@ import { Link } from "react-router";
 import { flightMinutes, formatDuration } from "../lib/format";
 import type { Airport } from "../lib/queries";
 import type { FlightWithPilot } from "../lib/types";
-import { AirlineMark, RouteProgress, airlineCode, cityOf, shortCode } from "./FlightBits";
+import { Flag } from "./Flag";
+import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "./FlightBits";
 import { LandingRate, PhasePill } from "./ui";
 
 const SHORT_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
@@ -59,8 +60,14 @@ export function FlightCard({
       </div>
 
       <div className="mt-3.5 flex items-end justify-between gap-3 text-[12px] text-muted">
-        <span className="truncate">{cityOf(f.departure_icao, airports)}</span>
-        <span className="truncate text-right">{cityOf(arrival, airports)}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Flag code={countryOf(f.departure_icao, airports)} />
+          <span className="truncate">{cityOf(f.departure_icao, airports)}</span>
+        </span>
+        <span className="flex min-w-0 items-center justify-end gap-1.5">
+          <span className="truncate">{cityOf(arrival, airports)}</span>
+          <Flag code={countryOf(arrival, airports)} />
+        </span>
       </div>
       <div className="mt-1 flex items-center gap-3">
         <span className="code text-h2 text-text">{shortCode(f.departure_icao, airports) ?? "····"}</span>

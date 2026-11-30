@@ -1,10 +1,15 @@
-import { chartTooltip, palette } from "../lib/palette";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Flag, countryName } from "../components/Flag";
+import { airlineCode } from "../components/FlightBits";
 import { StatsGrid } from "../components/StatsGrid";
-import { Button, Empty } from "../components/ui";
+import { Button, Empty, LandingRate } from "../components/ui";
+import { useAccent } from "../lib/accent";
 import { useAuth } from "../lib/auth";
-import { SIM_LABEL, flightMinutes, formatNumber } from "../lib/format";
+import { MOON_DISTANCE_NM, SIM_LABEL, flightMinutes, formatDuration, formatNumber, rateLanding } from "../lib/format";
+import { chartTooltip, palette } from "../lib/palette";
+import { airportRank } from "../lib/ranks";
 import { useAirports, usePilotFlights, usePilotStats } from "../lib/queries";
 import { tracker } from "../lib/tracker";
 import type { FlightWithPilot } from "../lib/types";
@@ -29,7 +34,72 @@ const cell = (v: unknown) => {
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+const EARTH_NM = 21_639;
+const DAY = 86_400_000;
+
+function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+  return (
+    <section>
+      <div className="mb-2 flex items-baseline justify-between px-1">
+        <h3 className="text-body font-medium text-text">{title}</h3>
+        {aside && <span className="text-[12px] text-muted">{aside}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A big number with what it means. */
+function Fun({ value, label }: { value: ReactNode; label: string }) {
+  return (
+    <div className="tile px-3 py-3">
+      <div className="code text-h3 text-text">{value}</div>
+      <div className="mt-1 text-[12px] leading-snug text-muted">{label}</div>
+    </div>
+  );
+}
+
+/** Rows with a proportional bar behind the label. */
+function Bars({ rows, max, render }: { rows: [string, number][]; max?: number; render?: (k: string) => ReactNode }) {
+  const top = max ?? Math.max(1, ...rows.map(([, n]) => n));
+  return (
+    <ul className="tile space-y-1 px-3 py-2.5">
+      {rows.map(([k, n]) => (
+        <li key={k} className="relative flex items-center justify-between gap-2 overflow-hidden rounded-md px-2 py-1 text-body">
+          <span className="absolute inset-y-0 left-0 rounded-md bg-accent/15" style={{ width: `${(n / top) * 100}%` }} aria-hidden />
+          <span className="relative min-w-0 truncate">{render ? render(k) : k}</span>
+          <span className="tabular relative text-muted">{n}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Record({ label, value, flight }: { label: string; value: ReactNode; flight: FlightWithPilot | undefined }) {
+  if (!flight) return null;
+  return (
+    <Link to={`/flights/${flight.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-accent [&+&]:border-t [&+&]:border-white/[0.06]">
+      <span className="min-w-0">
+        <span className="block text-[12px] text-muted">{label}</span>
+        <span className="block truncate text-body">
+          {flight.departure_icao ?? "????"} → {flight.arrival_icao ?? "????"} · {flight.aircraft_icao ?? flight.aircraft_title ?? "?"}
+        </span>
+      </span>
+      <span className="tabular shrink-0 text-body text-text">{value}</span>
+    </Link>
+  );
+}
+
+const by = <T,>(list: T[], key: (x: T) => number | null | undefined, highest = true) =>
+  list.reduce<T | undefined>((best, x) => {
+    const v = key(x);
+    if (v === null || v === undefined) return best;
+    const b = best === undefined ? null : key(best);
+    return b === null || b === undefined || (highest ? v > b : v < b) ? x : best;
+  }, undefined);
+
 export function Stats() {
+  const accent = useAccent();
   const { session } = useAuth();
   const { data: flights = [] } = usePilotFlights(session?.user.id);
   const { data: stats } = usePilotStats(session?.user.id);
@@ -69,6 +139,70 @@ export function Stats() {
     return buckets;
   }, [done]);
 
+  const fun = useMemo(() => {
+    const nm = done.reduce((s, f) => s + (f.distance_nm ?? 0), 0);
+    const minutes = done.reduce((s, f) => s + (flightMinutes(f) ?? 0), 0);
+    // Days with at least one flight, for streaks.
+    const days = [...new Set(done.map((f) => Math.floor(new Date(f.started_at).getTime() / DAY)))].sort((a, b) => a - b);
+    let longest = 0;
+    let run = 0;
+    for (let i = 0; i < days.length; i++) {
+      run = i > 0 && days[i] === days[i - 1] + 1 ? run + 1 : 1;
+      longest = Math.max(longest, run);
+    }
+    const today = Math.floor(Date.now() / DAY);
+    let current = 0;
+    for (let d = days.includes(today) ? today : today - 1; days.includes(d); d--) current++;
+    return { nm, minutes, longest, current, avgNm: done.length ? nm / done.length : 0, avgMin: done.length ? minutes / done.length : 0 };
+  }, [done]);
+
+  const records = useMemo(
+    () => ({
+      longest: by(done, (f) => f.distance_nm),
+      longestTime: by(done, (f) => flightMinutes(f)),
+      highest: by(done, (f) => f.max_altitude_ft),
+      softest: by(done, (f) => (f.landing_rate_fpm !== null && f.landing_rate_fpm <= -1 ? f.landing_rate_fpm : null)),
+      hardest: by(done, (f) => f.landing_rate_fpm, false),
+    }),
+    [done],
+  );
+
+  const countries = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of done) for (const i of new Set([f.departure_icao, f.arrival_icao])) {
+      const c = i ? airports?.get(i)?.iso_country : null;
+      if (c) m.set(c, (m.get(c) ?? 0) + 1);
+    }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [done, airports]);
+
+  const airportCounts = useMemo(() => top(done.flatMap((f) => [...new Set([f.departure_icao, f.arrival_icao])]), 6), [done]);
+
+  const when = useMemo(() => {
+    const parts = [
+      ["Night", 0, 6],
+      ["Morning", 6, 12],
+      ["Afternoon", 12, 18],
+      ["Evening", 18, 24],
+    ] as const;
+    const daysOfWeek = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const byPart = parts.map(([name]) => [name, 0] as [string, number]);
+    const byDay = daysOfWeek.map((d) => [d, 0] as [string, number]);
+    for (const f of done) {
+      const d = new Date(f.block_off_at ?? f.started_at); // this computer's local time
+      byPart[parts.findIndex(([, from, to]) => d.getHours() >= from && d.getHours() < to)][1]++;
+      byDay[(d.getDay() + 6) % 7][1]++;
+    }
+    return { byPart, byDay };
+  }, [done]);
+
+  const grades = useMemo(() => {
+    const order = ["Butter", "Smooth", "Firm", "Hard", "Very hard"];
+    const m = new Map(order.map((g) => [g, 0]));
+    for (const f of done) if (f.landing_rate_fpm !== null) m.set(rateLanding(f.landing_rate_fpm).label, (m.get(rateLanding(f.landing_rate_fpm).label) ?? 0) + 1);
+    return order.map((g) => [g, m.get(g) ?? 0] as [string, number]);
+  }, [done]);
+
   const routes = useMemo(() => done.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! })), [done]);
 
   const exportCsv = async () => {
@@ -85,7 +219,7 @@ export function Stats() {
           eyebrow="Pilot record"
           title="Statistics"
           subtitle="Everything you have flown with Nimbus."
-          width="w-[460px]"
+          width="w-[480px]"
           className="min-h-0"
           actions={
             <Button variant="ghost" onClick={() => void exportCsv()} disabled={!flights.length}>
@@ -93,29 +227,92 @@ export function Stats() {
             </Button>
           }
         >
-          {saved && <div className="mx-4 mt-3 rounded-sm bg-good/10 px-3 py-2 text-micro text-good">Saved {saved}</div>}
+          {saved && <div className="mb-3 rounded-lg bg-good/10 px-3 py-2 text-[12px] text-good">Saved {saved}</div>}
           {!done.length ? (
             <Empty title="No completed flights yet">Your statistics appear after your first flight.</Empty>
           ) : (
-            <div className="space-y-5 p-4">
+            <div className="space-y-5">
               <StatsGrid stats={stats} />
-              <section>
-                <h3 className="mb-2 text-body text-text">Hours per month</h3>
-                <div className="h-40">
+
+              <Section title="In perspective">
+                <div className="grid grid-cols-2 gap-2">
+                  <Fun value={`${(fun.nm / EARTH_NM).toFixed(fun.nm / EARTH_NM < 1 ? 2 : 1)}×`} label="around the world at the equator" />
+                  <Fun value={`${(fun.nm / MOON_DISTANCE_NM).toFixed(3)}×`} label="the way to the moon" />
+                  <Fun value={`${(fun.minutes / 1440).toFixed(1)} d`} label="in the air, block to block" />
+                  <Fun value={`${formatNumber(fun.avgNm)} nm`} label={`average flight, ${formatDuration(fun.avgMin)}`} />
+                  <Fun value={fun.longest} label={`longest streak of days in a row with a flight${fun.current ? ` (now ${fun.current})` : ""}`} />
+                  <Fun value={countries.length} label={countries.length === 1 ? "country visited" : "countries visited"} />
+                </div>
+              </Section>
+
+              <Section title="Records">
+                <div className="tile px-4 py-1">
+                  <Record label="Longest flight" value={`${formatNumber(records.longest?.distance_nm)} nm`} flight={records.longest} />
+                  <Record label="Longest block time" value={formatDuration(records.longestTime ? flightMinutes(records.longestTime) : null)} flight={records.longestTime} />
+                  <Record label="Highest cruise" value={`${formatNumber(records.highest?.max_altitude_ft)} ft`} flight={records.highest} />
+                  <Record label="Softest landing" value={<LandingRate fpm={records.softest?.landing_rate_fpm} />} flight={records.softest} />
+                  <Record label="Hardest landing" value={<LandingRate fpm={records.hardest?.landing_rate_fpm} />} flight={records.hardest} />
+                </div>
+              </Section>
+
+              {countries.length > 0 && (
+                <Section title="Countries" aside={`${countries.length} visited`}>
+                  <ul className="tile flex flex-wrap gap-1.5 px-3 py-3">
+                    {countries.map(([c, n]) => (
+                      <li key={c} className="flex items-center gap-1.5 rounded-full bg-panel-3 px-2.5 py-1 text-[12px]" title={`${countryName(c)}: ${n} ${n === 1 ? "visit" : "visits"}`}>
+                        <Flag code={c} />
+                        {countryName(c)}
+                      </li>
+                    ))}
+                  </ul>
+                </Section>
+              )}
+
+              <Section title="Your airports" aside="rank per airport">
+                <ul className="tile px-4 py-1">
+                  {airportCounts.map(([icao, n]) => {
+                    const a = airports?.get(icao);
+                    return (
+                      <li key={icao} className="[&+&]:border-t [&+&]:border-white/[0.06]">
+                        <Link to={`/airports/${icao}`} className="flex items-center gap-3 py-2 hover:text-accent">
+                          <Flag code={a?.iso_country} />
+                          <span className="min-w-0 flex-1 truncate text-body">
+                            {a?.municipality || a?.name || icao} <span className="tabular text-[12px] text-muted">{a?.iata_code || icao}</span>
+                          </span>
+                          <span className="text-[12px] text-accent">{airportRank(n).name}</span>
+                          <span className="tabular w-8 text-right text-body text-muted">{n}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Section>
+
+              <Section title="Hours per month">
+                <div className="tile h-44 px-2 pb-1 pt-3">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={months} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                       <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="month" stroke={palette.muted} fontSize={10} />
                       <YAxis stroke={palette.muted} fontSize={10} />
                       <Tooltip {...tooltip} formatter={(v) => [`${v} h`, "Block time"]} />
-                      <Bar dataKey="hours" fill={palette.accent} radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="hours" fill={accent} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              </section>
-              <section>
-                <h3 className="mb-2 text-body text-text">Landing rates (fpm)</h3>
-                <div className="h-32">
+              </Section>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Section title="Time of day">
+                  <Bars rows={when.byPart} />
+                </Section>
+                <Section title="Day of week">
+                  <Bars rows={when.byDay} />
+                </Section>
+              </div>
+
+              <Section title="Landings" aside="ft/min at touchdown">
+                <div className="tile h-36 px-2 pb-1 pt-3">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={landings} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
                       <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" vertical={false} />
@@ -126,36 +323,27 @@ export function Stats() {
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
-              </section>
-              <div className="grid grid-cols-2 gap-4 text-body">
-                <section>
-                  <h3 className="mb-2 text-body text-text">Top aircraft</h3>
-                  {top(done.map((f) => f.aircraft_icao ?? f.aircraft_title)).map(([k, n]) => (
-                    <div key={k} className="flex justify-between py-0.5">
-                      <span className="truncate">{k}</span>
-                      <span className="tabular text-muted">{n}</span>
-                    </div>
-                  ))}
-                </section>
-                <section>
-                  <h3 className="mb-2 text-body text-text">Top airports</h3>
-                  {top(done.flatMap((f) => [f.departure_icao, f.arrival_icao])).map(([k, n]) => (
-                    <div key={k} className="flex justify-between py-0.5">
-                      <span>{k}</span>
-                      <span className="tabular text-muted">{n}</span>
-                    </div>
-                  ))}
-                </section>
+                <div className="mt-2">
+                  <Bars rows={grades} />
+                </div>
+              </Section>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Section title="Aircraft">
+                  <Bars rows={top(done.map((f) => f.aircraft_icao ?? f.aircraft_title))} />
+                </Section>
+                <Section title="Airlines">
+                  <Bars rows={top(done.map((f) => airlineCode(f.callsign, f.flight_number)))} />
+                </Section>
               </div>
-              <section className="text-body">
-                <h3 className="mb-2 text-body text-text">Simulators</h3>
-                {top(done.map((f) => f.sim)).map(([k, n]) => (
-                  <div key={k} className="flex justify-between py-0.5">
-                    <span>{SIM_LABEL[k] ?? k}</span>
-                    <span className="tabular text-muted">{formatNumber(n)} flights</span>
-                  </div>
-                ))}
-              </section>
+              <div className="grid grid-cols-2 gap-3">
+                <Section title="Routes">
+                  <Bars rows={top(done.map((f) => (f.departure_icao && f.arrival_icao ? `${f.departure_icao} → ${f.arrival_icao}` : null)))} />
+                </Section>
+                <Section title="Simulators">
+                  <Bars rows={top(done.map((f) => f.sim))} render={(k) => SIM_LABEL[k] ?? k} />
+                </Section>
+              </div>
             </div>
           )}
         </Panel>

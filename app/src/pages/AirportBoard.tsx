@@ -4,12 +4,44 @@ import { Empty, Spinner } from "../components/ui";
 import { statusLabel, statusTone, useAirportBoard, type BoardFlight } from "../lib/board";
 import { formatDuration, formatNumber, formatTimeUtc, timeAgo } from "../lib/format";
 import { carriersByRoutes, useAirportRoutes, type AirportRoute } from "../lib/routes";
+import { AIRPORT_RANKS, airportRank, useMyAirportFlights } from "../lib/ranks";
+import { useAuth } from "../lib/auth";
+import { FlightCard } from "../components/FlightCard";
 import { useNetworkTraffic } from "../lib/networks";
 import { useAirports, useLiveTraffic, type Airport } from "../lib/queries";
 import { AirportFocus, RoutesLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
 
 type Tab = "routes" | "departures" | "arrivals" | "online" | "yesterday";
+type Section = "mine" | "scheduled" | "online";
+
+function RankCard({ count, code }: { count: number; code: string }) {
+  const r = airportRank(count);
+  return (
+    <div className="tile px-4 py-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <div>
+          <div className="label">Your rank at {code}</div>
+          <div className="display mt-0.5 text-h3 text-text">{r.name}</div>
+        </div>
+        <div className="text-right">
+          <div className="code text-h2 text-text">{count}</div>
+          <div className="label">{count === 1 ? "flight" : "flights"}</div>
+        </div>
+      </div>
+      <div className="mt-3 flex gap-1" aria-hidden>
+        {AIRPORT_RANKS.map((x, i) => (
+          <span key={x.name} className={`h-1.5 flex-1 rounded-full ${i < r.level ? "bg-accent" : "bg-panel-3"}`} title={`${x.name}: ${x.min}+ flights`} />
+        ))}
+      </div>
+      <div className="mt-2 text-[12px] text-muted">
+        {r.next
+          ? `${r.next.needed} more ${r.next.needed === 1 ? "flight" : "flights"} from or to ${code} to become ${r.next.name}.`
+          : `The highest rank at ${code}.`}
+      </div>
+    </div>
+  );
+}
 
 // Country names in English and Dutch, so a search for "Spain" or "Spanje" finds ES.
 const COUNTRY_NAMES = (() => {
@@ -105,7 +137,13 @@ function SourceNote({ name, state, configuredHint }: { name: string; state?: { c
 export function AirportBoard() {
   const { icao = "" } = useParams();
   const code = icao.toUpperCase();
-  const [tab, setTab] = useState<Tab>("routes");
+  const { session } = useAuth();
+  const [section, setSection] = useState<Section>("mine");
+  const [sub, setSub] = useState<Exclude<Tab, "online">>("routes");
+  const tab: Tab | "mine" = section === "scheduled" ? sub : section;
+  const mine = useMyAirportFlights(session?.user.id, code);
+  const myFlights = useMemo(() => mine.data ?? [], [mine.data]);
+  const myCount = myFlights.filter((f) => f.status === "completed" && (f.departure_icao === code || f.arrival_icao === code)).length;
   const [query, setQuery] = useState("");
   const [airline, setAirline] = useState("");
   const { data: board, isLoading, error } = useAirportBoard(code);
@@ -117,10 +155,15 @@ export function AirportBoard() {
   const list =
     tab === "yesterday"
       ? [...(board?.yesterday.departures ?? []), ...(board?.yesterday.arrivals ?? [])]
-      : tab === "online" || tab === "routes"
+      : tab === "online" || tab === "routes" || tab === "mine"
         ? []
         : board?.[tab] ?? [];
-  const { data: airports } = useAirports([code, ...list.map((f) => f.other?.icao), ...(tab === "routes" ? allRoutes.map((r) => r.dest_icao) : [])]);
+  const { data: airports } = useAirports([
+    code,
+    ...list.map((f) => f.other?.icao),
+    ...(tab === "routes" ? allRoutes.map((r) => r.dest_icao) : []),
+    ...(tab === "mine" ? myFlights.flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]) : []),
+  ]);
   const airport = airports?.get(code);
 
   const shownRoutes = useMemo(() => {
@@ -139,8 +182,10 @@ export function AirportBoard() {
     () =>
       tab === "routes"
         ? shownRoutes.filter((r) => r.dest_icao).map((r) => ({ from: code, to: r.dest_icao! }))
-        : list.filter((f) => f.other?.icao).map((f) => (tab === "arrivals" ? { from: f.other!.icao!, to: code } : { from: code, to: f.other!.icao! })),
-    [list, code, tab, shownRoutes],
+        : tab === "mine"
+          ? myFlights.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! }))
+          : list.filter((f) => f.other?.icao).map((f) => (tab === "arrivals" ? { from: f.other!.icao!, to: code } : { from: code, to: f.other!.icao! })),
+    [list, code, tab, shownRoutes, myFlights],
   );
 
   const online = useMemo(() => {
@@ -149,18 +194,24 @@ export function AirportBoard() {
     return { v, n };
   }, [vatsim.data, live.data, code]);
 
-  const tabs: [Tab, string][] = [
+  const sections: [Section, string][] = [
+    ["mine", `My flights${mine.data ? ` ${myFlights.length}` : ""}`],
+    ["scheduled", "Scheduled flights"],
+    ["online", "Online"],
+  ];
+  const subs: [Exclude<Tab, "online">, string][] = [
     ["routes", `Routes${routesQuery.data ? ` ${allRoutes.length}` : ""}`],
     ["departures", `Departures${board ? ` ${board.departures.length}` : ""}`],
     ["arrivals", `Arrivals${board ? ` ${board.arrivals.length}` : ""}`],
-    ["online", "Online"],
-    ...(board?.sources.opensky.configured ? ([["yesterday", "Yesterday"]] as [Tab, string][]) : []),
+    ...(board?.sources.opensky.configured ? ([["yesterday", "Yesterday"]] as [Exclude<Tab, "online">, string][]) : []),
   ];
 
   return (
     <>
       <AirportFocus airport={airport} />
-      {tab === "routes"
+      {tab === "mine"
+        ? (airports?.size ?? 0) > 1 && <RoutesLayer key={`${code}-mine`} routes={routes} airports={airports} fit={false} />
+        : tab === "routes"
         ? // Wait for the destinations' positions, then zoom out to the whole network (again per airline).
           allRoutes.length > 0 &&
           (airports?.size ?? 0) > 1 && <RoutesLayer key={`${code}-routes-${airline}`} routes={routes} airports={airports} fit />
@@ -174,20 +225,46 @@ export function AirportBoard() {
           className="min-h-0"
         >
           <div className="sticky top-0 z-10 flex border-b border-line bg-panel/95" role="tablist">
-            {tabs.map(([t, label]) => (
+            {sections.map(([t, label]) => (
               <button
                 key={t}
                 role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={`label flex-1 cursor-pointer whitespace-nowrap border-b-2 px-2 py-2.5 ${tab === t ? "border-accent !text-text" : "border-transparent hover:!text-text"}`}
+                aria-selected={section === t}
+                onClick={() => setSection(t)}
+                className={`flex-1 cursor-pointer whitespace-nowrap border-b-2 px-2 py-2.5 text-body ${section === t ? "border-accent text-text" : "border-transparent text-muted hover:text-text"}`}
               >
                 {label}
               </button>
             ))}
           </div>
+          {section === "scheduled" && (
+            <div className="flex gap-1 px-1 pt-3" role="tablist" aria-label="Schedule view">
+              {subs.map(([t, label]) => (
+                <button
+                  key={t}
+                  role="tab"
+                  aria-selected={sub === t}
+                  onClick={() => setSub(t)}
+                  className={`rounded-full px-3 py-1 text-[12px] ${sub === t ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
 
-          {tab === "routes" ? (
+          {tab === "mine" ? (
+            <div className="space-y-2 pt-3">
+              <RankCard count={myCount} code={airport?.iata_code || code} />
+              {mine.isLoading ? (
+                <Spinner />
+              ) : myFlights.length === 0 ? (
+                <Empty title="No flights here yet">Your first flight from or to {code} makes you a Newcomer here.</Empty>
+              ) : (
+                myFlights.map((f) => <FlightCard key={f.id} flight={f} airports={airports} />)
+              )}
+            </div>
+          ) : tab === "routes" ? (
             routesQuery.isLoading ? (
               <Spinner />
             ) : routesQuery.error ? (
@@ -268,7 +345,7 @@ export function AirportBoard() {
             </ul>
           )}
 
-          <div className="space-y-1 border-t border-line p-4">
+          {section === "scheduled" && <div className="space-y-1 border-t border-line p-4">
             {tab === "routes" ? (
               <p className="text-micro text-muted">
                 Scheduled passenger routes with flight times, refreshed weekly
@@ -286,7 +363,7 @@ export function AirportBoard() {
                 <p className="pt-1 text-micro text-muted">Times in UTC. Real-world data; your sim may differ.</p>
               </>
             )}
-          </div>
+          </div>}
         </Panel>
       </PanelStack>
     </>

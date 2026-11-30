@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { hasTracker, tracker, type CurrentFlight, type FoundScreenshot, type TrackerStatus } from "./tracker";
 
-/** After a flight ends, its screenshots are still offered for this long. */
+/**
+ * Only screenshots taken while a flight was active belong to it. After the
+ * flight ends, the ones taken during it can still be added for this long.
+ */
 const AFTER_FLIGHT_MS = 6 * 3600_000;
-/** Screenshots up to this long after landing still belong to the flight. */
-const GRACE_MS = 30 * 60_000;
 const POLL_MS = 15_000;
 const KEY = "nimbus.screenshots.handled";
 const KEEP_FLIGHTS = 30;
@@ -26,7 +27,7 @@ export function screenshotTarget(status: TrackerStatus | null, now = Date.now())
   const last = status?.lastFlight;
   const ended = last?.summary?.endedAt;
   if (last?.summary && ended && now - ended < AFTER_FLIGHT_MS) {
-    return { flightId: last.id, label: label(last), since: last.summary.startedAt, until: ended + GRACE_MS, live: false };
+    return { flightId: last.id, label: label(last), since: last.summary.startedAt, until: ended, live: false };
   }
   return null;
 }
@@ -84,8 +85,8 @@ export function useNewScreenshots(target: ScreenshotTarget | null): FoundScreens
     let alive = true;
     const scan = () =>
       void tracker
-        .findScreenshots(since - 60_000)
-        .then((list) => alive && setFound(until == null ? list : list.filter((s) => s.modifiedMs <= until)))
+        .findScreenshots(since)
+        .then((list) => alive && setFound(list.filter((s) => s.modifiedMs >= since && (until == null || s.modifiedMs <= until))))
         .catch(() => undefined);
     scan();
     const t = setInterval(scan, POLL_MS);

@@ -34,6 +34,10 @@ export function shortCode(icao: string | null | undefined, airports?: Map<string
   return airports?.get(icao)?.iata_code || icao;
 }
 
+export function countryOf(icao: string | null | undefined, airports?: Map<string, Airport>): string | null {
+  return (icao && airports?.get(icao)?.iso_country) || null;
+}
+
 export function cityOf(icao: string | null | undefined, airports?: Map<string, Airport>): string {
   if (!icao) return "";
   const a = airports?.get(icao);

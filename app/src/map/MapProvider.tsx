@@ -5,6 +5,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MAP_STYLE, addCameraIcon, addAirportIcon, addPlaneIcon, tuneDarkStyle } from "../lib/map";
+import { onAccentChange } from "../lib/accent";
 import { palette } from "../lib/palette";
 
 setWorkerUrl(workerUrl);
@@ -50,8 +51,20 @@ export function MapProvider({ children }: { children: ReactNode }) {
       addAirportIcon(m, "nimbus-airport-hl", palette.airportHighlight);
       setMap(m);
     });
+    // A new accent colour: recolour the app's layers that use the old one.
+    const offAccent = onAccentChange((next, prev) => {
+      for (const l of m.getStyle()?.layers ?? []) {
+        for (const prop of ["line-color", "fill-color", "circle-color", "fill-extrusion-color", "text-color"] as const) {
+          const v = m.getPaintProperty(l.id, prop as never);
+          if (v === undefined) continue;
+          const json = JSON.stringify(v);
+          if (json.toLowerCase().includes(prev.toLowerCase())) m.setPaintProperty(l.id, prop as never, JSON.parse(json.replaceAll(prev, next)) as never);
+        }
+      }
+    });
     (window as unknown as { __nimbusMap?: MlMap }).__nimbusMap = m;
     return () => {
+      offAccent();
       setMap(null);
       m.remove();
     };

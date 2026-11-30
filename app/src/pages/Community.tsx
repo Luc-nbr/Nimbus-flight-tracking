@@ -8,15 +8,19 @@ import { pilotName } from "../lib/format";
 import { LIST_COLUMNS, PILOT, useAirports, useFollowing } from "../lib/queries";
 import { supabase } from "../lib/supabase";
 import type { FlightWithPilot, Profile } from "../lib/types";
+import { Leaderboard } from "../components/Leaderboard";
+import { Button } from "../components/ui";
+import { otherPilot, useFriendships, useSocialActions, type Friendship } from "../lib/social";
 import { RoutesLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
 
-type Tab = "feed" | "recent" | "landings" | "pilots";
+type Tab = "feed" | "friends" | "recent" | "landings" | "pilots";
 
 function useFlightList(tab: Tab, following: string[] | undefined, me: string | undefined) {
   return useQuery({
     queryKey: ["community", tab, following?.join(",")],
-    enabled: tab !== "pilots" && (tab !== "feed" || Boolean(following)),
+    // "following" here holds the pilots you follow plus your friends.
+    enabled: tab !== "pilots" && tab !== "friends" && (tab !== "feed" || Boolean(following)),
     queryFn: async () => {
       let q = supabase.from("flights").select(`${LIST_COLUMNS}, ${PILOT}`).limit(40);
       if (tab === "feed") q = q.in("user_id", [...(following ?? []), me!]).order("started_at", { ascending: false });
@@ -33,6 +37,89 @@ function useFlightList(tab: Tab, following: string[] | undefined, me: string | u
       return data as unknown as FlightWithPilot[];
     },
   });
+}
+
+/** Requests to answer, requests you sent, your friends and the friends leaderboard. */
+function Friends({ me }: { me: string }) {
+  const { data: list, isLoading } = useFriendships(me);
+  const actions = useSocialActions();
+  const incoming = (list ?? []).filter((f) => f.status === "pending" && f.addressee_id === me);
+  const sent = (list ?? []).filter((f) => f.status === "pending" && f.requester_id === me);
+  const friends = (list ?? []).filter((f) => f.status === "accepted");
+  const row = "flex items-center gap-3 py-2 [&+&]:border-t [&+&]:border-white/[0.06]";
+  const name = (f: Friendship) => {
+    const p = otherPilot(f, me);
+    return (
+      <Link to={`/pilots/${p?.username ?? ""}`} className="min-w-0 flex-1 truncate text-body hover:text-accent">
+        {p?.display_name || p?.username || "Pilot"}
+      </Link>
+    );
+  };
+  if (isLoading) return <Spinner />;
+  return (
+    <div className="space-y-4">
+      {incoming.length > 0 && (
+        <div>
+          <div className="mb-2 px-1 text-body font-medium">Friend requests</div>
+          <ul className="tile px-3 py-1">
+            {incoming.map((f) => (
+              <li key={f.requester_id} className={row}>
+                {name(f)}
+                <Button className="!h-7 !px-3" onClick={() => void actions.acceptFriend(f.requester_id, me)}>
+                  Accept
+                </Button>
+                <Button variant="ghost" className="!h-7 !px-2" onClick={() => void actions.removeFriend(me, f.requester_id)}>
+                  Decline
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div>
+        <div className="mb-2 px-1 text-body font-medium">Leaderboard</div>
+        <Leaderboard scope="friends" me={me} />
+      </div>
+      <div>
+        <div className="mb-2 flex items-baseline justify-between px-1">
+          <span className="text-body font-medium">Friends {friends.length > 0 ? friends.length : ""}</span>
+          <span className="text-[12px] text-muted">Add friends from their pilot page</span>
+        </div>
+        {friends.length === 0 ? (
+          <p className="tile px-4 py-3 text-[12px] text-muted">No friends yet. Find pilots under Pilots and send them a friend request.</p>
+        ) : (
+          <ul className="tile px-3 py-1">
+            {friends.map((f) => (
+              <li key={`${f.requester_id}-${f.addressee_id}`} className={row}>
+                {name(f)}
+                <button
+                  onClick={() => window.confirm("Remove this friend?") && void actions.removeFriend(me, otherPilot(f, me)?.id ?? "")}
+                  className="rounded-full px-2 py-0.5 text-[12px] text-muted hover:bg-panel-3 hover:text-bad"
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      {sent.length > 0 && (
+        <div>
+          <div className="mb-2 px-1 text-body font-medium">Waiting for an answer</div>
+          <ul className="tile px-3 py-1">
+            {sent.map((f) => (
+              <li key={f.addressee_id} className={row}>
+                {name(f)}
+                <button onClick={() => void actions.removeFriend(me, f.addressee_id)} className="rounded-full px-2 py-0.5 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+                  Cancel
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function PilotSearch() {
@@ -68,7 +155,15 @@ export function Community() {
   const { session } = useAuth();
   const me = session?.user.id;
   const [tab, setTab] = useState<Tab>("feed");
-  const { data: following } = useFollowing(me);
+  const { data: followed } = useFollowing(me);
+  const { data: friendships } = useFriendships(me);
+  const pending = useFriendships(me).data?.filter((f) => f.status === "pending" && f.addressee_id === me).length ?? 0;
+  // The feed shows pilots you follow and your friends.
+  const following = useMemo(() => {
+    if (!followed) return undefined;
+    const friends = (friendships ?? []).filter((f) => f.status === "accepted").map((f) => (f.requester_id === me ? f.addressee_id : f.requester_id));
+    return [...new Set([...followed, ...friends])];
+  }, [followed, friendships, me]);
   const { data: flights, isLoading } = useFlightList(tab, following, me);
   const { data: airports } = useAirports((flights ?? []).flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
   const routes = useMemo(
@@ -76,7 +171,8 @@ export function Community() {
     [flights],
   );
   const tabs: [Tab, string][] = [
-    ["feed", "Following"],
+    ["feed", "Feed"],
+    ["friends", pending ? `Friends · ${pending}` : "Friends"],
     ["recent", "Recent"],
     ["landings", "Best landings"],
     ["pilots", "Pilots"],
@@ -84,9 +180,9 @@ export function Community() {
 
   return (
     <>
-      {tab !== "pilots" && <RoutesLayer key={tab} routes={routes} airports={airports} />}
+      {tab !== "pilots" && tab !== "friends" && <RoutesLayer key={tab} routes={routes} airports={airports} />}
       <PanelStack>
-        <Panel eyebrow="Network" title="Community" subtitle="Flights from pilots you follow, the latest arrivals and this month's smoothest landings." className="min-h-0">
+        <Panel eyebrow="Network" title="Community" subtitle="Your friends and the pilots you follow, the latest arrivals and the smoothest landings." className="min-h-0">
           <div className="sticky top-0 z-10 flex gap-1 border-b border-line bg-panel/95 p-2 backdrop-blur">
             {tabs.map(([t, label]) => (
               <button
@@ -98,13 +194,17 @@ export function Community() {
               </button>
             ))}
           </div>
-          {tab === "pilots" ? (
+          {tab === "friends" && me ? (
+            <div className="pt-3">
+              <Friends me={me} />
+            </div>
+          ) : tab === "pilots" ? (
             <PilotSearch />
           ) : isLoading ? (
             <Spinner />
           ) : !flights?.length ? (
             <Empty title={tab === "feed" ? "Your feed is empty" : "Nothing here yet"}>
-              {tab === "feed" && "Follow pilots from their profile to see their flights here."}
+              {tab === "feed" && "Add friends or follow pilots from their profile to see their flights here."}
             </Empty>
           ) : tab === "landings" ? (
             <ol className="space-y-1 p-3">

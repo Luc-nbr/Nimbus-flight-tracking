@@ -31,6 +31,19 @@ Accounts and data live in Supabase.
   Settings) and asks whether to add them; nothing is uploaded without that.
 - **Map views**: Satellite, Dark, Light and Terrain from the map button above
   **3D**. Airports scale with the zoom: zoomed out only the large ones.
+- **Friends and teams**: send friend requests from a pilot's page; start a
+  team and share its invite code. Friends see each other's public flights,
+  team mates all of each other's flights (and screenshots). Leaderboards for
+  hours, distance, flights and landing rate (ft/min at touchdown, measured
+  from the simulator on every landing), all time, 30 or 7 days.
+- **Airports**: *My flights* shows your flights there and your rank at that
+  airport (Newcomer after your first flight, up to Legend at 100);
+  *Scheduled flights* shows the route network and live boards.
+- **Statistics**: records, countries with flags, your airports with ranks,
+  time of day, day of week, streaks, landing grades and favourites.
+- **Aircraft photos**: flights with a registration show a photo of that very
+  aircraft from Planespotters.net (photographer credited, linked).
+- **Your colour**: pick the accent colour (RGB) in Settings.
 - **Airports**: click an airport for real-world departures and arrivals
   (flight number, airline, aircraft, registration, terminal, gate, status,
   delays) plus who is flying there on Nimbus and VATSIM.

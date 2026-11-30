@@ -15,6 +15,7 @@ import { Pilot } from "./pages/Pilot";
 import { Plan } from "./pages/Plan";
 import { Settings } from "./pages/Settings";
 import { Stats } from "./pages/Stats";
+import { TeamDetail, Teams } from "./pages/Teams";
 import { Sidebar } from "./shell/Sidebar";
 import { TitleBar } from "./shell/TitleBar";
 
@@ -44,6 +45,8 @@ function Shell() {
                 <Route path="/community" element={<Community />} />
                 <Route path="/pilots/:username" element={<Pilot />} />
                 <Route path="/stats" element={<Stats />} />
+                <Route path="/teams" element={<Teams />} />
+                <Route path="/teams/:id" element={<TeamDetail />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<MapHome status={status} />} />
               </Routes>

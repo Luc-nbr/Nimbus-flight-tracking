@@ -1,5 +1,5 @@
 import { NavLink } from "react-router";
-import { CommunityIcon, LogbookIcon, MapIcon, PlanIcon, SettingsIcon, StatsIcon } from "../components/icons";
+import { CommunityIcon, LogbookIcon, MapIcon, PlanIcon, SettingsIcon, StatsIcon, TeamIcon } from "../components/icons";
 import { useAuth } from "../lib/auth";
 import type { TrackerStatus } from "../lib/tracker";
 
@@ -8,6 +8,7 @@ const ITEMS = [
   { to: "/flights", label: "Your flights", icon: LogbookIcon },
   { to: "/plan", label: "Plan a flight", icon: PlanIcon },
   { to: "/community", label: "Community", icon: CommunityIcon },
+  { to: "/teams", label: "Teams", icon: TeamIcon },
   { to: "/stats", label: "Statistics", icon: StatsIcon },
 ];
 

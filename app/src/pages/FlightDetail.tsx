@@ -3,7 +3,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { flightProgress } from "../components/FlightCard";
-import { AirlineMark, RouteProgress, airlineCode, cityOf, shortCode } from "../components/FlightBits";
+import { AircraftBanner } from "../components/AircraftBanner";
+import { registrationOf } from "../lib/photos";
+import { Flag } from "../components/Flag";
+import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
 import { BackIcon, FollowIcon, ShareIcon, UserIcon } from "../components/icons";
 import { Button, Empty, LandingRate, PhasePill, Spinner, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
@@ -20,6 +23,7 @@ import {
   punctuality,
   rateLanding,
 } from "../lib/format";
+import { useAccent } from "../lib/accent";
 import { palette } from "../lib/palette";
 import { useAirports, useEvents, useFlight, usePositions } from "../lib/queries";
 import { supabase } from "../lib/supabase";
@@ -45,6 +49,7 @@ const tPlus = (min: number) => `${Math.floor(min / 60)}:${String(Math.floor(min 
 
 function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }: { positions: Position[]; events: FlightEvent[]; cursor: number; setCursor: (n: number) => void; chase: boolean; setChase: (v: boolean) => void }) {
   const [playing, setPlaying] = useState(false);
+  const accent = useAccent();
   const start = new Date(positions[0].recorded_at).getTime();
   const data = useMemo(
     () => positions.map((p) => ({ t: (new Date(p.recorded_at).getTime() - start) / 60_000, alt: Math.max(0, p.altitude_ft), gs: p.ground_speed_kt ?? 0 })),
@@ -86,11 +91,11 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
             setPlaying(false);
             setCursor(Number(e.target.value));
           }}
-          className="min-w-40 flex-1 accent-[#ff6b3d]"
+          className="min-w-40 flex-1 accent-[var(--accent)]"
           aria-label="Replay position"
         />
         <label className="label flex cursor-pointer items-center gap-1.5">
-          <input type="checkbox" checked={chase} onChange={(e) => setChase(e.target.checked)} className="accent-[#ff6b3d]" />
+          <input type="checkbox" checked={chase} onChange={(e) => setChase(e.target.checked)} className="accent-[var(--accent)]" />
           Chase cam
         </label>
         <div className="tabular flex gap-4 text-micro text-muted">
@@ -106,8 +111,8 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
           <ComposedChart data={data} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} onClick={(s) => s?.activeTooltipIndex != null && setCursor(Number(s.activeTooltipIndex))}>
             <defs>
               <linearGradient id="altFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={palette.accent} stopOpacity={0.35} />
-                <stop offset="100%" stopColor={palette.accent} stopOpacity={0.02} />
+                <stop offset="0%" stopColor={accent} stopOpacity={0.35} />
+                <stop offset="100%" stopColor={accent} stopOpacity={0.02} />
               </linearGradient>
             </defs>
             <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" vertical={false} />
@@ -119,7 +124,7 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
               labelFormatter={(v) => `T+${tPlus(Number(v))}`}
               formatter={(value, name) => [`${formatNumber(Number(value))} ${name === "alt" ? "ft" : "kt"}`, name === "alt" ? "Altitude" : "Ground speed"]}
             />
-            <Area yAxisId="alt" dataKey="alt" stroke={palette.accent} fill="url(#altFill)" strokeWidth={2} isAnimationActive={false} />
+            <Area yAxisId="alt" dataKey="alt" stroke={accent} fill="url(#altFill)" strokeWidth={2} isAnimationActive={false} />
             <Line yAxisId="gs" dataKey="gs" stroke={palette.text} dot={false} strokeWidth={1.3} isAnimationActive={false} />
             {markers.map((e) => (
               <ReferenceLine
@@ -277,6 +282,7 @@ export function FlightDetail() {
           className="min-h-0"
         >
           <div className="space-y-4">
+            <AircraftBanner registration={registrationOf(f.registration, f.callsign)} aircraft={f.aircraft_title || f.aircraft_icao} />
             {/* Route: both airports, the line between them, flown and remaining */}
             <div className="tile px-4 py-4">
               <div className="flex items-center gap-3">
@@ -285,8 +291,14 @@ export function FlightDetail() {
                 <span className={`code text-h2 ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
               </div>
               <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">
-                <span className="truncate">{cityOf(f.departure_icao, airports) || f.departure_icao}</span>
-                <span className="truncate text-right">{cityOf(arrIdent, airports) || arrIdent}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Flag code={countryOf(f.departure_icao, airports)} />
+                  <span className="truncate">{cityOf(f.departure_icao, airports) || f.departure_icao}</span>
+                </span>
+                <span className="flex min-w-0 items-center justify-end gap-1.5">
+                  <span className="truncate">{cityOf(arrIdent, airports) || arrIdent}</span>
+                  <Flag code={countryOf(arrIdent, airports)} />
+                </span>
               </div>
               <div className="tabular mt-3 flex justify-between gap-3 border-t border-white/[0.06] pt-3 text-[12px] text-muted">
                 <span>

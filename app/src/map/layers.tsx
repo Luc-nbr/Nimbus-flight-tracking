@@ -1,5 +1,6 @@
 import { Popup } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { accentColor } from "../lib/accent";
 import { palette } from "../lib/palette";
 import { ALTITUDE_COLOR, EMPTY_FC, altitudeCurtain, altitudeSegments, boundsOf, deadReckon, greatCircle, unwrap } from "../lib/map";
 import { useLayers } from "../lib/networks";
@@ -152,7 +153,7 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
     { id: "own-planned", type: "line", paint: { "line-color": palette.labelText, "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
   ]);
   useGeoJsonLayer("own-trail", flown, [
-    { id: "own-trail", type: "line", layout: { "line-cap": "round" }, paint: { "line-color": palette.accent, "line-width": 3 } },
+    { id: "own-trail", type: "line", layout: { "line-cap": "round" }, paint: { "line-color": accentColor(), "line-width": 3 } },
   ]);
   useGeoJsonLayer("own-plane", plane, [
     {
@@ -234,7 +235,7 @@ export function RoutesLayer({
       id: "routes",
       type: "line",
       paint: {
-        "line-color": ["case", ["get", "hl"], palette.accent, palette.text],
+        "line-color": ["case", ["get", "hl"], accentColor(), palette.text],
         "line-width": ["case", ["get", "hl"], 2.5, ["get", "many"], 0.8, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]],
         "line-opacity": ["case", ["get", "hl"], 1, ["get", "many"], 0.3, 0.55],
       },
@@ -308,7 +309,7 @@ export function TrackLayer({
     { id: "track-planned", type: "line", paint: { "line-color": palette.labelText, "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
   ]);
   useGeoJsonLayer("track", segments, [
-    { id: "track", type: "line", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": palette.accent, "line-width": 3.5 } },
+    { id: "track", type: "line", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": accentColor(), "line-width": 3.5 } },
   ]);
   useGeoJsonLayer("track-plane", plane, [
     {

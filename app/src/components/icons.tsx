@@ -84,3 +84,9 @@ export const RouteIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8" />
   </svg>
 );
+export const TeamIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M12 3l7 3v5c0 4.4-3 8.2-7 10-4-1.8-7-5.6-7-10V6l7-3z" />
+    <path d="M9 12.5l2 2 4-4.5" />
+  </svg>
+);

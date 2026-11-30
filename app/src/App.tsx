@@ -1,0 +1,66 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { HashRouter, Route, Routes } from "react-router";
+import { AuthProvider, useAuth } from "./lib/auth";
+import { useTrackerStatus } from "./lib/tracker";
+import { MapProvider } from "./map/MapProvider";
+import { ThreeDController } from "./map/ThreeD";
+import { AirportBoard } from "./pages/AirportBoard";
+import { AuthScreen } from "./pages/AuthScreen";
+import { Community } from "./pages/Community";
+import { FlightDetail } from "./pages/FlightDetail";
+import { Flights } from "./pages/Flights";
+import { MapHome } from "./pages/MapHome";
+import { Pilot } from "./pages/Pilot";
+import { Plan } from "./pages/Plan";
+import { Settings } from "./pages/Settings";
+import { Stats } from "./pages/Stats";
+import { Sidebar } from "./shell/Sidebar";
+import { TitleBar } from "./shell/TitleBar";
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } } });
+
+function Shell() {
+  const { session, loading } = useAuth();
+  const status = useTrackerStatus();
+  return (
+    <div className="flex h-full flex-col">
+      <TitleBar status={status} />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar status={status} />
+        <main className="relative min-w-0 flex-1 overflow-hidden">
+          <MapProvider>
+            <ThreeDController />
+            {!loading && !session ? (
+              <AuthScreen />
+            ) : session ? (
+              <Routes>
+                <Route path="/" element={<MapHome status={status} />} />
+                <Route path="/flights" element={<Flights />} />
+                <Route path="/flights/:id" element={<FlightDetail />} />
+                <Route path="/plan" element={<Plan />} />
+                <Route path="/airports/:icao" element={<AirportBoard />} />
+                <Route path="/community" element={<Community />} />
+                <Route path="/pilots/:username" element={<Pilot />} />
+                <Route path="/stats" element={<Stats />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="*" element={<MapHome status={status} />} />
+              </Routes>
+            ) : null}
+          </MapProvider>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <HashRouter>
+          <Shell />
+        </HashRouter>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+}

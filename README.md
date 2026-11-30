@@ -1,0 +1,176 @@
+# Nimbus
+
+Free flight tracking for Microsoft Flight Simulator 2020/2024 and X-Plane 11/12.
+A desktop app (Tauri 2, Rust + React) that records every flight automatically
+and shows it on a live world map, with a logbook, landing analysis, replays,
+3D view, screenshots, statistics, online traffic and real-world airport boards.
+Accounts and data live in Supabase.
+
+## What it does
+
+- **Automatic tracking**: start your sim; Nimbus detects pushback, taxi,
+  takeoff, climb, cruise, descent, approach, landing and parking. Block times,
+  distance, fuel, max altitude and touchdown analysis (rate, G, pitch, bank,
+  speed, bounces, go-arounds) are recorded without pressing anything.
+- **Simulators**: MSFS through a pure-Rust SimConnect client (no SDK or DLL),
+  X-Plane through its built-in UDP interface (no plugin). A demo flight lets
+  you try everything without a sim.
+- **Live map**: your own aircraft, other Nimbus pilots, **VATSIM** and **IVAO**
+  traffic, and **AI traffic from your simulator** (including SayIntentions.AI
+  traffic, which is detected and labelled). Each layer shows its count and
+  data age.
+- **Flights**: logbook as flight strips, routes as great circles, flight detail
+  with altitude/speed profile, replay slider, chase cam and SimBrief plan.
+- **3D**: terrain, globe, pitched camera and the flight path as an altitude
+  curtain. Switch with the **3D** button above the zoom controls.
+- **Screenshots**: add screenshots to a flight; they are pinned on the map
+  where you took them (matched by time) and shown in a viewer.
+- **Airports**: click an airport for real-world departures and arrivals
+  (flight number, airline, aircraft, registration, terminal, gate, status,
+  delays) plus who is flying there on Nimbus and VATSIM.
+- **Community**: follow pilots, feed, smoothest landings, profiles, CSV export.
+- **Offline-safe uploads**: data is queued on disk and sent when the network
+  (or the app) is back.
+
+Design decisions are documented in [docs/design-system.md](docs/design-system.md).
+
+## Repository layout
+
+| Path | What |
+| --- | --- |
+| `crates/nimbus-core` | Rust tracking engine: flight recorder, MSFS SimConnect client, X-Plane UDP, demo replay, SimBrief, SayIntentions detection, Supabase upload queue, `nimbus-headless` CLI |
+| `app/src-tauri` | Tauri 2 shell: commands and events between the UI and the tracker |
+| `app/src` | React UI (Vite, Tailwind v4, MapLibre, Recharts) |
+| `supabase/migrations` | Database schema, row level security, storage bucket, cron jobs |
+| `supabase/functions/airport-board` | Edge function for real-world airport boards (cached) |
+| `supabase/tests` | Row level security checks |
+| `scripts/seed-airports.mjs` | Loads ~72,000 airports from OurAirports (public domain) |
+
+## 1. Set up Supabase
+
+1. Create a project at [supabase.com](https://supabase.com) (the free tier is enough).
+2. Link it and push the schema:
+
+   ```bash
+   npx supabase login
+   ```
+
+   ```bash
+   npx supabase link --project-ref <your-project-ref>
+   ```
+
+   ```bash
+   npx supabase db push
+   ```
+
+3. Load the airport database (uses the service role key once, on your machine):
+
+   ```bash
+   SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<service role key> npm run db:seed-airports
+   ```
+
+4. Auth settings (Dashboard → Authentication):
+   - Email sign-up is used. With **Confirm email** on, pilots click the link in
+     the email and then sign in in the app. Set **Site URL** to any page you
+     control (the confirmation itself happens at Supabase).
+5. Airport boards (optional, both sources are optional):
+   - **AeroDataBox** (live schedules with gates): get a key on
+     [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox).
+   - **OpenSky Network** (free, flights flown yesterday): create an API client
+     on your OpenSky account page.
+
+   ```bash
+   npx supabase secrets set AERODATABOX_API_KEY=<key> OPENSKY_CLIENT_ID=<id> OPENSKY_CLIENT_SECRET=<secret>
+   ```
+
+   ```bash
+   npx supabase functions deploy airport-board
+   ```
+
+   Results are cached per airport (AeroDataBox 15 min, OpenSky 6 h), so all
+   pilots share the same calls.
+
+## 2. Build the app
+
+Requirements: [Rust](https://rustup.rs), Node.js 20+, and the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your OS
+(on Windows: WebView2 and the MSVC build tools).
+
+```bash
+cp app/.env.example app/.env
+```
+
+Fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Project Settings → API).
+The anon/publishable key is public by design; row level security protects the data.
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+```bash
+npm run build
+```
+
+`npm run build` produces the installer in `target/release/bundle/`.
+
+## 3. Fly
+
+- **MSFS**: start the sim with Nimbus open; it connects automatically.
+  For MSFS on another PC, enable SimConnect over TCP there and enter its
+  address under Settings → Simulator.
+- **X-Plane**: nothing to configure; Nimbus talks to UDP port 49000.
+- **SimBrief**: add your SimBrief username in Settings; when you start flying
+  from the planned departure airport, the plan (callsign, registration, route,
+  scheduled times for early/late) is attached automatically.
+- **SayIntentions.AI**: if it runs, its AI traffic appears in the "Sim AI"
+  layer, labelled as SayIntentions.
+
+## Development and tests
+
+Local Supabase (Docker):
+
+```bash
+npx supabase start
+```
+
+```bash
+npm run db:reset
+```
+
+Tests:
+
+```bash
+cargo test --workspace
+```
+
+```bash
+psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -f supabase/tests/rls_test.sql
+```
+
+```bash
+node --import tsx --test supabase/functions/airport-board/test/normalize.test.ts
+```
+
+```bash
+npm run typecheck -w app
+```
+
+Fly a demo flight into any Supabase project from the terminal (great for testing):
+
+```bash
+cargo run -p nimbus-core --bin nimbus-headless -- --url <supabase url> --key <anon key> --email <email> --password <password> --sim replay --speed 50 --from EHAM --to LFPG
+```
+
+The SimConnect encoder is checked byte-for-byte against node-simconnect; the
+fixtures are regenerated with
+`crates/nimbus-core/tests/fixtures/generate_simconnect_packets.cjs`.
+
+## Data sources and credits
+
+Map tiles: [OpenFreeMap](https://openfreemap.org) / OpenStreetMap contributors.
+Terrain: AWS Terrain Tiles. Airports: [OurAirports](https://ourairports.com) (public domain).
+Online traffic: VATSIM and IVAO public data feeds. Airport boards: AeroDataBox, OpenSky Network.

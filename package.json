@@ -1,0 +1,22 @@
+{
+  "name": "nimbus",
+  "private": true,
+  "description": "Nimbus - free flight tracking for flight simulators",
+  "workspaces": [
+    "app"
+  ],
+  "scripts": {
+    "dev": "npm run tauri dev -w app",
+    "build": "npm run tauri build -w app",
+    "ui": "npm run dev -w app",
+    "test": "cargo test --workspace && npm run typecheck -w app",
+    "db:start": "supabase start",
+    "db:reset": "supabase db reset",
+    "db:seed-airports": "node scripts/seed-airports.mjs"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "supabase": "^3.4.0",
+    "tsx": "^4.23.15"
+  }
+}

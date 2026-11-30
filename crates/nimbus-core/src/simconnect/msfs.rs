@@ -1,0 +1,329 @@
+//! MSFS adapter: connects over SimConnect, asks for the aircraft state and
+//! turns it into samples. Reconnects automatically when the sim restarts.
+
+use std::time::{Duration, Instant};
+
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use super::protocol::{self as p, DataType, Period, Reader, Recv};
+use crate::geo::distance_nm;
+use crate::types::{now_ms, AiAircraft, AircraftInfo, SimMessage, SimName, SimSample, Touchdown};
+
+const LB_TO_KG: f64 = 0.453_592_37;
+#[cfg(windows)]
+const PIPE: &str = r"\\.\pipe\Microsoft Flight Simulator\SimConnect";
+
+const DEF_MAIN: u32 = 0;
+const DEF_AIRCRAFT: u32 = 1;
+const DEF_TOUCHDOWN: u32 = 2;
+const DEF_TRAFFIC: u32 = 3;
+const REQ_MAIN: u32 = 0;
+const REQ_AIRCRAFT: u32 = 1;
+const REQ_TOUCHDOWN: u32 = 2;
+const REQ_TRAFFIC: u32 = 3;
+/// Radius for other aircraft around the user (about 80 nm).
+const TRAFFIC_RADIUS_M: u32 = 150_000;
+const EVENT_PAUSE: u32 = 0;
+
+#[derive(Debug, Clone, Default)]
+pub struct MsfsOptions {
+    /// Remote SimConnect TCP server (see SimConnect.xml). When `None` the
+    /// local named pipe is used, which only exists on Windows.
+    pub host: Option<String>,
+    pub port: Option<u16>,
+}
+
+trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
+impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
+
+async fn connect(opts: &MsfsOptions) -> anyhow::Result<Box<dyn Stream>> {
+    if let Some(host) = &opts.host {
+        let s = tokio::net::TcpStream::connect((host.as_str(), opts.port.unwrap_or(500))).await?;
+        s.set_nodelay(true)?;
+        return Ok(Box::new(s));
+    }
+    #[cfg(windows)]
+    {
+        let pipe = tokio::net::windows::named_pipe::ClientOptions::new().open(PIPE)?;
+        Ok(Box::new(pipe))
+    }
+    #[cfg(not(windows))]
+    {
+        anyhow::bail!("MSFS runs on Windows; set a SimConnect host to connect from here")
+    }
+}
+
+/// Pull the ICAO type out of "ATC MODEL", which MSFS often returns as a localisation key.
+pub fn parse_atc_model(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    let upper = s.to_ascii_uppercase();
+    if let Some(i) = upper.find("AC_MODEL") {
+        let rest = upper[i + 8..].trim_start_matches(['_', ' ']);
+        let code: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+        if (2..=4).contains(&code.len()) {
+            return Some(code);
+        }
+    }
+    if (2..=4).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Some(upper);
+    }
+    None
+}
+
+struct Session {
+    paused: bool,
+    last_on_ground: Option<bool>,
+    touchdown_wanted: Option<Instant>,
+    last_touchdown_value: Option<f64>,
+    pending_touchdown: Option<Touchdown>,
+}
+
+async fn setup(w: &mut (impl AsyncWrite + Unpin), send_id: &mut u32) -> std::io::Result<()> {
+    let mut packets: Vec<Vec<u8>> = Vec::new();
+    let mut next = || {
+        let id = *send_id;
+        *send_id += 1;
+        id
+    };
+    let main: [(&str, &str, DataType); 18] = [
+        ("PLANE LATITUDE", "degrees", DataType::Float64),
+        ("PLANE LONGITUDE", "degrees", DataType::Float64),
+        ("PLANE ALTITUDE", "feet", DataType::Float64),
+        ("PLANE ALT ABOVE GROUND", "feet", DataType::Float64),
+        ("GROUND VELOCITY", "knots", DataType::Float64),
+        ("AIRSPEED INDICATED", "knots", DataType::Float64),
+        ("VERTICAL SPEED", "feet per minute", DataType::Float64),
+        ("PLANE HEADING DEGREES TRUE", "degrees", DataType::Float64),
+        ("PLANE PITCH DEGREES", "degrees", DataType::Float64),
+        ("PLANE BANK DEGREES", "degrees", DataType::Float64),
+        ("G FORCE", "GForce", DataType::Float64),
+        ("FUEL TOTAL QUANTITY WEIGHT", "pounds", DataType::Float64),
+        ("SIM ON GROUND", "bool", DataType::Int32),
+        ("BRAKE PARKING POSITION", "bool", DataType::Int32),
+        ("GENERAL ENG COMBUSTION:1", "bool", DataType::Int32),
+        ("GENERAL ENG COMBUSTION:2", "bool", DataType::Int32),
+        ("GENERAL ENG COMBUSTION:3", "bool", DataType::Int32),
+        ("GENERAL ENG COMBUSTION:4", "bool", DataType::Int32),
+    ];
+    for (name, unit, t) in main {
+        packets.push(p::add_to_data_definition(DEF_MAIN, name, Some(unit), t, next()));
+    }
+    packets.push(p::add_to_data_definition(DEF_AIRCRAFT, "TITLE", None, DataType::String256, next()));
+    packets.push(p::add_to_data_definition(DEF_AIRCRAFT, "ATC MODEL", None, DataType::String32, next()));
+    packets.push(p::add_to_data_definition(DEF_AIRCRAFT, "ATC ID", None, DataType::String32, next()));
+    // Separate definition: if a sim version lacks these, only this request fails.
+    packets.push(p::add_to_data_definition(DEF_TOUCHDOWN, "PLANE TOUCHDOWN NORMAL VELOCITY", Some("feet per second"), DataType::Float64, next()));
+    packets.push(p::add_to_data_definition(DEF_TOUCHDOWN, "PLANE TOUCHDOWN PITCH DEGREES", Some("degrees"), DataType::Float64, next()));
+    packets.push(p::add_to_data_definition(DEF_TOUCHDOWN, "PLANE TOUCHDOWN BANK DEGREES", Some("degrees"), DataType::Float64, next()));
+    // Every 4th simulation frame: roughly 5-15 samples a second.
+    packets.push(p::request_data_on_sim_object(REQ_MAIN, DEF_MAIN, p::OBJECT_ID_USER, Period::SimFrame, 0, 0, 3, 0, next()));
+    packets.push(p::request_data_on_sim_object(REQ_AIRCRAFT, DEF_AIRCRAFT, p::OBJECT_ID_USER, Period::Second, p::DATA_REQUEST_FLAG_CHANGED, 0, 0, 0, next()));
+    packets.push(p::request_data_on_sim_object(REQ_TOUCHDOWN, DEF_TOUCHDOWN, p::OBJECT_ID_USER, Period::VisualFrame, p::DATA_REQUEST_FLAG_CHANGED, 0, 0, 0, next()));
+    // Other aircraft (AI, SayIntentions, multiplayer), requested every few seconds.
+    let traffic: [(&str, Option<&str>, DataType); 8] = [
+        ("PLANE LATITUDE", Some("degrees"), DataType::Float64),
+        ("PLANE LONGITUDE", Some("degrees"), DataType::Float64),
+        ("PLANE ALTITUDE", Some("feet"), DataType::Float64),
+        ("PLANE HEADING DEGREES TRUE", Some("degrees"), DataType::Float64),
+        ("GROUND VELOCITY", Some("knots"), DataType::Float64),
+        ("SIM ON GROUND", Some("bool"), DataType::Int32),
+        ("ATC ID", None, DataType::String32),
+        ("ATC MODEL", None, DataType::String32),
+    ];
+    for (name, unit, t) in traffic {
+        packets.push(p::add_to_data_definition(DEF_TRAFFIC, name, unit, t, next()));
+    }
+    packets.push(p::subscribe_to_system_event(EVENT_PAUSE, "Pause", next()));
+    for pk in packets {
+        w.write_all(&pk).await?;
+    }
+    w.flush().await
+}
+
+/// Parse the main data block (same order as the definition above).
+/// Parse one traffic entry (same order as the DEF_TRAFFIC definition).
+pub fn parse_traffic(object_id: u32, data: &[u8]) -> AiAircraft {
+    let mut r = Reader::new(data);
+    let latitude = r.f64();
+    let longitude = r.f64();
+    let altitude_ft = r.f64();
+    let heading_deg = r.f64();
+    let ground_speed_kt = r.f64();
+    let on_ground = r.i32() == 1;
+    let callsign = Some(r.string(32).trim().to_string()).filter(|s| !s.is_empty());
+    let model = parse_atc_model(&r.string(32));
+    AiAircraft { id: format!("msfs-{object_id}"), callsign, model, latitude, longitude, altitude_ft, heading_deg, ground_speed_kt, on_ground }
+}
+
+pub fn parse_main(data: &[u8], time: i64, paused: bool) -> SimSample {
+    let mut r = Reader::new(data);
+    let mut s = SimSample {
+        time,
+        latitude: r.f64(),
+        longitude: r.f64(),
+        altitude_ft: r.f64(),
+        altitude_agl_ft: r.f64(),
+        ground_speed_kt: r.f64(),
+        indicated_airspeed_kt: r.f64(),
+        vertical_speed_fpm: r.f64(),
+        heading_deg: r.f64(),
+        pitch_deg: -r.f64(), // MSFS reports nose-up as negative
+        bank_deg: r.f64(),
+        g_force: r.f64(),
+        fuel_kg: None,
+        paused,
+        ..Default::default()
+    };
+    s.fuel_kg = Some(r.f64() * LB_TO_KG);
+    s.on_ground = r.i32() == 1;
+    s.parking_brake = r.i32() == 1;
+    s.engines_running = (0..4).map(|_| r.i32()).any(|e| e == 1);
+    s
+}
+
+async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &CancellationToken, opened: &mut bool) -> anyhow::Result<()> {
+    let sim = SimName::Msfs;
+    let stream = connect(opts).await?;
+    let (mut rd, mut wr) = tokio::io::split(stream);
+    let mut send_id = 1u32;
+    wr.write_all(&p::open("Nimbus Tracker", 0)).await?;
+
+    let mut st = Session { paused: false, last_on_ground: None, touchdown_wanted: None, last_touchdown_value: None, pending_touchdown: None };
+    let open_deadline = tokio::time::sleep(Duration::from_secs(10));
+    tokio::pin!(open_deadline);
+    let mut traffic_tick = tokio::time::interval(Duration::from_secs(4));
+    let mut traffic: Vec<AiAircraft> = Vec::new();
+    let mut own_position: Option<(f64, f64)> = None;
+
+    loop {
+        let mut size = [0u8; 4];
+        tokio::select! {
+            _ = cancel.cancelled() => return Ok(()),
+            _ = &mut open_deadline, if !*opened => anyhow::bail!("SimConnect did not answer"),
+            _ = traffic_tick.tick(), if *opened => {
+                let pk = p::request_data_on_sim_object_type(REQ_TRAFFIC, DEF_TRAFFIC, TRAFFIC_RADIUS_M, p::SIMOBJECT_TYPE_AIRCRAFT, send_id);
+                send_id += 1;
+                wr.write_all(&pk).await?;
+                continue;
+            }
+            r = rd.read_exact(&mut size) => { r?; }
+        }
+        let len = u32::from_le_bytes(size) as usize;
+        if !(12..=1 << 20).contains(&len) {
+            anyhow::bail!("invalid SimConnect message size {len}");
+        }
+        let mut body = vec![0u8; len - 4];
+        rd.read_exact(&mut body).await?;
+        let Some(msg) = p::decode(&body) else { continue };
+        match msg {
+            Recv::Open { application_name, .. } => {
+                *opened = true;
+                setup(&mut wr, &mut send_id).await?;
+                let _ = tx.send(SimMessage::Connected { sim, description: format!("{application_name} (SimConnect)") }).await;
+            }
+            Recv::Quit => return Ok(()),
+            Recv::Event { event_id: EVENT_PAUSE, data, .. } => st.paused = data == 1,
+            Recv::Event { .. } | Recv::Exception { .. } | Recv::Other(_) => {}
+            Recv::SimObjectData { request_id, object_id, entry, out_of, data, .. } => match request_id {
+                REQ_TRAFFIC => {
+                    if entry <= 1 {
+                        traffic.clear();
+                    }
+                    let a = parse_traffic(object_id, &data);
+                    // The user's own aircraft is part of the list: leave it out.
+                    let is_own = own_position.is_some_and(|(lat, lon)| distance_nm(lat, lon, a.latitude, a.longitude) < 0.02);
+                    if !is_own && a.latitude.is_finite() && a.latitude != 0.0 {
+                        traffic.push(a);
+                    }
+                    if entry >= out_of {
+                        let _ = tx.send(SimMessage::Traffic { sim, aircraft: std::mem::take(&mut traffic) }).await;
+                    }
+                }
+                REQ_MAIN => {
+                    let mut sample = parse_main(&data, now_ms(), st.paused);
+                    own_position = Some((sample.latitude, sample.longitude));
+                    if st.last_on_ground == Some(false) && sample.on_ground {
+                        st.touchdown_wanted = Some(Instant::now());
+                    }
+                    st.last_on_ground = Some(sample.on_ground);
+                    sample.touchdown = st.pending_touchdown.take();
+                    let _ = tx.send(SimMessage::Sample { sim, sample }).await;
+                }
+                REQ_AIRCRAFT => {
+                    let mut r = Reader::new(&data);
+                    let title = r.string(256).trim().to_string();
+                    let icao = parse_atc_model(&r.string(32));
+                    let callsign = Some(r.string(32).trim().to_string()).filter(|s| !s.is_empty());
+                    let _ = tx.send(SimMessage::Aircraft { sim, info: AircraftInfo { title, icao, callsign } }).await;
+                }
+                REQ_TOUCHDOWN => {
+                    let mut r = Reader::new(&data);
+                    let (fps, pitch, bank) = (r.f64(), r.f64(), r.f64());
+                    // Only for a touchdown that just happened, not the stale
+                    // value from the previous landing that arrives on connect.
+                    let fresh = st.touchdown_wanted.is_some_and(|t| t.elapsed() < Duration::from_secs(2));
+                    if fresh && Some(fps) != st.last_touchdown_value {
+                        st.pending_touchdown = Some(Touchdown { vertical_speed_fpm: -fps.abs() * 60.0, pitch_deg: Some(-pitch), bank_deg: Some(bank) });
+                        st.touchdown_wanted = None;
+                    }
+                    st.last_touchdown_value = Some(fps);
+                }
+                _ => {}
+            },
+        }
+    }
+}
+
+/// Keep a SimConnect connection alive until cancelled.
+pub async fn run(opts: MsfsOptions, tx: mpsc::Sender<SimMessage>, cancel: CancellationToken) {
+    let sim = SimName::Msfs;
+    while !cancel.is_cancelled() {
+        let mut opened = false;
+        let result = session(&opts, &tx, &cancel, &mut opened).await;
+        if cancel.is_cancelled() {
+            break;
+        }
+        if opened {
+            let reason = match result {
+                Ok(()) => "Simulator closed".to_string(),
+                Err(e) => format!("Connection to the simulator was lost ({e})"),
+            };
+            let _ = tx.send(SimMessage::Disconnected { sim, reason }).await;
+        }
+        tokio::select! {
+            _ = cancel.cancelled() => break,
+            _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn atc_model_parsing() {
+        assert_eq!(parse_atc_model("TT:ATCCOM.AC_MODEL A320.0.text").as_deref(), Some("A320"));
+        assert_eq!(parse_atc_model("TT:ATCCOM.AC_MODEL_B738.0.text").as_deref(), Some("B738"));
+        assert_eq!(parse_atc_model("C172").as_deref(), Some("C172"));
+        assert_eq!(parse_atc_model("$$:Boeing 747-8"), None);
+    }
+
+    #[test]
+    fn main_block_parsing() {
+        let mut data = Vec::new();
+        for v in [52.3, 4.7, 1000.0, 990.0, 140.0, 138.0, -650.0, 241.0, -3.0, 1.5, 1.02, 10_000.0] {
+            data.extend_from_slice(&f64::to_le_bytes(v));
+        }
+        for v in [0i32, 0, 1, 1, 0, 0] {
+            data.extend_from_slice(&v.to_le_bytes());
+        }
+        let s = parse_main(&data, 1, false);
+        assert_eq!(s.latitude, 52.3);
+        assert_eq!(s.pitch_deg, 3.0);
+        assert!(!s.on_ground && !s.parking_brake && s.engines_running);
+        assert!((s.fuel_kg.unwrap() - 4535.9237).abs() < 1e-6);
+    }
+}

@@ -1,0 +1,152 @@
+use serde::{Deserialize, Serialize};
+
+/// One reading of the aircraft state, normalised across simulators.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SimSample {
+    /// Unix time in milliseconds.
+    pub time: i64,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub altitude_ft: f64,
+    pub altitude_agl_ft: f64,
+    pub ground_speed_kt: f64,
+    pub indicated_airspeed_kt: f64,
+    pub vertical_speed_fpm: f64,
+    pub heading_deg: f64,
+    pub pitch_deg: f64,
+    pub bank_deg: f64,
+    pub g_force: f64,
+    pub on_ground: bool,
+    pub parking_brake: bool,
+    pub engines_running: bool,
+    /// Total fuel on board in kg, when the simulator reports it.
+    pub fuel_kg: Option<f64>,
+    pub paused: bool,
+    /// Touchdown values measured by the simulator itself (MSFS); more precise
+    /// than anything derived from sampled vertical speed.
+    pub touchdown: Option<Touchdown>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Touchdown {
+    pub vertical_speed_fpm: f64,
+    pub pitch_deg: Option<f64>,
+    pub bank_deg: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AircraftInfo {
+    pub title: String,
+    pub icao: Option<String>,
+    pub callsign: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SimName {
+    Msfs,
+    Xplane,
+    Replay,
+}
+
+impl SimName {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SimName::Msfs => "msfs",
+            SimName::Xplane => "xplane",
+            SimName::Replay => "replay",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FlightPhase {
+    Preflight,
+    TaxiOut,
+    Takeoff,
+    Climb,
+    Cruise,
+    Descent,
+    Approach,
+    Landing,
+    TaxiIn,
+    Arrived,
+}
+
+impl FlightPhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FlightPhase::Preflight => "preflight",
+            FlightPhase::TaxiOut => "taxi_out",
+            FlightPhase::Takeoff => "takeoff",
+            FlightPhase::Climb => "climb",
+            FlightPhase::Cruise => "cruise",
+            FlightPhase::Descent => "descent",
+            FlightPhase::Approach => "approach",
+            FlightPhase::Landing => "landing",
+            FlightPhase::TaxiIn => "taxi_in",
+            FlightPhase::Arrived => "arrived",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FlightEventType {
+    FlightStarted,
+    BlockOff,
+    Takeoff,
+    Touchdown,
+    Bounce,
+    GoAround,
+    Phase,
+    BlockOn,
+    FlightCompleted,
+    FlightAborted,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlightEvent {
+    #[serde(rename = "type")]
+    pub kind: FlightEventType,
+    pub time: i64,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub data: serde_json::Value,
+}
+
+/// Another aircraft in the simulator: AI traffic, including traffic injected
+/// by add-ons such as SayIntentions.AI, or multiplayer aircraft.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiAircraft {
+    pub id: String,
+    pub callsign: Option<String>,
+    pub model: Option<String>,
+    pub latitude: f64,
+    pub longitude: f64,
+    pub altitude_ft: f64,
+    pub heading_deg: f64,
+    pub ground_speed_kt: f64,
+    pub on_ground: bool,
+}
+
+/// What a simulator connection reports to the tracker.
+#[derive(Debug, Clone)]
+pub enum SimMessage {
+    Connected { sim: SimName, description: String },
+    Disconnected { sim: SimName, reason: String },
+    Aircraft { sim: SimName, info: AircraftInfo },
+    Sample { sim: SimName, sample: SimSample },
+    /// Full list of other aircraft around the user, replacing the previous one.
+    Traffic { sim: SimName, aircraft: Vec<AiAircraft> },
+}
+
+pub fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}

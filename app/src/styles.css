@@ -1,0 +1,179 @@
+@import "tailwindcss";
+
+/*
+ * Nimbus design tokens. Source: ui-ux-pro-max design-system search
+ * ("real-time monitoring dashboard dark mode") -> pattern Real-Time / Operations,
+ * palette "Dark tech + status green", typography "Dashboard Data"
+ * (Fira Code for headings and data, Fira Sans for text), style Dark Mode with
+ * glass panels over the map. See docs/design-system.md.
+ */
+:root {
+  /* semantic colours (ui-ux-pro-max palette) */
+  --background: #0f172a;
+  --chrome: #0b1222; /* title bar and rail, one step below background */
+  --card: #1b2336;
+  --muted: #272f42;
+  --border: #475569;
+  --divider: #2a3448;
+  --foreground: #f8fafc;
+  --muted-foreground: #94a3b8; /* 7.2:1 on --card */
+  --primary: #1e293b;
+  --accent: #22c55e;
+  --accent-strong: #4ade80;
+  --on-accent: #0f172a;
+  --destructive: #ef4444;
+  --caution: #f59e0b;
+  --ring: #ffffff;
+  /* traffic sources on the map */
+  --t-nimbus: #f8fafc;
+  --t-vatsim: #38bdf8;
+  --t-ivao: #a78bfa;
+  --t-ai: #94a3b8;
+  /* type scale (dense dashboard): 11 / 13 / 15 / 20 / 28 */
+  --fs-micro: 11px;
+  --fs-body: 13px;
+  --fs-lead: 15px;
+  --fs-h3: 20px;
+  --fs-h2: 28px;
+  --radius: 4px;
+}
+
+@theme inline {
+  --color-bg: var(--chrome);
+  --color-panel: var(--card);
+  --color-panel-2: var(--muted);
+  --color-panel-3: var(--primary);
+  --color-line: var(--divider);
+  --color-edge: var(--border);
+  --color-text: var(--foreground);
+  --color-muted: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-ink: var(--on-accent);
+  --color-good: var(--accent);
+  --color-warn: var(--caution);
+  --color-bad: var(--destructive);
+  --color-vatsim: var(--t-vatsim);
+  --color-ivao: var(--t-ivao);
+  --color-ai: var(--t-ai);
+  --font-sans: "Fira Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fira Code", ui-monospace, monospace;
+  --font-mono: "Fira Code", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  --text-micro: var(--fs-micro);
+  --text-body: var(--fs-body);
+  --text-lead: var(--fs-lead);
+  --text-h3: var(--fs-h3);
+  --text-h2: var(--fs-h2);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+input,
+textarea,
+.selectable {
+  user-select: text;
+}
+
+/* Numbers and codes are set in the mono face, like an instrument readout. */
+.tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Micro label: uppercase, tracked, condensed (airport signage). */
+.label {
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  transition:
+    color 200ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--primary) transparent;
+}
+
+/* MapLibre in the app's colours */
+.maplibregl-popup-content {
+  background: var(--muted) !important;
+  color: var(--foreground);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius) !important;
+  padding: 10px 12px !important;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5) !important;
+  font-family: var(--font-sans);
+}
+.maplibregl-popup-tip {
+  border-top-color: var(--muted) !important;
+  border-bottom-color: var(--muted) !important;
+}
+.maplibregl-popup-close-button {
+  color: var(--muted-foreground);
+  font-size: 16px;
+  padding: 2px 6px;
+}
+.maplibregl-ctrl-attrib {
+  background: rgb(15 23 42 / 0.75) !important;
+  color: var(--muted-foreground) !important;
+  font-size: 10px;
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--muted-foreground) !important;
+}
+.maplibregl-ctrl-group {
+  background: var(--card) !important;
+  border: 1px solid var(--divider);
+}
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--divider) !important;
+}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(0.85);
+}

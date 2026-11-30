@@ -37,7 +37,7 @@
       "icons/icon.ico"
     ],
     "shortDescription": "Free flight tracking for MSFS and X-Plane",
-    "category": "Simulation"
+    "category": "SimulationGame"
   },
   "mainBinaryName": "nimbus"
 }

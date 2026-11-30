@@ -176,9 +176,14 @@ npm run build
   For MSFS on another PC, enable SimConnect over TCP there and enter its
   address under Settings → Simulator.
 - **X-Plane**: nothing to configure; Nimbus talks to UDP port 49000.
-- **SimBrief**: add your SimBrief username in Settings; when you start flying
-  from the planned departure airport, the plan (callsign, registration, route,
-  scheduled times for early/late) is attached automatically.
+- **SimBrief**: add your SimBrief username under Plan. "Use for my next
+  flight" imports your latest plan and keeps it for the next flight; during a
+  flight, "Attach to current flight" (or "Import from SimBrief" in the live
+  panel) puts it on the flight in progress. Without an import, the latest plan
+  is still attached automatically when you start flying from its departure
+  airport. The plan gives the callsign, registration, route, scheduled times
+  for early/late, the cruise level and the expected top of climb and top of
+  descent shown on the phase bar.
 - **SayIntentions.AI**: if it runs, its AI traffic appears in the "Sim AI"
   layer, labelled as SayIntentions.
 

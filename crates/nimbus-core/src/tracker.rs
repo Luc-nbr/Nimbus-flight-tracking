@@ -94,6 +94,8 @@ pub struct TrackerStatus {
     pub ai_traffic: Vec<AiAircraft>,
     /// Unix ms of the last traffic update, so the UI can show its age.
     pub ai_traffic_at: Option<i64>,
+    /// A flight plan the pilot imported, waiting for the next flight.
+    pub armed_plan: Option<FlightPlan>,
     /// SayIntentions.AI detected on this PC (its local flight.json answered).
     pub say_intentions: Option<crate::sayintentions::SayIntentionsState>,
 }
@@ -110,7 +112,18 @@ enum Command {
     Backend(Option<BackendConfig>),
     StartDemo(f64, Option<(replay::Airport, replay::Airport)>),
     StopDemo,
+    ImportPlan(FlightPlan, oneshot::Sender<PlanImport>),
     Shutdown(oneshot::Sender<bool>),
+}
+
+/// What happened to a plan the pilot imported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PlanImport {
+    /// Attached to the flight in progress.
+    Attached,
+    /// Kept for the next flight.
+    Armed,
 }
 
 /// Handle to the running tracker. Cheap to clone.
@@ -156,6 +169,7 @@ impl Tracker {
             ai_traffic: Vec::new(),
             ai_traffic_at: None,
             say_intentions: None,
+            armed_plan: None,
         };
         tokio::spawn(runtime.run(cmd_rx));
         Self { cmd: cmd_tx, status: status_rx, logs: log_tx, auth }
@@ -188,6 +202,13 @@ impl Tracker {
     /// Demo flight between two of [`replay::DEMO_AIRPORTS`].
     pub async fn start_demo_route(&self, speed: f64, dep: replay::Airport, arr: replay::Airport) {
         let _ = self.cmd.send(Command::StartDemo(speed, Some((dep, arr)))).await;
+    }
+
+    /// Attach a flight plan to the flight in progress, or keep it for the next flight.
+    pub async fn import_plan(&self, plan: FlightPlan) -> Option<PlanImport> {
+        let (tx, rx) = oneshot::channel();
+        self.cmd.send(Command::ImportPlan(plan, tx)).await.ok()?;
+        rx.await.ok()
     }
 
     pub async fn stop_demo(&self) {
@@ -226,6 +247,7 @@ struct Runtime {
     ai_traffic: Vec<AiAircraft>,
     ai_traffic_at: Option<i64>,
     say_intentions: Option<crate::sayintentions::SayIntentionsState>,
+    armed_plan: Option<FlightPlan>,
 }
 
 fn iso(t: Option<i64>) -> Value {
@@ -323,6 +345,9 @@ impl Runtime {
                     }
                     Command::StopDemo => {
                         if let Some(c) = self.demo_cancel.take() { c.cancel(); }
+                    }
+                    Command::ImportPlan(plan, reply) => {
+                        let _ = reply.send(self.import_plan(plan).await);
                     }
                     Command::Shutdown(done) => {
                         self.sims_cancel.cancel();
@@ -445,6 +470,7 @@ impl Runtime {
                             row,
                             start: [sample.longitude, sample.latitude],
                             simbrief_username: self.settings.simbrief_username.clone().filter(|s| !s.is_empty()),
+                            plan: self.armed_plan.take(),
                         })
                         .await;
                     self.positions.clear();
@@ -546,6 +572,23 @@ impl Runtime {
         }
     }
 
+    /// A plan the pilot imported: onto the flight in progress, or kept for the next one.
+    async fn import_plan(&mut self, plan: FlightPlan) -> PlanImport {
+        let Some(id) = self.flight.as_ref().map(|f| f.id) else {
+            self.log(format!("SimBrief plan {} → {} ready for your next flight.", plan.origin, plan.destination));
+            self.armed_plan = Some(plan);
+            return PlanImport::Armed;
+        };
+        let mut row = json!({});
+        crate::uploader::apply_plan(&mut row, &plan);
+        self.log(format!("SimBrief plan {} → {} attached to this flight.", plan.origin, plan.destination));
+        if let Some(f) = self.flight.as_mut() {
+            f.plan = Some(plan);
+        }
+        self.uploader.push(Op::UpdateFlight { id, row, live: false, arrival_lookup: None }).await;
+        PlanImport::Attached
+    }
+
     fn on_notice(&mut self, n: UploadNotice) {
         match n {
             UploadNotice::Departure { flight_id, icao } => {
@@ -583,6 +626,7 @@ impl Runtime {
             demo_running: self.demo_cancel.is_some(),
             ai_traffic: self.ai_traffic.clone(),
             ai_traffic_at: self.ai_traffic_at,
+            armed_plan: self.armed_plan.clone(),
             say_intentions: self.say_intentions.clone(),
         };
         let _ = self.status.send(status);

@@ -6,7 +6,7 @@ import { useAuth } from "../lib/auth";
 import { formatNumber } from "../lib/format";
 import { useAirports } from "../lib/queries";
 import { supabase } from "../lib/supabase";
-import { hasTracker, tracker, type FlightPlan } from "../lib/tracker";
+import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type PlanImport } from "../lib/tracker";
 import { RoutesLayer, TrackLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
 
@@ -20,6 +20,24 @@ export function Plan() {
   const [plan, setPlan] = useState<FlightPlan | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "none" | "error">("idle");
   const { data: airports } = useAirports([plan?.origin, plan?.destination]);
+  const status = useTrackerStatus();
+  const flying = Boolean(status?.flight);
+  const armed = status?.armedPlan ?? null;
+  const [imported, setImported] = useState<{ result: PlanImport | null; error: string | null; busy: boolean }>({ result: null, error: null, busy: false });
+
+  /** Fetch the latest plan again and hand it to the tracker. */
+  const importPlan = async () => {
+    const name = username.trim() || profile?.simbrief_username;
+    if (!name) return;
+    setImported({ result: null, error: null, busy: true });
+    try {
+      const r = await tracker.importSimbrief(name);
+      if (r.plan) setPlan(r.plan);
+      setImported({ result: r.result, error: r.plan ? null : "No flight plan found on SimBrief.", busy: false });
+    } catch (e) {
+      setImported({ result: null, error: String(e), busy: false });
+    }
+  };
 
   const load = async (name: string) => {
     if (!name) return;
@@ -57,7 +75,7 @@ export function Plan() {
       {plan && <TrackLayer positions={[]} planned={plan.path} cursor={null} />}
       {plan && <RoutesLayer routes={[{ from: plan.origin, to: plan.destination }]} airports={airports} highlight={{ from: plan.origin, to: plan.destination }} />}
       <PanelStack>
-        <Panel eyebrow="Dispatch" title="Plan a flight" subtitle="Plan with SimBrief; Nimbus attaches the plan when you start flying from its departure airport.">
+        <Panel eyebrow="Dispatch" title="Plan a flight" subtitle="Plan with SimBrief, then import it: Nimbus uses it for the route, T/C and T/D, the schedule and the phase bar.">
           <div className="space-y-4 p-4">
             <Field label="SimBrief username" hint="Your SimBrief (Navigraph) username, saved to your profile.">
               <div className="flex gap-2">
@@ -94,6 +112,9 @@ export function Plan() {
                   <Stat label="Callsign" value={plan.callsign ?? "-"} />
                   <Stat label="Aircraft" value={plan.aircraftIcao ?? "-"} />
                   <Stat label="Reg" value={plan.registration ?? "-"} />
+                  <Stat label="Cruise" value={plan.cruiseAltitudeFt ? `FL${Math.round(plan.cruiseAltitudeFt / 100)}` : "-"} />
+                  <Stat label="Top of climb" value={plan.tocNm != null ? `${formatNumber(plan.tocNm)} nm` : "-"} />
+                  <Stat label="Top of descent" value={plan.todNm != null ? `${formatNumber(plan.todNm)} nm` : "-"} />
                 </div>
                 {plan.route && (
                   <div className="rounded-sm bg-panel-2 p-3">
@@ -101,10 +122,33 @@ export function Plan() {
                     <div className="selectable mt-1 font-mono text-micro leading-relaxed">{plan.route}</div>
                   </div>
                 )}
-                <p className="text-micro text-muted">
-                  Load your aircraft at {plan.origin} and start the engines: the flight starts automatically and this plan is
-                  attached (callsign, registration, route and schedule for early/late).
-                </p>
+                {hasTracker ? (
+                  <div className="space-y-2">
+                    <Button className="w-full" disabled={imported.busy} onClick={() => void importPlan()}>
+                      {imported.busy ? "Importing…" : flying ? "Attach to current flight" : "Use for my next flight"}
+                    </Button>
+                    {imported.error && (
+                      <p className="text-micro text-bad" role="alert">
+                        {imported.error}
+                      </p>
+                    )}
+                    {imported.result === "attached" && <p className="text-micro text-good">Attached to the flight in progress.</p>}
+                    {!flying && armed && imported.result !== "attached" && (
+                      <p className="text-micro text-muted">
+                        <span className="text-good">Ready</span> · {armed.origin} → {armed.destination} is used for your next flight. Load your aircraft
+                        at {armed.origin} and start the engines.
+                      </p>
+                    )}
+                    {!flying && !armed && !imported.result && (
+                      <p className="text-micro text-muted">Or just start flying from {plan.origin}: the latest plan is also attached automatically when the departure matches.</p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-micro text-muted">
+                    Load your aircraft at {plan.origin} and start the engines: the flight starts automatically and this plan is
+                    attached (callsign, registration, route and schedule for early/late).
+                  </p>
+                )}
               </div>
             )}
           </div>

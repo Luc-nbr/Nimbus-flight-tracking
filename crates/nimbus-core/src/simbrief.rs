@@ -21,6 +21,14 @@ pub struct FlightPlan {
     pub path: Vec<[f64; 2]>,
     /// Unix milliseconds.
     pub generated_at: i64,
+    /// Planned initial cruise altitude.
+    #[serde(default)]
+    pub cruise_altitude_ft: Option<f64>,
+    /// Distance from the origin to the top of climb / top of descent (from the navlog).
+    #[serde(default)]
+    pub toc_nm: Option<f64>,
+    #[serde(default)]
+    pub tod_nm: Option<f64>,
 }
 
 fn num(v: &Value) -> Option<f64> {
@@ -48,6 +56,17 @@ pub fn parse_ofp(ofp: &Value) -> Option<FlightPlan> {
     path.extend(point(&ofp["origin"]));
     path.extend(fixes.iter().filter_map(point));
     path.extend(point(&ofp["destination"]));
+    // Top of climb / descent: SimBrief lists them as fixes; their distance from
+    // the origin is the sum of the leg distances up to them.
+    let (mut toc_nm, mut tod_nm, mut along) = (None, None, 0.0);
+    for f in &fixes {
+        along += num(&f["distance"]).unwrap_or(0.0);
+        match text(&f["ident"]).as_deref() {
+            Some("TOC") if toc_nm.is_none() => toc_nm = Some(along),
+            Some("TOD") => tod_nm = Some(along),
+            _ => {}
+        }
+    }
     let airline = text(&ofp["general"]["icao_airline"]).unwrap_or_default();
     let number = text(&ofp["general"]["flight_number"]).unwrap_or_default();
     Some(FlightPlan {
@@ -63,6 +82,9 @@ pub fn parse_ofp(ofp: &Value) -> Option<FlightPlan> {
         sched_in: num(&ofp["times"]["sched_in"]).map(|v| v as i64),
         path,
         generated_at: num(&ofp["params"]["time_generated"]).map(|v| (v * 1000.0) as i64).unwrap_or(0),
+        cruise_altitude_ft: num(&ofp["general"]["initial_altitude"]),
+        toc_nm,
+        tod_nm,
     })
 }
 
@@ -95,13 +117,18 @@ mod tests {
     fn ofp() -> Value {
         json!({
             "params": { "time_generated": "1700000000" },
-            "general": { "icao_airline": "KLM", "flight_number": "1001", "route": "ANDIK1S ANDIK L980 LOGAN", "route_distance": "212" },
+            "general": { "icao_airline": "KLM", "flight_number": "1001", "route": "ANDIK1S ANDIK L980 LOGAN", "route_distance": "212", "initial_altitude": "25000" },
             "origin": { "icao_code": "EHAM", "pos_lat": "52.308", "pos_long": "4.764" },
             "destination": { "icao_code": "EGLL", "pos_lat": "51.477", "pos_long": "-0.461" },
             "atc": { "callsign": "KLM1001" },
             "aircraft": { "icaocode": "B738", "reg": "PH-BXA" },
             "times": { "sched_out": "1700003600", "sched_in": "1700008400" },
-            "navlog": { "fix": [ { "ident": "ANDIK", "pos_lat": "52.739", "pos_long": "5.270" }, { "ident": "LOGAN", "pos_lat": "51.745", "pos_long": "1.611" } ] }
+            "navlog": { "fix": [
+                { "ident": "ANDIK", "pos_lat": "52.739", "pos_long": "5.270", "distance": "30" },
+                { "ident": "TOC", "pos_lat": "52.700", "pos_long": "4.900", "distance": "38" },
+                { "ident": "TOD", "pos_lat": "51.900", "pos_long": "2.100", "distance": "70" },
+                { "ident": "LOGAN", "pos_lat": "51.745", "pos_long": "1.611", "distance": "12" }
+            ] }
         })
     }
 
@@ -113,8 +140,11 @@ mod tests {
         assert_eq!(p.flight_number.as_deref(), Some("KLM1001"));
         assert_eq!(p.registration.as_deref(), Some("PH-BXA"));
         assert_eq!(p.distance_nm, Some(212.0));
-        assert_eq!(p.path.len(), 4);
+        assert_eq!(p.path.len(), 6);
         assert_eq!(p.path[1], [5.27, 52.739]);
+        assert_eq!(p.cruise_altitude_ft, Some(25_000.0));
+        assert_eq!(p.toc_nm, Some(68.0));
+        assert_eq!(p.tod_nm, Some(138.0));
         assert_eq!(p.sched_in, Some(1_700_008_400));
     }
 
@@ -125,6 +155,14 @@ mod tests {
         assert!(plan_matches(&p, Some("EHAM"), now));
         assert!(!plan_matches(&p, Some("EDDF"), now));
         assert!(!plan_matches(&p, Some("EHAM"), now + 48 * 3_600_000));
+    }
+
+    #[test]
+    fn plans_without_toc_and_tod_still_parse() {
+        let mut o = ofp();
+        o["navlog"]["fix"] = json!([{ "ident": "ANDIK", "pos_lat": "52.739", "pos_long": "5.270" }]);
+        let p = parse_ofp(&o).unwrap();
+        assert_eq!((p.toc_nm, p.tod_nm), (None, None));
     }
 
     #[test]

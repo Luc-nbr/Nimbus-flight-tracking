@@ -21,7 +21,15 @@ use crate::supabase::{ApiError, Auth, Backend};
 pub enum Op {
     /// Insert a new flight. Departure airport and SimBrief plan are looked up
     /// at upload time, so a flight can start while offline.
-    CreateFlight { id: Uuid, row: Value, start: [f64; 2], simbrief_username: Option<String> },
+    CreateFlight {
+        id: Uuid,
+        row: Value,
+        start: [f64; 2],
+        simbrief_username: Option<String>,
+        /// A plan the pilot imported before the flight; used instead of looking one up.
+        #[serde(default)]
+        plan: Option<FlightPlan>,
+    },
     /// Update a flight. `live` updates replace each other while queued.
     UpdateFlight { id: Uuid, row: Value, live: bool, arrival_lookup: Option<[f64; 2]> },
     Insert { table: String, rows: Value },
@@ -174,13 +182,17 @@ impl Uploader {
 
     async fn run(&self, b: &Backend, token: &str, op: &Op) -> Result<(), ApiError> {
         match op {
-            Op::CreateFlight { id, row, start, simbrief_username } => {
+            Op::CreateFlight { id, row, start, simbrief_username, plan } => {
                 let departure = b.nearest_airport(token, start[1], start[0]).await?;
                 let _ = self.notices.send(UploadNotice::Departure { flight_id: *id, icao: departure.clone() });
                 let mut row = row.clone();
                 row["id"] = json!(id);
                 row["departure_icao"] = json!(departure);
-                if let Some(user) = simbrief_username {
+                if let Some(plan) = plan {
+                    // Imported by the pilot: used as is.
+                    apply_plan(&mut row, plan);
+                    let _ = self.notices.send(UploadNotice::Plan { flight_id: *id, plan: plan.clone() });
+                } else if let Some(user) = simbrief_username {
                     match simbrief::fetch_latest(b.http(), user).await {
                         Ok(Some(plan)) if simbrief::plan_matches(&plan, departure.as_deref(), crate::now_ms()) => {
                             apply_plan(&mut row, &plan);
@@ -230,4 +242,7 @@ pub fn apply_plan(row: &mut Value, plan: &FlightPlan) {
     row["planned_path"] = json!(plan.path);
     row["scheduled_out_at"] = ts(plan.sched_out).unwrap_or(Value::Null);
     row["scheduled_in_at"] = ts(plan.sched_in).unwrap_or(Value::Null);
+    row["planned_cruise_ft"] = json!(plan.cruise_altitude_ft.map(|v| v.round() as i64));
+    row["planned_toc_nm"] = json!(plan.toc_nm);
+    row["planned_tod_nm"] = json!(plan.tod_nm);
 }

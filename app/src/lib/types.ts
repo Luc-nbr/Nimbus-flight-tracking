@@ -41,6 +41,9 @@ export interface Flight {
   planned_route: string | null;
   planned_distance_nm: number | null;
   planned_path: [number, number][] | null;
+  planned_cruise_ft?: number | null;
+  planned_toc_nm?: number | null;
+  planned_tod_nm?: number | null;
   scheduled_out_at: string | null;
   scheduled_in_at: string | null;
   started_at: string;

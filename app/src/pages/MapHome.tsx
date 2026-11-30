@@ -148,6 +148,37 @@ function NewScreenshots({ flightId }: { flightId: string }) {
   );
 }
 
+/** No plan on the flight in progress: pull the latest SimBrief plan onto it. */
+function SimbriefImport() {
+  const { profile } = useAuth();
+  const username = profile?.simbrief_username;
+  const [state, setState] = useState<{ busy: boolean; message: string | null }>({ busy: false, message: null });
+  if (!hasTracker) return null;
+  const run = async () => {
+    setState({ busy: true, message: null });
+    try {
+      const r = await tracker.importSimbrief(username!);
+      setState({ busy: false, message: r.plan ? null : "No plan found on SimBrief." });
+    } catch (e) {
+      setState({ busy: false, message: String(e) });
+    }
+  };
+  return (
+    <div className="tile flex items-center justify-between gap-3 px-3 py-2 text-[12px]">
+      <span className="min-w-0 text-muted">{state.message ?? "No flight plan yet"}</span>
+      {username ? (
+        <button onClick={() => void run()} disabled={state.busy} className="shrink-0 text-accent hover:underline disabled:opacity-50">
+          {state.busy ? "Importing…" : "Import from SimBrief"}
+        </button>
+      ) : (
+        <Link to="/plan" className="shrink-0 text-accent hover:underline">
+          Set up SimBrief
+        </Link>
+      )}
+    </div>
+  );
+}
+
 function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStatus; follow: boolean; setFollow: (v: boolean) => void }) {
   const f = status.flight!;
   const s = f.summary;
@@ -229,7 +260,19 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
             <RouteProgress progress={progress} />
             <span className={`code text-h2 ${dest ? "" : "text-muted"}`}>{shortCode(dest, airports) ?? "····"}</span>
             <span />
-            {s ? <PhaseBar phase={s.phase} status="active" /> : <span />}
+            {s ? (
+              <PhaseBar
+                phase={s.phase}
+                status="active"
+                flownNm={s.distanceNm}
+                totalNm={plan?.distanceNm}
+                tocNm={plan?.tocNm}
+                todNm={plan?.todNm}
+                cruiseFt={plan?.cruiseAltitudeFt}
+              />
+            ) : (
+              <span />
+            )}
             <span />
           </div>
           <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">
@@ -259,12 +302,17 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
             </span>
           </div>
         )}
-        {plan?.route && (
+        {!plan ? (
+          <SimbriefImport />
+        ) : plan.route ? (
           <div className="tile px-3 py-2 text-[12px]">
-            <div className="text-muted">Flight plan (SimBrief)</div>
+            <div className="flex items-baseline justify-between gap-2 text-muted">
+              <span>Flight plan (SimBrief)</span>
+              {plan.cruiseAltitudeFt ? <span className="tabular">FL{Math.round(plan.cruiseAltitudeFt / 100)}</span> : null}
+            </div>
             <div className="selectable mt-1 line-clamp-2 font-mono">{plan.route}</div>
           </div>
-        )}
+        ) : null}
         <div className="flex items-center justify-between px-1 text-[12px] text-muted">
           <span>{status.pendingUploads > 2 ? `${status.pendingUploads} updates waiting to upload` : "Live on the map"}</span>
           <button onClick={() => setFollow(!follow)} aria-pressed={follow} className={`cursor-pointer ${follow ? "text-accent" : "hover:text-text"}`}>

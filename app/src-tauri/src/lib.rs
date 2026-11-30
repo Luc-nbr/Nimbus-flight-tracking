@@ -76,6 +76,25 @@ async fn fetch_simbrief(username: String) -> Result<Option<nimbus_core::simbrief
     nimbus_core::simbrief::fetch_latest(&http, &username).await.map_err(|e| e.to_string())
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SimbriefImport {
+    plan: Option<nimbus_core::simbrief::FlightPlan>,
+    /// "attached" to the flight in progress, or "armed" for the next one.
+    result: Option<nimbus_core::tracker::PlanImport>,
+}
+
+/// Fetch the pilot's latest SimBrief plan and attach it to the flight in
+/// progress, or keep it for the next flight.
+#[tauri::command]
+async fn import_simbrief(state: State<'_, AppState>, username: String) -> Result<SimbriefImport, String> {
+    let http = reqwest_client();
+    let plan = nimbus_core::simbrief::fetch_latest(&http, username.trim()).await.map_err(|e| e.to_string())?;
+    let Some(plan) = plan else { return Ok(SimbriefImport { plan: None, result: None }) };
+    let result = state.tracker.import_plan(plan.clone()).await;
+    Ok(SimbriefImport { plan: Some(plan), result })
+}
+
 fn reqwest_client() -> nimbus_core::reqwest::Client {
     nimbus_core::reqwest::Client::builder()
         .user_agent(concat!("nimbus/", env!("CARGO_PKG_VERSION")))
@@ -177,6 +196,7 @@ pub fn run() {
             stop_demo,
             save_text_file,
             fetch_simbrief,
+            import_simbrief,
             screenshot_folders,
             find_screenshots,
             read_screenshot

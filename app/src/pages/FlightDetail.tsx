@@ -291,7 +291,15 @@ export function FlightDetail() {
                 <RouteProgress progress={flightProgress(f)} tone={f.status === "aborted" ? "bad" : "accent"} />
                 <span className={`code text-h2 ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
                 <span />
-                <PhaseBar phase={f.phase} status={f.status} />
+                <PhaseBar
+                  phase={f.phase}
+                  status={f.status}
+                  flownNm={f.distance_nm}
+                  totalNm={f.planned_distance_nm ?? (f.status === "completed" ? f.distance_nm : null)}
+                  tocNm={f.planned_toc_nm}
+                  todNm={f.planned_tod_nm}
+                  cruiseFt={f.planned_cruise_ft ?? (f.status === "active" ? null : f.max_altitude_ft)}
+                />
                 <span />
               </div>
               <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">

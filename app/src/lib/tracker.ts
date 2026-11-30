@@ -49,7 +49,15 @@ export interface FlightPlan {
   schedOut: number | null;
   schedIn: number | null;
   path: [number, number][];
+  /** Initial cruise altitude. */
+  cruiseAltitudeFt: number | null;
+  /** Top of climb and top of descent, as distance from the origin along the route. */
+  tocNm: number | null;
+  todNm: number | null;
 }
+
+/** What happened to an imported plan: attached to the flight in progress, or kept for the next one. */
+export type PlanImport = "attached" | "armed";
 
 export interface CurrentFlight {
   id: string;
@@ -70,6 +78,8 @@ export interface TrackerStatus {
   pendingUploads: number;
   signedIn: boolean;
   demoRunning: boolean;
+  /** A plan imported while not flying, used for the next flight. */
+  armedPlan: FlightPlan | null;
   aiTraffic: AiAircraft[];
   aiTrafficAt: number | null;
   sayIntentions: { trafficEnabled: boolean | null; trafficDensity: string | null; trafficRadiusNm: number | null; currentAirport: string | null } | null;
@@ -136,7 +146,15 @@ export const tracker = {
     const o = await res.json();
     if (!o?.origin?.icao_code) return null;
     const pt = (x: { pos_long: string; pos_lat: string }) => [Number(x.pos_long), Number(x.pos_lat)] as [number, number];
-    const fixes = Array.isArray(o.navlog?.fix) ? o.navlog.fix : [];
+    const fixes: { ident?: string; distance?: string; pos_long: string; pos_lat: string }[] = Array.isArray(o.navlog?.fix) ? o.navlog.fix : [];
+    let run = 0;
+    let tocNm: number | null = null;
+    let todNm: number | null = null;
+    for (const f of fixes) {
+      run += Number(f.distance) || 0;
+      if (f.ident === "TOC" && tocNm == null) tocNm = run;
+      if (f.ident === "TOD") todNm = run;
+    }
     return {
       origin: o.origin.icao_code,
       destination: o.destination.icao_code,
@@ -149,8 +167,16 @@ export const tracker = {
       schedOut: Number(o.times?.sched_out) || null,
       schedIn: Number(o.times?.sched_in) || null,
       path: [pt(o.origin), ...fixes.map(pt), pt(o.destination)],
+      cruiseAltitudeFt: Number(o.general?.initial_altitude) || null,
+      tocNm,
+      todNm,
     };
   },
+  /**
+   * Fetch the latest SimBrief plan and attach it to the flight in progress,
+   * or keep it for the next flight. Desktop app only.
+   */
+  importSimbrief: (username: string) => invoke<{ plan: FlightPlan | null; result: PlanImport | null }>("import_simbrief", { username }),
   screenshotFolders: () => (hasTracker ? invoke<ScreenshotFolder[]>("screenshot_folders") : Promise.resolve([] as ScreenshotFolder[])),
   findScreenshots: (sinceMs: number) => (hasTracker ? invoke<FoundScreenshot[]>("find_screenshots", { sinceMs }) : Promise.resolve([] as FoundScreenshot[])),
   /** Raw bytes of a screenshot (only from a watched folder). */

@@ -56,12 +56,19 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
   cropped left or right (at least 3:2, wider for wider images), so a side-on
   aircraft keeps its nose in view; a 3:2 photo is not cropped at all.
 - **Phase bar** (`components/FlightStatusBar.tsx`, `PhaseBar`): under the line
-  between the two airports in the route tile, one coloured segment per phase:
-  Preflight grey `#9a9aa0`, Taxi amber `#f5b82e`, Takeoff orange `#ff7a45`,
-  Climb green `#4ade80`, Cruise sky `#38bdf8`, Descent violet `#a78bfa`,
-  Approach pink `#f472b6`, Landed teal `#2dd4bf`. Phases behind in full
-  colour, the current one glowing, the ones ahead at 18%; the current phase
-  named under it in its own colour (red when aborted).
+  between the two airports in the route tile, one soft gradient through the
+  phase colours: Preflight grey `#9a9aa0`, Taxi amber `#f5b82e`, Takeoff
+  orange `#ff7a45`, Climb green `#4ade80`, Cruise sky `#38bdf8`, Descent
+  violet `#a78bfa`, Approach pink `#f472b6`, Landed teal `#2dd4bf`. Laid out
+  by distance when the planned distance is known (ground phases short at the
+  start, climb to T/C, cruise to T/D, approach the last miles), otherwise
+  evenly. The flown part bright with a blurred glow under it, the rest at 24%,
+  both ends fading out; a dot in the current phase colour marks the aircraft
+  (pulsing while live). Thin ticks with tiny "T/C" and "T/D" labels mark the
+  top of climb and descent from the SimBrief plan (estimated from the cruise
+  level while flying when the plan has none). Below: the phase in its colour
+  on the left (red when aborted), "T/C in 42 nm" / "T/D in 180 nm" /
+  "120 nm to go" or the cruise level on the right.
 - **Airline mark** (`components/FlightBits.tsx`): round monogram coloured per
   airline code, standing in for a logo.
 

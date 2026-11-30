@@ -41,10 +41,12 @@ export function Sidebar({ status }: { status: TrackerStatus | null }) {
       ))}
       <div className="mt-auto flex w-full flex-col items-center gap-2 pb-1">
         <div
-          className={`tabular grid h-8 w-10 place-items-center border text-[9px] ${sim ? "border-good/60 text-good" : "border-line text-muted"}`}
+          className={`flex h-6 items-center gap-1 rounded-full px-2 text-[10px] font-medium ${sim ? "bg-good/15 text-good" : "bg-panel-3 text-muted"}`}
           title={sim ? status?.simDescription ?? "" : "Waiting for MSFS or X-Plane"}
+          aria-label={sim ? `Connected: ${status?.simDescription ?? sim}` : "No simulator connected"}
         >
-          {sim === "msfs" ? "MSFS" : sim === "xplane" ? "XP" : sim === "replay" ? "DEMO" : "SIM"}
+          <span className={`h-1.5 w-1.5 rounded-full ${sim ? "bg-good" : "bg-muted/60"}`} aria-hidden />
+          {sim === "msfs" ? "MSFS" : sim === "xplane" ? "XP" : sim === "replay" ? "Demo" : "Sim"}
         </div>
         {profile && (
           <NavLink

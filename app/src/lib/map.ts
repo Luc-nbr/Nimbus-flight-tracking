@@ -178,41 +178,86 @@ export function addAirportIcon(map: MlMap, name: string, color: string) {
   map.addImage(name, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
 }
 
-/** Recolour OpenFreeMap's dark style in the graphite palette: grey land, near-black sea, readable labels. */
-export function tuneDarkStyle(map: MlMap) {
-  const set = (layer: string, prop: string, value: string) => {
-    if (map.getLayer(layer)) map.setPaintProperty(layer, prop as Parameters<MlMap["setPaintProperty"]>[1], value);
+export type BaseMap = "satellite" | "dark" | "light" | "terrain";
+
+export const BASE_MAPS: { id: BaseMap; name: string; swatch: string }[] = [
+  { id: "satellite", name: "Satellite", swatch: "linear-gradient(135deg,#2c3a2a,#5a5140 55%,#16222e)" },
+  { id: "dark", name: "Dark", swatch: "linear-gradient(135deg,#1c1c1e,#2a2a2d 60%,#0c0c0d)" },
+  { id: "light", name: "Light", swatch: "linear-gradient(135deg,#f2f1ee,#e3e8dc 55%,#c9d6df)" },
+  { id: "terrain", name: "Terrain", swatch: "linear-gradient(135deg,#1c1c1e,#4a4a50 45%,#16161a 70%,#3a3a3e)" },
+];
+
+type Theme = Record<string, [prop: string, value: string][]>;
+
+const PLACE_LABELS = ["place_other", "place_suburb", "place_village", "place_town", "place_city", "place_city_large", "place_state"];
+const COUNTRY_LABELS = ["place_country_other", "place_country_minor", "place_country_major"];
+
+function chartTheme(c: {
+  land: string; water: string; wood: string; residential: string; ice: string; building: string; aeroArea: string; runway: string; taxiway: string;
+  roadMinor: string; roadMajor: string; motorway: string; casing: string; subtle: string; rail: string;
+  border: string; state: string; place: string; country: string; halo: string;
+}): Theme {
+  const t: Theme = {
+    background: [["background-color", c.land]],
+    water: [["fill-color", c.water]],
+    waterway: [["line-color", c.water]],
+    landcover_wood: [["fill-color", c.wood]],
+    landuse_park: [["fill-color", c.wood]],
+    landuse_residential: [["fill-color", c.residential]],
+    landcover_ice_shelf: [["fill-color", c.ice]],
+    landcover_glacier: [["fill-color", c.ice]],
+    building: [["fill-color", c.building]],
+    "aeroway-area": [["fill-color", c.aeroArea]],
+    "aeroway-runway": [["line-color", c.runway]],
+    "aeroway-taxiway": [["line-color", c.taxiway]],
+    highway_minor: [["line-color", c.roadMinor]],
+    highway_major_inner: [["line-color", c.roadMajor]],
+    highway_motorway_inner: [["line-color", c.motorway]],
+    highway_major_casing: [["line-color", c.casing]],
+    highway_motorway_casing: [["line-color", c.casing]],
+    "aeroway-runway-casing": [["line-color", c.casing]],
+    highway_major_subtle: [["line-color", c.subtle]],
+    highway_motorway_subtle: [["line-color", c.subtle]],
+    highway_path: [["line-color", c.subtle]],
+    road_pier: [["line-color", c.subtle]],
+    "boundary_country_z0-4": [["line-color", c.border]],
+    "boundary_country_z5-": [["line-color", c.border]],
+    boundary_state: [["line-color", c.state]],
   };
-  set("background", "background-color", "#1c1c1e");
-  set("water", "fill-color", "#0c0c0d");
-  set("waterway", "line-color", "#0c0c0d");
-  set("landcover_wood", "fill-color", "#202022");
-  set("landuse_park", "fill-color", "#202022");
-  set("landuse_residential", "fill-color", "#222224");
-  set("landcover_ice_shelf", "fill-color", "#29292c");
-  set("landcover_glacier", "fill-color", "#29292c");
-  set("building", "fill-color", "#19191b");
-  set("aeroway-area", "fill-color", "#29292c");
-  set("aeroway-runway", "line-color", "#46464b");
-  set("aeroway-taxiway", "line-color", "#36363a");
-  set("highway_minor", "line-color", "#2a2a2d");
-  set("highway_major_inner", "line-color", "#323235");
-  set("highway_motorway_inner", "line-color", "#38383c");
-  set("boundary_country_z0-4", "line-color", "#5a5a60");
-  set("boundary_country_z5-", "line-color", "#5a5a60");
-  set("boundary_state", "line-color", "#3a3a3e");
-  set("water_name", "text-color", "#5a5a60");
-  set("water_name", "text-halo-color", "rgba(0,0,0,0)");
-  for (const id of ["place_other", "place_suburb", "place_village", "place_town", "place_city", "place_city_large", "place_state"]) {
-    set(id, "text-color", "#a1a1a8");
-    set(id, "text-halo-color", "#0b0b0c");
+  for (const id of ["railway", "railway_dashline", "railway_minor", "railway_minor_dashline", "railway_transit", "railway_transit_dashline"]) t[id] = [["line-color", c.rail]];
+  for (const id of PLACE_LABELS) t[id] = [["text-color", c.place], ["text-halo-color", c.halo]];
+  for (const id of COUNTRY_LABELS) t[id] = [["text-color", c.country], ["text-halo-color", c.halo]];
+  return t;
+}
+
+/** Graphite chart (also under the satellite and terrain views, for labels and borders). */
+const DARK = chartTheme({
+  land: "#1c1c1e", water: "#0c0c0d", wood: "#202022", residential: "#222224", ice: "#29292c", building: "#19191b", aeroArea: "#29292c",
+  runway: "#46464b", taxiway: "#36363a", roadMinor: "#2a2a2d", roadMajor: "#323235", motorway: "#38383c", casing: "#141416", subtle: "#26262a",
+  rail: "#2c2c30", border: "#5a5a60", state: "#3a3a3e",
+  place: "#a1a1a8", country: "#d4d4d8", halo: "#0b0b0c",
+});
+
+/** Daylight chart: warm paper land, blue-grey water, dark labels. */
+const LIGHT = chartTheme({
+  land: "#f2f1ee", water: "#c5d3dd", wood: "#e2e8da", residential: "#ebe8e2", ice: "#f8f8f6", building: "#e1dcd3", aeroArea: "#e6e3dd",
+  runway: "#c4c0b8", taxiway: "#d3cfc8", roadMinor: "#ffffff", roadMajor: "#fbf6ea", motorway: "#f4e3bd", casing: "#dcd6cb", subtle: "#e7e3db",
+  rail: "#d4d0c8", border: "#8e8e96", state: "#c4c4ca",
+  place: "#4b4b52", country: "#27272a", halo: "#ffffff",
+});
+
+function applyTheme(map: MlMap, theme: Theme) {
+  for (const [layer, props] of Object.entries(theme)) {
+    if (!map.getLayer(layer)) continue;
+    for (const [prop, value] of props) map.setPaintProperty(layer, prop as Parameters<MlMap["setPaintProperty"]>[1], value);
   }
-  for (const id of ["place_country_other", "place_country_minor", "place_country_major"]) {
-    set(id, "text-color", "#d4d4d8");
-    set(id, "text-halo-color", "#0b0b0c");
-  }
-  // Fewer, simpler labels: one name per place (English or Latin script, not two
-  // scripts stacked), and no regions, hamlets or street names.
+}
+
+/** One-time clean-up of OpenFreeMap's dark style: one name per place, fewer labels. */
+export function tuneDarkStyle(map: MlMap) {
+  applyTheme(map, DARK);
+  // One name per place (English or Latin script, not two scripts stacked), and
+  // no regions, hamlets, street or water names.
   const oneName = ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]];
   for (const l of map.getStyle().layers ?? []) {
     if (l.type !== "symbol") continue;
@@ -234,16 +279,41 @@ const SATELLITE_TILES = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3
 const SATELLITE_ATTRIBUTION =
   '<a href="https://s2maps.eu" target="_blank" rel="noreferrer">Sentinel-2 cloudless 2024</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024)';
 
-/** Switch between the darkened satellite base and the plain graphite chart. */
-export function setSatellite(map: MlMap, on: boolean) {
+/** Open elevation data (AWS Terrain Tiles, Terrarium encoding), no key needed. Shared with the 3D view. */
+export const TERRAIN_SOURCE = "nimbus-terrain";
+const TERRAIN_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+const RELIEF_LAYER = "nimbus-relief";
+
+export function ensureTerrainSource(map: MlMap) {
+  if (!map.getSource(TERRAIN_SOURCE)) {
+    map.addSource(TERRAIN_SOURCE, { type: "raster-dem", tiles: [TERRAIN_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 14 });
+  }
+}
+
+/**
+ * Text of the app's own layers (airport codes, callsigns): light on the dark
+ * views, dark on the daylight chart. Safe to call often; it only changes what differs.
+ */
+export function applyLabelTheme(map: MlMap, kind: BaseMap) {
+  const light = kind === "light";
+  const color = light ? "#1f1f23" : "#e4e4e7";
+  const halo = light ? "rgba(255,255,255,0.9)" : "#0b0b0c";
+  for (const l of map.getStyle()?.layers ?? []) {
+    if (l.type !== "symbol" || !("source" in l) || l.source === "openmaptiles") continue;
+    if (map.getPaintProperty(l.id, "text-color") !== color) map.setPaintProperty(l.id, "text-color", color);
+    if (map.getPaintProperty(l.id, "text-halo-color") !== halo) map.setPaintProperty(l.id, "text-halo-color", halo);
+  }
+}
+
+/** Switch the base under the app's layers: satellite imagery, graphite chart, daylight chart or shaded relief. */
+export function setBaseMap(map: MlMap, kind: BaseMap) {
   const style = map.getStyle();
   if (!style?.layers) return;
+  const firstVector = style.layers.find((l) => l.id !== "background")?.id;
   if (!map.getSource(SATELLITE_SOURCE)) {
     map.addSource(SATELLITE_SOURCE, { type: "raster", tiles: [SATELLITE_TILES], tileSize: 256, maxzoom: 14, attribution: SATELLITE_ATTRIBUTION });
   }
   if (!map.getLayer(SATELLITE_LAYER)) {
-    // Directly above the background, under every vector layer.
-    const above = style.layers.find((l) => l.id !== "background")?.id;
     map.addLayer(
       {
         id: SATELLITE_LAYER,
@@ -251,15 +321,35 @@ export function setSatellite(map: MlMap, on: boolean) {
         source: SATELLITE_SOURCE,
         paint: { "raster-brightness-max": 0.62, "raster-saturation": -0.35, "raster-contrast": 0.08, "raster-fade-duration": 200 },
       },
-      above,
+      firstVector,
     );
   }
-  map.setLayoutProperty(SATELLITE_LAYER, "visibility", on ? "visible" : "none");
-  // The chart's own land, water and buildings would hide the imagery.
+  ensureTerrainSource(map);
+  if (!map.getLayer(RELIEF_LAYER)) {
+    // Above land and water fills, below roads, borders and labels.
+    const firstLine = style.layers.find((l) => l.type === "line" || l.type === "symbol")?.id;
+    map.addLayer(
+      {
+        id: RELIEF_LAYER,
+        type: "hillshade",
+        source: TERRAIN_SOURCE,
+        paint: { "hillshade-shadow-color": "#000000", "hillshade-highlight-color": "#6b6b72", "hillshade-accent-color": "#121214", "hillshade-exaggeration": 0.55 },
+      },
+      firstLine,
+    );
+  }
+
+  const satellite = kind === "satellite";
+  map.setLayoutProperty(SATELLITE_LAYER, "visibility", satellite ? "visible" : "none");
+  map.setLayoutProperty(RELIEF_LAYER, "visibility", kind === "terrain" ? "visible" : "none");
+  applyTheme(map, kind === "light" ? LIGHT : DARK);
+  // The chart's own land, water, roads and buildings would hide the imagery.
   for (const l of style.layers) {
-    if (l.id === SATELLITE_LAYER || ("source" in l && String(l.source).startsWith("nimbus"))) continue;
-    const base = l.type === "background" || l.type === "fill" || l.type === "fill-extrusion" || l.id === "waterway" || l.id.startsWith("highway") || l.id.startsWith("road") || l.id.startsWith("bridge") || l.id.startsWith("tunnel");
-    if (base) map.setLayoutProperty(l.id, "visibility", on ? "none" : "visible");
+    if (l.id === SATELLITE_LAYER || l.id === RELIEF_LAYER || ("source" in l && String(l.source).startsWith("nimbus"))) continue;
+    const base =
+      l.type === "background" || l.type === "fill" || l.type === "fill-extrusion" || l.id === "waterway" ||
+      l.id.startsWith("highway") || l.id.startsWith("road") || l.id.startsWith("bridge") || l.id.startsWith("tunnel");
+    if (base && !(l.id.startsWith("highway_name"))) map.setLayoutProperty(l.id, "visibility", satellite ? "none" : "visible");
   }
 }
 

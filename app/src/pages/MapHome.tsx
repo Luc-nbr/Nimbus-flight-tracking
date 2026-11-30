@@ -276,7 +276,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
             role="status"
             aria-live="polite"
           >
-            <span className="h-1.5 w-1.5 animate-pulse bg-accent" aria-hidden="true" />
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
             {count} Nimbus {count === 1 ? "pilot" : "pilots"} flying now
             {focusIdent && (
               <button onClick={() => setParams({})} className="ml-2 cursor-pointer text-muted hover:text-text">

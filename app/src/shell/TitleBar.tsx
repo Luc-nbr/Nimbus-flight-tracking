@@ -136,8 +136,9 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
       <Link to="/" className="flex items-center gap-2" title={connected ? status?.simDescription ?? "" : "No simulator connected"}>
         <Logo className="h-6 w-6" />
         <Wordmark />
-        <span className={`label ml-1 border px-1.5 py-px !text-[10px] ${connected ? "border-good/50 !text-good" : "border-line"}`}>
-          {connected ? "SIM LINK" : "NO SIM"}
+        <span className={`ml-1 flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] ${connected ? "bg-good/15 text-good" : "bg-panel-3 text-muted"}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-good" : "bg-muted/60"}`} aria-hidden />
+          {connected ? "Sim connected" : "No sim"}
         </span>
       </Link>
       <div data-tauri-drag-region className="flex flex-1 justify-center">

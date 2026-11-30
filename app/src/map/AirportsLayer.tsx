@@ -12,9 +12,13 @@ interface Row {
   longitude: number;
 }
 
+/** Zoom from which each airport size is loaded: the further out, the fewer and bigger. */
+export const AIRPORT_MIN_ZOOM = { large_airport: 2, medium_airport: 5.5, small_airport: 8 } as const;
+
 /**
- * Airports in view (from zoom 5: large and medium, from zoom 8 also small
- * fields). Click one to open its departure and arrival board.
+ * Airports in view, scaled to the zoom and to their size: zoomed out only the
+ * large airports (which also give way to each other), medium fields from zoom
+ * 5.5, small fields from zoom 8. Click one to open its board and routes.
  */
 export function AirportsLayer() {
   const map = useMapInstance();
@@ -26,13 +30,15 @@ export function AirportsLayer() {
     let seq = 0;
     const load = async () => {
       const z = map.getZoom();
-      if (z < 5) {
+      const types = Object.entries(AIRPORT_MIN_ZOOM)
+        .filter(([, min]) => z >= min)
+        .map(([type]) => type);
+      if (!types.length) {
         setRows([]);
         return;
       }
       const b = map.getBounds();
       const mine = ++seq;
-      const types = z >= 8 ? ["large_airport", "medium_airport", "small_airport"] : ["large_airport", "medium_airport"];
       const { data } = await supabase
         .from("airports")
         .select("ident, type, latitude, longitude")
@@ -42,7 +48,7 @@ export function AirportsLayer() {
         .lte("longitude", b.getEast())
         .in("type", types)
         .order("type")
-        .limit(600);
+        .limit(1500);
       if (mine === seq) setRows((data as Row[]) ?? []);
     };
     void load();
@@ -73,10 +79,23 @@ export function AirportsLayer() {
         type: "symbol",
         layout: {
           "icon-image": "nimbus-airport",
-          "icon-size": ["match", ["get", "rank"], 0, 1, 1, 0.8, 0.6],
-          "icon-allow-overlap": true,
+          // Grows with the zoom; a large airport is always bigger than a small field.
+          "icon-size": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            2,
+            ["match", ["get", "rank"], 0, 0.42, 1, 0.32, 0.26],
+            6,
+            ["match", ["get", "rank"], 0, 0.75, 1, 0.55, 0.4],
+            10,
+            ["match", ["get", "rank"], 0, 1.1, 1, 0.9, 0.7],
+          ],
+          // Markers give way instead of piling up; bigger airports win the space.
+          "icon-allow-overlap": false,
+          "icon-padding": ["interpolate", ["linear"], ["zoom"], 2, 16, 5, 6, 8, 2],
           "symbol-sort-key": ["get", "rank"],
-          "text-field": ["step", ["zoom"], ["case", ["==", ["get", "rank"], 0], ["get", "ident"], ""], 7, ["get", "ident"]],
+          "text-field": ["step", ["zoom"], "", 5, ["case", ["==", ["get", "rank"], 0], ["get", "ident"], ""], 8, ["get", "ident"]],
           "text-font": ["Noto Sans Regular"],
           "text-size": 10,
           "text-offset": [0, 1],

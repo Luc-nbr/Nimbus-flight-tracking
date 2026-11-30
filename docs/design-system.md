@@ -56,8 +56,13 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
 - Base: Sentinel-2 cloudless 2024 by EOX, darkened (brightness 0.62,
   saturation -0.35), with country borders and place labels from OpenFreeMap
   on top. Labels show one name (English or Latin script); regions, hamlets,
-  street and water names are hidden. The `SAT` switch above `3D` returns to the plain graphite chart.
+  street and water names are hidden. The map button above `3D` picks the view: Satellite, Dark (graphite chart), Light (daylight chart) or Terrain (shaded relief on the graphite chart); the app's own labels switch to dark text on the light view.
   The EOX mosaic is CC BY-NC-SA 4.0: fine for personal, non-commercial use.
+- Airports scale with zoom and size: large airports from zoom 2 (and they give
+  way to each other when crowded), medium from 5.5, small from 8; markers grow
+  as you zoom in and a large airport is always drawn bigger.
+- Status (simulator connected, pilots flying) is a rounded chip with a round
+  dot; no square outlined boxes.
 - Flight track: solid orange; filed route: dashed light grey; the selected or
   own aircraft white, other Nimbus traffic light grey.
 

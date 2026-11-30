@@ -1,29 +1,50 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { LayersIcon } from "../components/icons";
+import { BASE_MAPS, TERRAIN_SOURCE, applyLabelTheme, ensureTerrainSource, setBaseMap } from "../lib/map";
 import { setLayer, useLayers } from "../lib/networks";
-import { setSatellite } from "../lib/map";
 import { useMapInstance } from "./MapProvider";
 
-/** Open elevation data (AWS Terrain Tiles, Terrarium encoding), no key needed. */
-export const TERRAIN_SOURCE = "nimbus-terrain";
-const TERRAIN_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
-
 /**
- * Switches the shared map between the flat chart and the 3D view: terrain,
- * hillshade, a pitched camera that can be rotated, and a globe when zoomed out.
+ * Map controls next to the zoom buttons, on every screen: the base map picker
+ * (satellite, dark, light, terrain) and the switch between the flat chart and
+ * the 3D view (terrain, hillshade, a pitched camera, a globe when zoomed out).
  */
 export function ThreeDController() {
   const map = useMapInstance();
-  const { terrain3d, satellite } = useLayers();
-
-  useEffect(() => {
-    if (map) setSatellite(map, satellite);
-  }, [map, satellite]);
+  const { terrain3d, basemap } = useLayers();
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!map) return;
-    if (!map.getSource(TERRAIN_SOURCE)) {
-      map.addSource(TERRAIN_SOURCE, { type: "raster-dem", tiles: [TERRAIN_TILES], encoding: "terrarium", tileSize: 256, maxzoom: 14 });
-    }
+    setBaseMap(map, basemap);
+    // Screens add their own labelled layers later: keep their text readable on this base.
+    const relabel = () => applyLabelTheme(map, basemap);
+    relabel();
+    map.on("styledata", relabel);
+    return () => {
+      map.off("styledata", relabel);
+    };
+  }, [map, basemap]);
+
+  // Close the picker on a click elsewhere or Escape.
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => {
+      if (!menu.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!map) return;
+    ensureTerrainSource(map);
     if (terrain3d) {
       if (!map.getLayer("nimbus-hillshade")) {
         // Below the first symbol layer so labels stay on top.
@@ -56,22 +77,46 @@ export function ThreeDController() {
     }
   }, [map, terrain3d]);
 
-  // Global switches next to the zoom buttons, so they work on every screen.
   const btn = (on: boolean) =>
-    `tabular absolute right-[10px] z-10 grid h-[29px] w-[29px] cursor-pointer place-items-center rounded-md border text-[10px] ${
+    `absolute right-[10px] z-10 grid h-[29px] w-[29px] cursor-pointer place-items-center rounded-lg border text-[11px] font-medium ${
       on ? "border-accent bg-accent text-accent-ink" : "border-white/[0.08] bg-panel text-text hover:border-accent"
     }`;
+  const current = BASE_MAPS.find((b) => b.id === basemap) ?? BASE_MAPS[0];
+
   return (
     <>
-      <button
-        onClick={() => setLayer("satellite", !satellite)}
-        aria-pressed={satellite}
-        aria-label={satellite ? "Switch to the plain map" : "Switch to satellite imagery"}
-        title={satellite ? "Plain map" : "Satellite imagery"}
-        className={`${btn(satellite)} bottom-[146px]`}
-      >
-        SAT
-      </button>
+      <div ref={menu}>
+        <button
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-haspopup="menu"
+          aria-label={`Map view: ${current.name}`}
+          title={`Map view: ${current.name}`}
+          className={`${btn(open)} bottom-[146px]`}
+        >
+          <LayersIcon width={15} height={15} />
+        </button>
+        {open && (
+          <div role="menu" aria-label="Map view" className="absolute bottom-[112px] right-[46px] z-20 w-44 rounded-xl border border-white/[0.06] bg-panel/95 p-1.5 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md">
+            {BASE_MAPS.map((b) => (
+              <button
+                key={b.id}
+                role="menuitemradio"
+                aria-checked={b.id === basemap}
+                onClick={() => {
+                  setLayer("basemap", b.id);
+                  setOpen(false);
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-body hover:bg-panel-3 ${b.id === basemap ? "text-text" : "text-muted"}`}
+              >
+                <span className={`h-7 w-7 shrink-0 rounded-md border ${b.id === basemap ? "border-accent" : "border-white/10"}`} style={{ background: b.swatch }} aria-hidden />
+                <span className="flex-1">{b.name}</span>
+                {b.id === basemap && <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       <button
         onClick={() => setLayer("terrain3d", !terrain3d)}
         aria-pressed={terrain3d}

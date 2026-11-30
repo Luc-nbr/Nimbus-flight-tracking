@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
+import { BASE_MAPS, type BaseMap } from "./map";
 
 /** A pilot on an online network or in the simulator, normalised for the map. */
 export interface TrafficTarget {
@@ -98,15 +99,21 @@ export interface LayerSettings {
   ivao: boolean;
   ai: boolean;
   terrain3d: boolean;
-  satellite: boolean;
+  basemap: BaseMap;
 }
 
 const KEY = "nimbus.layers";
-const DEFAULTS: LayerSettings = { nimbus: true, vatsim: false, ivao: false, ai: true, terrain3d: false, satellite: true };
+const DEFAULTS: LayerSettings = { nimbus: true, vatsim: false, ivao: false, ai: true, terrain3d: false, basemap: "satellite" };
 
 function load(): LayerSettings {
   try {
-    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<LayerSettings> & { satellite?: boolean };
+    const merged = { ...DEFAULTS, ...stored };
+    // Earlier versions only had a satellite on/off switch.
+    if (!stored.basemap && stored.satellite === false) merged.basemap = "dark";
+    if (!BASE_MAPS.some((b) => b.id === merged.basemap)) merged.basemap = DEFAULTS.basemap;
+    delete (merged as { satellite?: boolean }).satellite;
+    return merged;
   } catch {
     return DEFAULTS;
   }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ageLabel, setLayer, useLayers, type LayerSettings } from "../lib/networks";
 
 export interface LayerInfo {
-  key: keyof LayerSettings;
+  key: Exclude<keyof LayerSettings, "basemap">;
   code: string;
   name: string;
   color: string;
@@ -56,7 +56,7 @@ export function LayerBar({ items }: { items: LayerInfo[] }) {
               aria-pressed={on}
               title={`${on ? "Hide" : "Show"} ${i.name}`}
               aria-label={`${on ? "Hide" : "Show"} ${i.name}`}
-              className={`tabular relative grid h-10 w-11 cursor-pointer place-items-center border-b border-line text-[10px] last:border-b-0 ${on ? "text-text" : "text-muted hover:text-text"}`}
+              className={`relative grid h-10 w-11 cursor-pointer place-items-center border-b border-line text-[11px] font-medium last:border-b-0 ${on ? "text-text" : "text-muted hover:text-text"}`}
             >
               {on && <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full" style={{ background: i.color }} aria-hidden="true" />}
               {i.code}

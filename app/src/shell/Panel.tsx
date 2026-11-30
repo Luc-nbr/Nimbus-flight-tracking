@@ -4,7 +4,7 @@ import { ChevronUp, CloseIcon } from "../components/icons";
 /**
  * Floating card over the map: a graphite body with rounded corners, a quiet
  * header and the content as tiles below it. With a `hero` (a banner image) the
- * header text sits over the lower, faded part of the image.
+ * header text sits over its faded top, and its faded bottom runs under the data.
  */
 export function Panel({
   title,
@@ -35,7 +35,7 @@ export function Panel({
     ? "pointer-events-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm hover:bg-black/55 hover:text-white"
     : "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text";
   const header = (
-    <header className={`flex items-end gap-1 px-4 ${over ? "pointer-events-none absolute inset-x-0 bottom-0 pb-2 pt-4 [text-shadow:0_1px_10px_rgb(0_0_0/0.65)]" : "items-start pb-3 pt-4"}`}>
+    <header className={`flex items-start gap-1 px-4 pb-3 pt-4 ${over ? "pointer-events-none absolute inset-x-0 top-0 z-20 [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]" : ""}`}>
       <div className="min-w-0 flex-1">
         {eyebrow && <div className={`label mb-1 ${over ? "!text-white/80" : ""}`}>{eyebrow}</div>}
         <h2 className={`display truncate leading-tight ${over ? "text-[24px]" : "text-h3"} ${titleClassName}`}>{title}</h2>
@@ -57,14 +57,15 @@ export function Panel({
       className={`pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-panel/95 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md ${width} ${className}`}
     >
       {over ? (
-        <div className="relative shrink-0">
+        // The banner's faded lower part runs under the first data (negative margin), so it fades into it.
+        <div className="relative shrink-0 [--hero-overlap:56px]" style={{ marginBottom: open ? "calc(-1 * var(--hero-overlap))" : undefined }}>
           {hero}
           {header}
         </div>
       ) : (
         header
       )}
-      {open && <div className={`scroll-thin min-h-0 flex-1 overflow-y-auto px-3 pb-3 ${over ? "pt-2" : ""}`}>{children}</div>}
+      {open && <div className={`scroll-thin relative z-10 min-h-0 flex-1 overflow-y-auto px-3 pb-3 ${over ? "pt-1" : ""}`}>{children}</div>}
     </section>
   );
 }

@@ -50,9 +50,11 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
   groups; one action bar (Follow, Share, Pilot).
 - **Banner** (`components/AircraftBanner.tsx`): the flight's chosen screenshot,
   else a Planespotters photo of the registration, as the top of the panel
-  (`Panel hero`). It fades into the panel at the top and again at the bottom,
-  where the header text sits over it. Never cropped left or right (at least
-  16:9, wider for wider images), so a side-on aircraft keeps its nose in view.
+  (`Panel hero`). The header text sits over its faded top (mostly sky); the
+  aircraft stays clear in the middle; the bottom fades out gradually under the
+  panel's first data (56 px overlap), so there is no edge where it ends. Never
+  cropped left or right (at least 3:2, wider for wider images), so a side-on
+  aircraft keeps its nose in view; a 3:2 photo is not cropped at all.
 - **Airline mark** (`components/FlightBits.tsx`): round monogram coloured per
   airline code, standing in for a logo.
 

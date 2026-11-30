@@ -54,17 +54,21 @@ export function useFlightBanner({
   };
 }
 
-/** Soft fade into the panel at the top, and again at the bottom where the header text sits. */
-const FADE = "linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / 0.5) 14%, #000 34%, #000 64%, rgb(0 0 0 / 0.45) 84%, transparent 100%)";
+/**
+ * Strong fade at the top, where the header text sits over the image (mostly
+ * sky), the aircraft in the clear middle, and a long eased fade at the bottom
+ * under the panel's first data, so there is no edge where the banner ends.
+ */
+const FADE =
+  "linear-gradient(to bottom, rgb(0 0 0 / 0.08) 0%, rgb(0 0 0 / 0.22) 12%, rgb(0 0 0 / 0.5) 24%, rgb(0 0 0 / 0.82) 34%, #000 42%, #000 64%, rgb(0 0 0 / 0.84) 71%, rgb(0 0 0 / 0.6) 78%, rgb(0 0 0 / 0.36) 85%, rgb(0 0 0 / 0.16) 92%, rgb(0 0 0 / 0.05) 97%, transparent 100%)";
 
 /**
  * The banner as the top of a panel, edge to edge. It is never cropped left or
- * right (at least 16:9, wider when the image is wider), so a side-on aircraft
- * keeps its nose and tail in view; only a little of the sky above and the
- * ground below can fall off.
+ * right (at least 3:2, wider when the image is wider), so a side-on aircraft
+ * keeps its nose and tail in view; a 3:2 photo is not cropped at all.
  */
 export function BannerHero({ banner, onOpen }: { banner: Banner; onOpen?: () => void }) {
-  const aspect = Math.max(16 / 9, banner.aspect);
+  const aspect = Math.max(3 / 2, banner.aspect);
   const click = banner.link ? () => openExternal(banner.link!) : onOpen;
   return (
     <div className="relative w-full overflow-hidden rounded-t-2xl" style={{ aspectRatio: String(aspect) }}>
@@ -73,7 +77,7 @@ export function BannerHero({ banner, onOpen }: { banner: Banner; onOpen?: () => 
           src={banner.src}
           alt={banner.alt}
           className="h-full w-full object-cover"
-          style={{ objectPosition: "center 55%", maskImage: FADE, WebkitMaskImage: FADE }}
+          style={{ objectPosition: "center 50%", maskImage: FADE, WebkitMaskImage: FADE }}
           referrerPolicy="no-referrer"
           draggable={false}
         />
@@ -81,12 +85,12 @@ export function BannerHero({ banner, onOpen }: { banner: Banner; onOpen?: () => 
       {banner.link ? (
         <button
           onClick={() => openExternal(banner.link!)}
-          className="absolute right-3 top-2.5 max-w-[70%] truncate rounded-full bg-black/35 px-2 py-0.5 text-[10.5px] text-white/80 backdrop-blur-sm hover:text-white"
+          className="absolute bottom-[calc(var(--hero-overlap,0px)+6px)] right-3 z-10 max-w-[70%] truncate rounded-full bg-black/40 px-2 py-0.5 text-[10.5px] text-white/80 backdrop-blur-sm hover:text-white"
         >
           {banner.credit} ↗
         </button>
       ) : (
-        <span className="absolute right-3 top-2.5 max-w-[70%] truncate rounded-full bg-black/35 px-2 py-0.5 text-[10.5px] text-white/80 backdrop-blur-sm">{banner.credit}</span>
+        <span className="absolute bottom-[calc(var(--hero-overlap,0px)+6px)] right-3 z-10 max-w-[70%] truncate rounded-full bg-black/40 px-2 py-0.5 text-[10.5px] text-white/80 backdrop-blur-sm">{banner.credit}</span>
       )}
     </div>
   );

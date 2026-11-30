@@ -24,7 +24,7 @@ export interface BoardFlight {
   registration: string | null;
   status: string | null;
   isCargo: boolean;
-  source: "aerodatabox" | "opensky";
+  source: "aerodatabox" | "airlabs" | "opensky";
 }
 
 export interface SourceState {
@@ -39,7 +39,7 @@ export interface AirportBoard {
   departures: BoardFlight[];
   arrivals: BoardFlight[];
   yesterday: { departures: BoardFlight[]; arrivals: BoardFlight[] };
-  sources: { aerodatabox: SourceState; opensky: SourceState };
+  sources: { aerodatabox: SourceState; airlabs: SourceState; opensky: SourceState };
 }
 
 /** Real-world departures and arrivals via the airport-board edge function (cached server-side). */

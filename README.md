@@ -73,22 +73,34 @@ Design decisions are documented in [docs/design-system.md](docs/design-system.md
    - Email sign-up is used. With **Confirm email** on, pilots click the link in
      the email and then sign in in the app. Set **Site URL** to any page you
      control (the confirmation itself happens at Supabase).
-5. Airport boards (optional, both sources are optional):
+5. Airport boards (optional, every source is optional):
+   - **AirLabs** (live schedules for the next ~10 hours; free plan available,
+     gates and terminals when your plan includes them): get a key on
+     [airlabs.co](https://airlabs.co).
    - **AeroDataBox** (live schedules with gates): get a key on
-     [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox).
+     [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox). When it is
+     configured and works, it is used instead of AirLabs.
    - **OpenSky Network** (free, flights flown yesterday): create an API client
-     on your OpenSky account page.
+     on your OpenSky account page. OpenSky may block requests from cloud
+     providers such as AWS, where Supabase Edge Functions run; if the
+     "Yesterday" tab reports a timeout, leave these secrets out.
 
    ```bash
-   npx supabase secrets set AERODATABOX_API_KEY=<key> OPENSKY_CLIENT_ID=<id> OPENSKY_CLIENT_SECRET=<secret>
+   npx supabase secrets set AIRLABS_API_KEY=<key>
    ```
+
+   Other secrets the function reads: `AERODATABOX_API_KEY`,
+   `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, and the tuning values
+   `AIRLABS_TTL_MINUTES` (default 30), `AIRLABS_LIMIT` (results per request,
+   default 50, the free plan's maximum) and `AIRPORT_BOARD_TIMEOUT_MS`
+   (time limit per upstream call, default 8000).
 
    ```bash
    npx supabase functions deploy airport-board
    ```
 
-   Results are cached per airport (AeroDataBox 15 min, OpenSky 6 h), so all
-   pilots share the same calls.
+   Results are cached per airport (AeroDataBox 15 min, AirLabs 30 min,
+   OpenSky 6 h), so all pilots share the same calls.
 
 ## 2. Build the app
 
@@ -173,4 +185,4 @@ fixtures are regenerated with
 
 Map tiles: [OpenFreeMap](https://openfreemap.org) / OpenStreetMap contributors.
 Terrain: AWS Terrain Tiles. Airports: [OurAirports](https://ourairports.com) (public domain).
-Online traffic: VATSIM and IVAO public data feeds. Airport boards: AeroDataBox, OpenSky Network.
+Online traffic: VATSIM and IVAO public data feeds. Airport boards: AirLabs, AeroDataBox, OpenSky Network.

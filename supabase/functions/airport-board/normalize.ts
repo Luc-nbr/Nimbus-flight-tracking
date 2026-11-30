@@ -28,7 +28,7 @@ export interface BoardFlight {
   registration: string | null;
   status: string | null;
   isCargo: boolean;
-  source: "aerodatabox" | "opensky";
+  source: "aerodatabox" | "airlabs" | "opensky";
 }
 
 /** AeroDataBox "Z" times look like "2026-11-30 20:05Z"; make them ISO. */
@@ -98,6 +98,101 @@ export function fromOpenSky(f: Any, direction: Direction): BoardFlight {
     isCargo: false,
     source: "opensky",
   };
+}
+
+/**
+ * Wall-clock time in an IANA time zone ("2026-11-30 21:05") to ISO UTC.
+ * Uses Intl only, so it runs the same in Deno and Node.
+ */
+export function localToUtc(local: string | null | undefined, timeZone: string | null | undefined): string | null {
+  const m = local?.trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m || !timeZone) return null;
+  const [y, mo, d, h, mi, s] = m.slice(1).map((v) => Number(v ?? 0));
+  const wall = Date.UTC(y, mo - 1, d, h, mi, s);
+  let fmt: Intl.DateTimeFormat;
+  try {
+    fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  } catch {
+    return null; // unknown time zone
+  }
+  // Offset of the zone at instant t, in ms (local minus UTC).
+  const offsetAt = (t: number) => {
+    const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - t;
+  };
+  // Two passes settle the offset, also right after a DST switch.
+  let t = wall - offsetAt(wall);
+  t = wall - offsetAt(t);
+  return new Date(t).toISOString();
+}
+
+/** One AirLabs time: prefer the UTC string, then the UNIX timestamp, then local time in the board airport's zone. */
+function airLabsTime(f: Any, key: string, timeZone: string | null): string | null {
+  const utc = f[`${key}_utc`];
+  if (typeof utc === "string" && utc) return localToUtc(utc, "UTC");
+  const ts = f[`${key}_ts`];
+  if (typeof ts === "number") return new Date(ts * 1000).toISOString();
+  return localToUtc(f[key], timeZone);
+}
+
+/** AirLabs status (scheduled, active, landed, cancelled) in the board's status vocabulary. */
+function airLabsStatus(f: Any, direction: Direction): string | null {
+  const delay = Number(direction === "departures" ? f.dep_delayed ?? f.delayed : f.arr_delayed ?? f.delayed);
+  switch (f.status) {
+    case "cancelled":
+      return "Canceled";
+    case "landed":
+      return direction === "departures" ? "Departed" : "Arrived";
+    case "active":
+      return direction === "departures" ? "Departed" : "EnRoute";
+    default:
+      return delay > 0 ? "Delayed" : null;
+  }
+}
+
+/**
+ * One AirLabs /schedules item. `timeZone` is the board airport's zone, used only when
+ * AirLabs sends local times alone (the free plan's fields).
+ */
+export function fromAirLabs(f: Any, direction: Direction, timeZone: string | null): BoardFlight {
+  const here = direction === "departures" ? "dep" : "arr";
+  const there = direction === "departures" ? "arr" : "dep";
+  const number = f.flight_iata ?? (f.airline_iata && f.flight_number ? `${f.airline_iata}${f.flight_number}` : null);
+  const otherIcao = f[`${there}_icao`] ?? null;
+  const otherIata = f[`${there}_iata`] ?? null;
+  return {
+    number,
+    callsign: f.flight_icao ?? null,
+    airline: null,
+    other: otherIcao || otherIata ? { icao: otherIcao, iata: otherIata, name: null, city: null } : null,
+    scheduled: airLabsTime(f, `${here}_time`, timeZone),
+    revised: airLabsTime(f, `${here}_estimated`, timeZone),
+    actual: airLabsTime(f, `${here}_actual`, timeZone),
+    terminal: f[`${here}_terminal`] ?? null,
+    gate: f[`${here}_gate`] ?? null,
+    checkIn: null,
+    baggageBelt: direction === "arrivals" ? f.arr_baggage ?? null : null,
+    aircraft: f.aircraft_icao ?? null,
+    registration: f.reg_number ?? null,
+    status: airLabsStatus(f, direction),
+    isCargo: false,
+    source: "airlabs",
+  };
+}
+
+/** AirLabs answers with a bare array or with { response: [...] }; codeshare entries are dropped. */
+export function parseAirLabs(body: Any, direction: Direction, timeZone: string | null): BoardFlight[] {
+  const items: Any[] = Array.isArray(body) ? body : Array.isArray(body?.response) ? body.response : [];
+  return items.filter((f) => !f?.cs_flight_iata && !f?.cs_flight_number).map((f) => fromAirLabs(f, direction, timeZone));
 }
 
 const timeOf = (f: BoardFlight) => f.revised ?? f.scheduled ?? f.actual ?? "";

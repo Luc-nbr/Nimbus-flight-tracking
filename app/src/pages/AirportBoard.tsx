@@ -140,9 +140,11 @@ export function AirportBoard() {
             <Empty title="Board unavailable">{(error as Error).message}</Empty>
           ) : list.length === 0 ? (
             <Empty title="No flights listed">
-              {board && !board.sources.aerodatabox.configured && tab !== "yesterday"
-                ? "Live schedules need an AeroDataBox key on the server (see README)."
-                : "Nothing scheduled in the next 12 hours."}
+              {board && !board.sources.aerodatabox.configured && !board.sources.airlabs?.configured && tab !== "yesterday"
+                ? "Live schedules need an AirLabs or AeroDataBox key on the server (see README)."
+                : tab === "yesterday"
+                  ? "No flights recorded here yesterday."
+                  : "Nothing scheduled in the coming hours."}
             </Empty>
           ) : (
             <ul>
@@ -153,7 +155,10 @@ export function AirportBoard() {
           )}
 
           <div className="space-y-1 border-t border-line p-4">
-            <SourceNote name="Live schedule · AeroDataBox" state={board?.sources.aerodatabox} configuredHint="not configured" />
+            {(board?.sources.aerodatabox.configured || !board?.sources.airlabs?.configured) && (
+              <SourceNote name="Live schedule · AeroDataBox" state={board?.sources.aerodatabox} configuredHint="not configured" />
+            )}
+            <SourceNote name="Live schedule · AirLabs" state={board?.sources.airlabs} configuredHint="not configured" />
             <SourceNote name="Flown yesterday · OpenSky" state={board?.sources.opensky} configuredHint="not configured" />
             <p className="pt-1 text-micro text-muted">Times in UTC. Real-world data; your sim may differ.</p>
           </div>

@@ -2,13 +2,25 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Empty, Spinner } from "../components/ui";
 import { statusLabel, statusTone, useAirportBoard, type BoardFlight } from "../lib/board";
-import { formatTimeUtc, timeAgo } from "../lib/format";
+import { formatDuration, formatNumber, formatTimeUtc, timeAgo } from "../lib/format";
+import { carriersByRoutes, useAirportRoutes, type AirportRoute } from "../lib/routes";
 import { useNetworkTraffic } from "../lib/networks";
-import { useAirports, useLiveTraffic } from "../lib/queries";
+import { useAirports, useLiveTraffic, type Airport } from "../lib/queries";
 import { AirportFocus, RoutesLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
 
-type Tab = "departures" | "arrivals" | "online" | "yesterday";
+type Tab = "routes" | "departures" | "arrivals" | "online" | "yesterday";
+
+// Country names in English and Dutch, so a search for "Spain" or "Spanje" finds ES.
+const COUNTRY_NAMES = (() => {
+  try {
+    const en = new Intl.DisplayNames(["en"], { type: "region" });
+    const nl = new Intl.DisplayNames(["nl"], { type: "region" });
+    return (code: string | null | undefined) => (code ? [en.of(code), nl.of(code)].filter(Boolean).join(" ") : "");
+  } catch {
+    return () => "";
+  }
+})();
 
 function BoardRow({ f, direction }: { f: BoardFlight; direction: "departures" | "arrivals" }) {
   const delayed = f.revised && f.scheduled && f.revised !== f.scheduled;
@@ -47,6 +59,37 @@ function BoardRow({ f, direction }: { f: BoardFlight; direction: "departures" | 
   );
 }
 
+function RouteRow({ r, dest }: { r: AirportRoute; dest: Airport | undefined }) {
+  const code = r.dest_icao ?? r.dest_iata;
+  const title = dest?.municipality || dest?.name || r.dest_iata;
+  const body = (
+    <>
+      <div className="min-w-0">
+        <div className="flex items-baseline gap-2">
+          <span className="display truncate text-lead">{title}</span>
+          <span className="tabular text-micro text-muted">{[r.dest_icao, r.dest_iata].filter(Boolean).join("/")}</span>
+        </div>
+        <div className="truncate text-micro text-muted">{r.carriers.map((c) => c.name || c.iata).join(" · ")}</div>
+      </div>
+      <div className="text-right">
+        <div className="tabular text-body">{formatDuration(r.minutes)}</div>
+        <div className="tabular text-micro text-muted">{r.km != null ? `${formatNumber(r.km / 1.852)} nm` : ""}</div>
+      </div>
+    </>
+  );
+  return (
+    <li className="border-b border-line last:border-b-0">
+      {r.dest_icao ? (
+        <Link to={`/airports/${code}`} className="grid grid-cols-[1fr_auto] gap-x-3 px-4 py-2 hover:bg-panel-2" title={dest?.name ?? undefined}>
+          {body}
+        </Link>
+      ) : (
+        <div className="grid grid-cols-[1fr_auto] gap-x-3 px-4 py-2">{body}</div>
+      )}
+    </li>
+  );
+}
+
 function SourceNote({ name, state, configuredHint }: { name: string; state?: { configured: boolean; ok: boolean; fetchedAt: string | null; error?: string }; configuredHint: string }) {
   if (!state) return null;
   return (
@@ -62,17 +105,42 @@ function SourceNote({ name, state, configuredHint }: { name: string; state?: { c
 export function AirportBoard() {
   const { icao = "" } = useParams();
   const code = icao.toUpperCase();
-  const [tab, setTab] = useState<Tab>("departures");
+  const [tab, setTab] = useState<Tab>("routes");
+  const [query, setQuery] = useState("");
+  const [airline, setAirline] = useState("");
   const { data: board, isLoading, error } = useAirportBoard(code);
+  const routesQuery = useAirportRoutes(code);
+  const allRoutes = useMemo(() => routesQuery.data ?? [], [routesQuery.data]);
+  const carriers = useMemo(() => carriersByRoutes(allRoutes), [allRoutes]);
   const vatsim = useNetworkTraffic("vatsim", tab === "online");
   const live = useLiveTraffic();
-  const list = tab === "yesterday" ? [...(board?.yesterday.departures ?? []), ...(board?.yesterday.arrivals ?? [])] : tab === "online" ? [] : board?.[tab] ?? [];
-  const { data: airports } = useAirports([code, ...list.map((f) => f.other?.icao)]);
+  const list =
+    tab === "yesterday"
+      ? [...(board?.yesterday.departures ?? []), ...(board?.yesterday.arrivals ?? [])]
+      : tab === "online" || tab === "routes"
+        ? []
+        : board?.[tab] ?? [];
+  const { data: airports } = useAirports([code, ...list.map((f) => f.other?.icao), ...(tab === "routes" ? allRoutes.map((r) => r.dest_icao) : [])]);
   const airport = airports?.get(code);
 
+  const shownRoutes = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allRoutes.filter((r) => {
+      if (airline && !r.carriers.some((c) => (c.iata || c.name) === airline)) return false;
+      if (!q) return true;
+      const a = r.dest_icao ? airports?.get(r.dest_icao) : undefined;
+      return [r.dest_iata, r.dest_icao, a?.name, a?.municipality, a?.iso_country, COUNTRY_NAMES(a?.iso_country), ...r.carriers.map((c) => c.name)]
+        .filter(Boolean)
+        .some((v) => v!.toLowerCase().includes(q));
+    });
+  }, [allRoutes, airline, query, airports]);
+
   const routes = useMemo(
-    () => list.filter((f) => f.other?.icao).map((f) => (tab === "arrivals" ? { from: f.other!.icao!, to: code } : { from: code, to: f.other!.icao! })),
-    [list, code, tab],
+    () =>
+      tab === "routes"
+        ? shownRoutes.filter((r) => r.dest_icao).map((r) => ({ from: code, to: r.dest_icao! }))
+        : list.filter((f) => f.other?.icao).map((f) => (tab === "arrivals" ? { from: f.other!.icao!, to: code } : { from: code, to: f.other!.icao! })),
+    [list, code, tab, shownRoutes],
   );
 
   const online = useMemo(() => {
@@ -82,16 +150,21 @@ export function AirportBoard() {
   }, [vatsim.data, live.data, code]);
 
   const tabs: [Tab, string][] = [
+    ["routes", `Routes${routesQuery.data ? ` ${allRoutes.length}` : ""}`],
     ["departures", `Departures${board ? ` ${board.departures.length}` : ""}`],
     ["arrivals", `Arrivals${board ? ` ${board.arrivals.length}` : ""}`],
     ["online", "Online"],
-    ["yesterday", "Yesterday"],
+    ...(board?.sources.opensky.configured ? ([["yesterday", "Yesterday"]] as [Tab, string][]) : []),
   ];
 
   return (
     <>
       <AirportFocus airport={airport} />
-      {tab !== "online" && <RoutesLayer key={`${code}-${tab}`} routes={routes} airports={airports} fit={false} />}
+      {tab === "routes"
+        ? // Wait for the destinations' positions, then zoom out to the whole network (again per airline).
+          allRoutes.length > 0 &&
+          (airports?.size ?? 0) > 1 && <RoutesLayer key={`${code}-routes-${airline}`} routes={routes} airports={airports} fit />
+        : tab !== "online" && <RoutesLayer key={`${code}-${tab}`} routes={routes} airports={airports} fit={false} />}
       <PanelStack>
         <Panel
           eyebrow={`Airport · ${[code, airport?.iata_code].filter(Boolean).join(" / ")}`}
@@ -114,7 +187,48 @@ export function AirportBoard() {
             ))}
           </div>
 
-          {tab === "online" ? (
+          {tab === "routes" ? (
+            routesQuery.isLoading ? (
+              <Spinner />
+            ) : routesQuery.error ? (
+              <Empty title="Routes unavailable">{(routesQuery.error as Error).message}</Empty>
+            ) : allRoutes.length === 0 ? (
+              <Empty title="No scheduled routes">No passenger airline routes are listed for {code}.</Empty>
+            ) : (
+              <>
+                <div className="flex gap-2 border-b border-line px-4 py-2">
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Destination, country or airline…"
+                    className="h-8 min-w-0 flex-1 rounded-sm border border-line bg-panel-2 px-3 text-body focus:border-accent focus:outline-none"
+                  />
+                  <select
+                    value={airline}
+                    onChange={(e) => setAirline(e.target.value)}
+                    className="h-8 max-w-[150px] rounded-sm border border-line bg-panel-2 px-2 text-micro"
+                    title="Airline"
+                  >
+                    <option value="">All airlines</option>
+                    {carriers.map((c) => (
+                      <option key={c.iata || c.name} value={c.iata || c.name}>
+                        {c.name || c.iata} ({c.routes})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {shownRoutes.length === 0 ? (
+                  <Empty title="No matching routes">Try another destination or airline.</Empty>
+                ) : (
+                  <ul>
+                    {shownRoutes.map((r) => (
+                      <RouteRow key={r.dest_iata} r={r} dest={r.dest_icao ? airports?.get(r.dest_icao) : undefined} />
+                    ))}
+                  </ul>
+                )}
+              </>
+            )
+          ) : tab === "online" ? (
             <ul>
               {online.n.map((f) => (
                 <li key={f.id} className="border-b border-line px-4 py-2">
@@ -155,12 +269,23 @@ export function AirportBoard() {
           )}
 
           <div className="space-y-1 border-t border-line p-4">
-            {(board?.sources.aerodatabox.configured || !board?.sources.airlabs?.configured) && (
-              <SourceNote name="Live schedule · AeroDataBox" state={board?.sources.aerodatabox} configuredHint="not configured" />
+            {tab === "routes" ? (
+              <p className="text-micro text-muted">
+                Scheduled passenger routes with flight times, refreshed weekly
+                {allRoutes[0] ? ` (last ${timeAgo(allRoutes[0].updated_at)})` : ""}. Source: airline-route-data. Real-world data; your sim may differ.
+              </p>
+            ) : (
+              <>
+                {(board?.sources.aerodatabox.configured || !board?.sources.airlabs?.configured) && (
+                  <SourceNote name="Live schedule · AeroDataBox" state={board?.sources.aerodatabox} configuredHint="not configured" />
+                )}
+                <SourceNote name="Live schedule · AirLabs" state={board?.sources.airlabs} configuredHint="not configured" />
+                {board?.sources.opensky.configured && (
+                  <SourceNote name="Flown yesterday · OpenSky" state={board?.sources.opensky} configuredHint="not configured" />
+                )}
+                <p className="pt-1 text-micro text-muted">Times in UTC. Real-world data; your sim may differ.</p>
+              </>
             )}
-            <SourceNote name="Live schedule · AirLabs" state={board?.sources.airlabs} configuredHint="not configured" />
-            <SourceNote name="Flown yesterday · OpenSky" state={board?.sources.opensky} configuredHint="not configured" />
-            <p className="pt-1 text-micro text-muted">Times in UTC. Real-world data; your sim may differ.</p>
           </div>
         </Panel>
       </PanelStack>

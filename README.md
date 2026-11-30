@@ -69,6 +69,18 @@ Design decisions are documented in [docs/design-system.md](docs/design-system.md
    SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SERVICE_ROLE_KEY=<service role key> npm run db:seed-airports
    ```
 
+   Route network (the **Routes** tab on every airport: all destinations with
+   airlines, distance and flight time) comes from
+   [airline-route-data](https://github.com/Jonty/airline-route-data). The
+   database refreshes it itself every Monday (pg_cron, `nimbus-sync-routes`);
+   fill it the first time in the SQL editor:
+
+   ```sql
+   select private.sync_routes();
+   ```
+
+   That data set states no licence; Nimbus uses it for personal use only.
+
 4. Auth settings (Dashboard → Authentication):
    - Email sign-up is used. With **Confirm email** on, pilots click the link in
      the email and then sign in in the app. Set **Site URL** to any page you

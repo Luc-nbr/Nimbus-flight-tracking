@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
-import { PhaseBar } from "../components/FlightStatusBar";
+import { FlightStatusBar } from "../components/FlightStatusBar";
+import { scheduleStatus } from "../lib/schedule";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { FlightCard } from "../components/FlightCard";
@@ -188,6 +189,19 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
   const dest = f.arrival ?? plan?.destination ?? null;
   const { data: airports } = useAirports([f.departure, dest]);
   const progress = plan?.distanceNm && s ? Math.min(0.97, s.distanceNm / plan.distanceNm) : 0.5;
+  const schedule = s
+    ? scheduleStatus({
+        schedOut: plan?.schedOut ? plan.schedOut * 1000 : null,
+        schedIn: plan?.schedIn ? plan.schedIn * 1000 : null,
+        blockOff: s.blockOffAt,
+        takeoff: s.takeoffAt,
+        landing: s.landingAt,
+        blockOn: s.blockOnAt,
+        live: true,
+        remainingNm: plan?.distanceNm != null ? Math.max(0, plan.distanceNm - s.distanceNm) : null,
+        groundSpeedKt: x?.groundSpeedKt,
+      })
+    : null;
   const { session } = useAuth();
   const [tab, setTab] = useState<"flight" | "screenshots">("flight");
   const [openMedia, setOpenMedia] = useState<string | null>(null);
@@ -261,9 +275,11 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
             <span className={`code text-h2 ${dest ? "" : "text-muted"}`}>{shortCode(dest, airports) ?? "····"}</span>
             <span />
             {s ? (
-              <PhaseBar
+              <FlightStatusBar
                 phase={s.phase}
                 status="active"
+                schedule={schedule}
+                progress={progress}
                 flownNm={s.distanceNm}
                 totalNm={plan?.distanceNm}
                 tocNm={plan?.tocNm}

@@ -100,13 +100,4 @@ export function formatHhMm(minutes: number | null | undefined): string {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
-/** Arrival compared with the scheduled block-in time from the flight plan. */
-export function punctuality(f: Pick<Flight, "block_on_at" | "scheduled_in_at">): { label: string; tone: "good" | "bad" | "ok" } | null {
-  if (!f.block_on_at || !f.scheduled_in_at) return null;
-  const late = (new Date(f.block_on_at).getTime() - new Date(f.scheduled_in_at).getTime()) / 60_000;
-  if (late <= 0) return { label: "Early", tone: "good" };
-  if (late <= 5) return { label: "On time", tone: "ok" };
-  return { label: "Late", tone: "bad" };
-}
-
 export const MOON_DISTANCE_NM = 207_559;

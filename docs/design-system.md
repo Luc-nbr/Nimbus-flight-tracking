@@ -55,20 +55,20 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
   panel's first data (56 px overlap), so there is no edge where it ends. Never
   cropped left or right (at least 3:2, wider for wider images), so a side-on
   aircraft keeps its nose in view; a 3:2 photo is not cropped at all.
-- **Phase bar** (`components/FlightStatusBar.tsx`, `PhaseBar`): under the line
-  between the two airports in the route tile, one soft gradient through the
-  phase colours: Preflight grey `#9a9aa0`, Taxi amber `#f5b82e`, Takeoff
-  orange `#ff7a45`, Climb green `#4ade80`, Cruise sky `#38bdf8`, Descent
-  violet `#a78bfa`, Approach pink `#f472b6`, Landed teal `#2dd4bf`. Laid out
-  by distance when the planned distance is known (ground phases short at the
-  start, climb to T/C, cruise to T/D, approach the last miles), otherwise
-  evenly. The flown part bright with a blurred glow under it, the rest at 24%,
-  both ends fading out; a dot in the current phase colour marks the aircraft
-  (pulsing while live). Thin ticks with tiny "T/C" and "T/D" labels mark the
-  top of climb and descent from the SimBrief plan (estimated from the cruise
-  level while flying when the plan has none). Below: the phase in its colour
-  on the left (red when aborted), "T/C in 42 nm" / "T/D in 180 nm" /
-  "120 nm to go" or the cruise level on the right.
+- **Status bar** (`components/FlightStatusBar.tsx`): under the line between
+  the two airports in the route tile, a 22px semi-transparent pill in the
+  colour of the schedule status (`lib/schedule.ts`): Early sky `#38bdf8`
+  (more than 5 min ahead), On time green `#4ade80` (up to 15 min behind),
+  Delayed amber `#f59e0b` (up to 45 min), Late red `#ef4444` (beyond); grey
+  without a schedule, red when aborted. Fill at 12% with a 22% hairline, the
+  flown part at 30% fading softly into the rest. Inside: a dot (pulsing while
+  live), the status and the minutes against schedule on the left, the next
+  milestone ("T/D 180 nm", "T/C 42 nm", "120 nm to go") or the phase on the
+  right. Live flights use an estimated arrival (remaining distance at ground
+  speed, otherwise the planned block time); finished flights the block-in
+  time. Small notches with "T/C" and "T/D" under the bar mark the top of
+  climb and descent from the SimBrief plan (estimated from the cruise level
+  while flying when the plan has none).
 - **Airline mark** (`components/FlightBits.tsx`): round monogram coloured per
   airline code, standing in for a logo.
 

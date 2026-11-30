@@ -183,7 +183,8 @@ npm run build
   is still attached automatically when you start flying from its departure
   airport. The plan gives the callsign, registration, route, scheduled times
   for early/late, the cruise level and the expected top of climb and top of
-  descent shown on the phase bar.
+  descent shown under the status bar. The status bar shows early, on time,
+  delayed or late against the scheduled arrival.
 - **SayIntentions.AI**: if it runs, its AI traffic appears in the "Sim AI"
   layer, labelled as SayIntentions.
 

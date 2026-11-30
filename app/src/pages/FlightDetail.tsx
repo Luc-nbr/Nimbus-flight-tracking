@@ -4,7 +4,8 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { flightProgress } from "../components/FlightCard";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
-import { PhaseBar } from "../components/FlightStatusBar";
+import { FlightStatusBar } from "../components/FlightStatusBar";
+import { scheduleStatus, toMs } from "../lib/schedule";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
@@ -20,7 +21,6 @@ import {
   minutesBetween,
   SIM_LABEL,
   pilotName,
-  punctuality,
   rateLanding,
 } from "../lib/format";
 import { useAccent } from "../lib/accent";
@@ -225,12 +225,26 @@ export function FlightDetail() {
   const f = flight;
   const arrIdent = f.arrival_icao ?? (live ? f.planned_arrival_icao : null);
   const number = f.flight_number || f.callsign || `${f.departure_icao ?? "????"} → ${arrIdent ?? "????"}`;
-  const p = punctuality(f);
   const r = rateLanding(f.landing_rate_fpm);
   const timeline = events.filter((e) => EVENT_LABEL[e.type]);
   const mine = session?.user.id === f.user_id;
   const remainingNm = f.planned_distance_nm != null ? Math.max(0, f.planned_distance_nm - f.distance_nm) : null;
   const remainingMin = live && remainingNm != null && f.ground_speed_kt ? (remainingNm / f.ground_speed_kt) * 60 : null;
+  const schedule =
+    f.status === "aborted"
+      ? null
+      : scheduleStatus({
+          schedOut: toMs(f.scheduled_out_at),
+          schedIn: toMs(f.scheduled_in_at),
+          blockOff: toMs(f.block_off_at),
+          takeoff: toMs(f.takeoff_at),
+          landing: toMs(f.landing_at),
+          blockOn: toMs(f.block_on_at),
+          ended: toMs(f.ended_at),
+          live,
+          remainingNm,
+          groundSpeedKt: f.ground_speed_kt,
+        });
   const arrivalTime = f.block_on_at ?? f.ended_at;
   const share = async () => {
     const text = [
@@ -291,9 +305,11 @@ export function FlightDetail() {
                 <RouteProgress progress={flightProgress(f)} tone={f.status === "aborted" ? "bad" : "accent"} />
                 <span className={`code text-h2 ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
                 <span />
-                <PhaseBar
+                <FlightStatusBar
                   phase={f.phase}
                   status={f.status}
+                  schedule={schedule}
+                  progress={flightProgress(f)}
                   flownNm={f.distance_nm}
                   totalNm={f.planned_distance_nm ?? (f.status === "completed" ? f.distance_nm : null)}
                   tocNm={f.planned_toc_nm}
@@ -320,8 +336,6 @@ export function FlightDetail() {
                   <span>
                     {formatNumber(remainingNm)} nm{remainingMin != null ? ` · ${formatDuration(remainingMin)}` : ""} to go
                   </span>
-                ) : p ? (
-                  <span className={p.tone === "good" ? "text-good" : p.tone === "bad" ? "text-bad" : "text-text"}>{p.label}</span>
                 ) : null}
               </div>
             </div>

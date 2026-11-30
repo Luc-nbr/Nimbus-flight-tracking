@@ -146,18 +146,35 @@ export function greatCircle([lon1, lat1]: [number, number], [lon2, lat2]: [numbe
 
 export const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
 
-/** Small square marker for airports (like a chart's aerodrome symbol). */
-export function addDiamondIcon(map: MlMap, name: string, color: string) {
+/**
+ * Airport marker: a filled disc with four short points (N/E/S/W), the
+ * classic chart aerodrome symbol, in mauve.
+ */
+export function addAirportIcon(map: MlMap, name: string, color: string) {
   if (map.hasImage(name)) return;
-  const size = 24;
+  const size = 40; // drawn at 2x for sharp edges (pixelRatio 2)
+  const c = size / 2;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
-  ctx.translate(size / 2, size / 2);
-  ctx.fillStyle = "rgba(12,13,16,0.92)";
-  ctx.fillRect(-6, -6, 12, 12);
   ctx.fillStyle = color;
-  ctx.fillRect(-4, -4, 8, 8);
+  ctx.beginPath();
+  ctx.arc(c, c, 11, 0, Math.PI * 2);
+  ctx.fill();
+  // four points, each a narrow triangle from the disc edge outwards
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    const px = -dy;
+    const py = dx;
+    ctx.beginPath();
+    ctx.moveTo(c + dx * 17, c + dy * 17);
+    ctx.lineTo(c + dx * 9 + px * 3, c + dy * 9 + py * 3);
+    ctx.lineTo(c + dx * 9 - px * 3, c + dy * 9 - py * 3);
+    ctx.closePath();
+    ctx.fill();
+  }
   map.addImage(name, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
 }
 

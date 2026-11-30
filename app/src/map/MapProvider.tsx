@@ -4,7 +4,7 @@ import { Map as MapLibreMap, NavigationControl, setWorkerUrl, type Map as MlMap 
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { MAP_STYLE, addCameraIcon, addDiamondIcon, addPlaneIcon, tuneDarkStyle } from "../lib/map";
+import { MAP_STYLE, addCameraIcon, addAirportIcon, addPlaneIcon, tuneDarkStyle } from "../lib/map";
 
 setWorkerUrl(workerUrl);
 
@@ -45,8 +45,8 @@ export function MapProvider({ children }: { children: ReactNode }) {
       addPlaneIcon(m, "nimbus-plane-ivao", "#a78bfa");
       addPlaneIcon(m, "nimbus-plane-ai", "#94a3b8");
       addCameraIcon(m);
-      addDiamondIcon(m, "nimbus-airport", "#22c55e");
-      addDiamondIcon(m, "nimbus-airport-hl", "#f8fafc");
+      addAirportIcon(m, "nimbus-airport", "#ac739a");
+      addAirportIcon(m, "nimbus-airport-hl", "#e3a9d0");
       setMap(m);
     });
     (window as unknown as { __nimbusMap?: MlMap }).__nimbusMap = m;

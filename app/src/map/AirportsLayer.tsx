@@ -72,7 +72,7 @@ export function AirportsLayer() {
         type: "symbol",
         layout: {
           "icon-image": "nimbus-airport",
-          "icon-size": ["match", ["get", "rank"], 0, 1.5, 1, 1.15, 0.9],
+          "icon-size": ["match", ["get", "rank"], 0, 1, 1, 0.8, 0.6],
           "icon-allow-overlap": true,
           "symbol-sort-key": ["get", "rank"],
           "text-field": ["step", ["zoom"], ["case", ["==", ["get", "rank"], 0], ["get", "ident"], ""], 7, ["get", "ident"]],
@@ -82,7 +82,7 @@ export function AirportsLayer() {
           "text-anchor": "top",
           "text-optional": true,
         },
-        paint: { "text-color": "#cbd5e1", "text-halo-color": "#0f172a", "text-halo-width": 1.2, "icon-opacity": 0.85 },
+        paint: { "text-color": "#cbd5e1", "text-halo-color": "#0f172a", "text-halo-width": 1.2, "icon-opacity": 1 },
       },
     ],
     { onClick: (e) => navigate(`/airports/${e.features?.[0]?.properties?.ident}`) },

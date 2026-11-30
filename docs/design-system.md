@@ -31,7 +31,8 @@ did not fit. Per the skill's own rule, unverified output is not persisted.
 | `--border` | `#475569` | panel edges, country borders |
 | `--foreground` | `#f8fafc` | text |
 | `--muted-foreground` | `#94a3b8` | secondary text (7.2:1 on card) |
-| `--accent` | `#22c55e` | the one CTA colour, own aircraft, active nav, airports |
+| `--accent` | `#22c55e` | the one CTA colour, own aircraft, active nav |
+| `--airport` | `#ac739a` | aerodrome markers: disc with four points (chart symbol); `#e3a9d0` when highlighted |
 | `--destructive` | `#ef4444` | delete, very hard landings, aborted flights |
 | `--caution` | `#f59e0b` | hard landings, warnings |
 | `--t-vatsim` / `--t-ivao` / `--t-ai` | `#38bdf8` / `#a78bfa` / `#94a3b8` | traffic source colours (always paired with a label or legend, never colour alone) |

@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { flightProgress } from "../components/FlightCard";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
-import { FlightStatusBar } from "../components/FlightStatusBar";
+import { PhaseBar } from "../components/FlightStatusBar";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
@@ -275,20 +275,6 @@ export function FlightDetail() {
           }
           titleClassName="text-highlight"
           hero={banner ? <BannerHero banner={banner} onOpen={() => setOpenMedia(f.banner_media_id ?? null)} /> : undefined}
-          status={
-            <FlightStatusBar
-              phase={f.phase}
-              status={f.status}
-              progress={flightProgress(f)}
-              detail={
-                live
-                  ? `${formatNumber(f.altitude_ft)} ft · ${formatNumber(f.ground_speed_kt)} kt${remainingMin != null ? ` · ETA ${hhmm(eta)}` : ""}`
-                  : f.status === "completed"
-                    ? `${new Date(f.started_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}${f.landing_rate_fpm != null ? ` · ${f.landing_rate_fpm} fpm` : ""}`
-                    : `ended ${hhmm(f.ended_at)}Z`
-              }
-            />
-          }
           subtitle={[registration, f.aircraft_icao || f.aircraft_title, f.pilot ? pilotName(f.pilot) : null].filter(Boolean).join(" · ")}
           actions={
             <Link to={mine ? "/flights" : "/"} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text" title="Back">
@@ -300,10 +286,13 @@ export function FlightDetail() {
           <div className="space-y-4">
             {/* Route: both airports, the line between them, flown and remaining */}
             <div className="tile px-4 py-4">
-              <div className="flex items-center gap-3">
+              <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5">
                 <span className={`code text-h2 ${f.departure_icao ? "text-text" : "text-muted"}`}>{shortCode(f.departure_icao, airports) ?? "····"}</span>
                 <RouteProgress progress={flightProgress(f)} tone={f.status === "aborted" ? "bad" : "accent"} />
                 <span className={`code text-h2 ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
+                <span />
+                <PhaseBar phase={f.phase} status={f.status} />
+                <span />
               </div>
               <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">
                 <span className="flex min-w-0 items-center gap-1.5">

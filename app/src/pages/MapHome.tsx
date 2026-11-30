@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
-import { FlightStatusBar } from "../components/FlightStatusBar";
+import { PhaseBar } from "../components/FlightStatusBar";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { FlightCard } from "../components/FlightCard";
@@ -169,18 +169,7 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
   const banner = useFlightBanner({ registration, aircraft: status.aircraft?.title, screenshot: media.find((m) => m.id === row?.banner_media_id) });
   return (
     <Panel
-      status={
-        s ? (
-          <FlightStatusBar
-            phase={s.phase}
-            status="active"
-            progress={plan?.distanceNm ? s.distanceNm / plan.distanceNm : null}
-            detail={x ? `${formatNumber(x.altitudeFt)} ft · ${formatNumber(x.groundSpeedKt)} kt` : status.simDescription}
-          />
-        ) : (
-          <span className="text-[11px] text-white/70">Live · {status.simDescription}</span>
-        )
-      }
+      eyebrow={<>Live · {status.simDescription}</>}
       title={plan?.flightNumber || plan?.callsign || status.aircraft?.callsign || "Current flight"}
       titleClassName="text-highlight"
       subtitle={[registration, status.aircraft?.title ?? "Unknown aircraft"].filter(Boolean).join(" · ")}
@@ -235,10 +224,13 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
         ) : (
         <>
         <div className="tile px-4 py-4">
-          <div className="flex items-center gap-3">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5">
             <span className="code text-h2">{shortCode(f.departure, airports) ?? "····"}</span>
             <RouteProgress progress={progress} />
             <span className={`code text-h2 ${dest ? "" : "text-muted"}`}>{shortCode(dest, airports) ?? "····"}</span>
+            <span />
+            {s ? <PhaseBar phase={s.phase} status="active" /> : <span />}
+            <span />
           </div>
           <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">
             <span className="flex min-w-0 items-center gap-1.5">

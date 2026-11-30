@@ -55,11 +55,13 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
   panel's first data (56 px overlap), so there is no edge where it ends. Never
   cropped left or right (at least 3:2, wider for wider images), so a side-on
   aircraft keeps its nose in view; a 3:2 photo is not cropped at all.
-- **Flight status bar** (`components/FlightStatusBar.tsx`): small and quiet
-  at the top-left of the panel header (`Panel status`): phase with altitude /
-  speed / ETA (or date and landing rate) on one 11 px line, and under it a thin
-  208 px bar through Preflight → Landed, the part flown in the accent up to a
-  small glowing dot, fading out at both ends. Red for aborted flights.
+- **Phase bar** (`components/FlightStatusBar.tsx`, `PhaseBar`): under the line
+  between the two airports in the route tile, one coloured segment per phase:
+  Preflight grey `#9a9aa0`, Taxi amber `#f5b82e`, Takeoff orange `#ff7a45`,
+  Climb green `#4ade80`, Cruise sky `#38bdf8`, Descent violet `#a78bfa`,
+  Approach pink `#f472b6`, Landed teal `#2dd4bf`. Phases behind in full
+  colour, the current one glowing, the ones ahead at 18%; the current phase
+  named under it in its own colour (red when aborted).
 - **Airline mark** (`components/FlightBits.tsx`): round monogram coloured per
   airline code, standing in for a logo.
 

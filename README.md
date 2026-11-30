@@ -24,7 +24,13 @@ Accounts and data live in Supabase.
 - **3D**: terrain, globe, pitched camera and the flight path as an altitude
   curtain. Switch with the **3D** button above the zoom controls.
 - **Screenshots**: add screenshots to a flight; they are pinned on the map
-  where you took them (matched by time) and shown in a viewer.
+  where you took them (matched by time) and shown in a viewer. The desktop
+  app also spots screenshots taken during your flight (Xbox Game Bar
+  captures, Windows Screenshots, Steam screenshots of MSFS 2020/2024 and
+  X-Plane 11/12, X-Plane's `Output/screenshots`, plus folders you add in
+  Settings) and asks whether to add them; nothing is uploaded without that.
+- **Map views**: Satellite, Dark, Light and Terrain from the map button above
+  **3D**. Airports scale with the zoom: zoomed out only the large ones.
 - **Airports**: click an airport for real-world departures and arrivals
   (flight number, airline, aircraft, registration, terminal, gate, status,
   delays) plus who is flying there on Nimbus and VATSIM.

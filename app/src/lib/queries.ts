@@ -53,27 +53,30 @@ export function useFlight(id: string | undefined) {
   });
 }
 
+/** Every recorded position of a flight, oldest first (paged past the 1000-row limit). */
+export async function loadPositions(id: string): Promise<Position[]> {
+  const out: Position[] = [];
+  for (let from = 0; ; from += 1000) {
+    const rows = await must(
+      supabase
+        .from("flight_positions")
+        .select("recorded_at, latitude, longitude, altitude_ft, altitude_agl_ft, ground_speed_kt, indicated_airspeed_kt, vertical_speed_fpm, heading_deg, on_ground, phase")
+        .eq("flight_id", id)
+        .order("recorded_at")
+        .range(from, from + 999),
+    );
+    out.push(...(rows as Position[]));
+    if ((rows as unknown[]).length < 1000) break;
+  }
+  return out;
+}
+
 export function usePositions(id: string | undefined, live = false) {
   return useQuery({
     queryKey: ["positions", id],
     enabled: Boolean(id),
     refetchInterval: live ? 15_000 : false,
-    queryFn: async () => {
-      const out: Position[] = [];
-      for (let from = 0; ; from += 1000) {
-        const rows = await must(
-          supabase
-            .from("flight_positions")
-            .select("recorded_at, latitude, longitude, altitude_ft, altitude_agl_ft, ground_speed_kt, indicated_airspeed_kt, vertical_speed_fpm, heading_deg, on_ground, phase")
-            .eq("flight_id", id!)
-            .order("recorded_at")
-            .range(from, from + 999),
-        );
-        out.push(...(rows as Position[]));
-        if ((rows as unknown[]).length < 1000) break;
-      }
-      return out;
-    },
+    queryFn: () => loadPositions(id!),
   });
 }
 

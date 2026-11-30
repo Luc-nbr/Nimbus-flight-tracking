@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use nimbus_core::screenshots;
 use nimbus_core::supabase::{BackendConfig, Session};
 use nimbus_core::tracker::{Tracker, TrackerSettings, TrackerStatus};
 use tauri::{Emitter, Manager, RunEvent, State};
@@ -82,6 +83,42 @@ fn reqwest_client() -> nimbus_core::reqwest::Client {
         .expect("http client")
 }
 
+fn screenshot_dirs(state: &AppState) -> (TrackerSettings, Vec<PathBuf>) {
+    let settings = load_settings(&state.settings_path);
+    let dirs = screenshots::folders(&settings.screenshot_folders).into_iter().map(|f| PathBuf::from(f.path)).collect();
+    (settings, dirs)
+}
+
+/// Folders searched for screenshots (found automatically, plus the pilot's own).
+#[tauri::command]
+fn screenshot_folders(state: State<'_, AppState>) -> Vec<screenshots::ScreenshotFolder> {
+    screenshots::folders(&load_settings(&state.settings_path).screenshot_folders)
+}
+
+/// Screenshots saved since `since_ms` (Unix ms) in the watched folders; empty when detection is off.
+#[tauri::command]
+async fn find_screenshots(state: State<'_, AppState>, since_ms: i64) -> Result<Vec<screenshots::Screenshot>, String> {
+    let (settings, dirs) = screenshot_dirs(&state);
+    if !settings.screenshot_detection {
+        return Ok(Vec::new());
+    }
+    let until = nimbus_core::now_ms() + 60_000;
+    tauri::async_runtime::spawn_blocking(move || screenshots::find_between(&dirs, since_ms, until))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// The bytes of one screenshot, only from a watched folder.
+#[tauri::command]
+async fn read_screenshot(state: State<'_, AppState>, path: String) -> Result<tauri::ipc::Response, String> {
+    let (_, dirs) = screenshot_dirs(&state);
+    let bytes = tauri::async_runtime::spawn_blocking(move || screenshots::read(std::path::Path::new(&path), &dirs))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// Ask where to save, then write the text there. Returns the path, or None if cancelled.
 #[tauri::command]
 async fn save_text_file(app: tauri::AppHandle, default_name: String, contents: String) -> Result<Option<String>, String> {
@@ -139,7 +176,10 @@ pub fn run() {
             start_demo,
             stop_demo,
             save_text_file,
-            fetch_simbrief
+            fetch_simbrief,
+            screenshot_folders,
+            find_screenshots,
+            read_screenshot
         ])
         .build(tauri::generate_context!())
         .expect("error while building Nimbus");

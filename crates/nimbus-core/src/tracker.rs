@@ -43,6 +43,10 @@ pub struct TrackerSettings {
     pub msfs_port: u16,
     pub public_flights: bool,
     pub simbrief_username: Option<String>,
+    /// Offer screenshots taken during a flight for that flight.
+    pub screenshot_detection: bool,
+    /// Extra folders to look in, besides the ones found automatically.
+    pub screenshot_folders: Vec<String>,
 }
 
 impl Default for TrackerSettings {
@@ -55,6 +59,8 @@ impl Default for TrackerSettings {
             msfs_port: 500,
             public_flights: true,
             simbrief_username: None,
+            screenshot_detection: true,
+            screenshot_folders: Vec::new(),
         }
     }
 }

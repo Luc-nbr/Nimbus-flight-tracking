@@ -95,6 +95,21 @@ export interface TrackerSettings {
   msfsPort: number;
   publicFlights: boolean;
   simbriefUsername: string | null;
+  screenshotDetection: boolean;
+  screenshotFolders: string[];
+}
+
+/** An image found in a screenshot folder (nimbus_core::screenshots). */
+export interface FoundScreenshot {
+  path: string;
+  name: string;
+  modifiedMs: number;
+  size: number;
+}
+
+export interface ScreenshotFolder {
+  path: string;
+  custom: boolean;
 }
 
 export interface LogLine {
@@ -136,6 +151,10 @@ export const tracker = {
       path: [pt(o.origin), ...fixes.map(pt), pt(o.destination)],
     };
   },
+  screenshotFolders: () => (hasTracker ? invoke<ScreenshotFolder[]>("screenshot_folders") : Promise.resolve([] as ScreenshotFolder[])),
+  findScreenshots: (sinceMs: number) => (hasTracker ? invoke<FoundScreenshot[]>("find_screenshots", { sinceMs }) : Promise.resolve([] as FoundScreenshot[])),
+  /** Raw bytes of a screenshot (only from a watched folder). */
+  readScreenshot: (path: string) => invoke<ArrayBuffer>("read_screenshot", { path }),
   saveTextFile: (defaultName: string, contents: string) =>
     hasTracker ? invoke<string | null>("save_text_file", { defaultName, contents }) : Promise.resolve(downloadInBrowser(defaultName, contents)),
 };

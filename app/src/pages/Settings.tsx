@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { Button, Field, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
-import { hasTracker, tracker, type TrackerSettings } from "../lib/tracker";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { hasTracker, tracker, type ScreenshotFolder, type TrackerSettings } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -138,15 +139,87 @@ function TrackerForm() {
       <div className="flex items-center gap-3">
         <Button
           onClick={() =>
-            void tracker.saveSettings(s).then(() => {
+            void (async () => {
+              // Screenshot options are saved on their own (below); keep the stored ones.
+              const fresh = await tracker.getSettings();
+              await tracker.saveSettings({ ...s, screenshotDetection: fresh?.screenshotDetection ?? true, screenshotFolders: fresh?.screenshotFolders ?? [] });
               setSaved(true);
-            })
+            })()
           }
         >
           Save simulator settings
         </Button>
         {saved && <span className="text-micro text-good">Saved.</span>}
       </div>
+    </Section>
+  );
+}
+
+/** Screenshot detection: on/off and the folders searched. Changes are saved at once. */
+function ScreenshotForm() {
+  const [s, setS] = useState<TrackerSettings | null>(null);
+  const [folders, setFolders] = useState<ScreenshotFolder[]>([]);
+  const refresh = async () => {
+    setS(await tracker.getSettings());
+    setFolders(await tracker.screenshotFolders());
+  };
+  useEffect(() => {
+    void refresh();
+  }, []);
+  if (!hasTracker || !s) return null;
+
+  const save = async (patch: Pick<Partial<TrackerSettings>, "screenshotDetection" | "screenshotFolders">) => {
+    const fresh = (await tracker.getSettings()) ?? s;
+    await tracker.saveSettings({ ...fresh, ...patch });
+    await refresh();
+  };
+  const addFolder = async () => {
+    const picked = await openDialog({ directory: true, multiple: false, title: "Folder with simulator screenshots" });
+    if (typeof picked !== "string" || s.screenshotFolders.includes(picked)) return;
+    await save({ screenshotFolders: [...s.screenshotFolders, picked] });
+  };
+
+  return (
+    <Section title="Screenshots">
+      <label className="flex items-start gap-2 text-body">
+        <input
+          type="checkbox"
+          checked={s.screenshotDetection}
+          onChange={(e) => void save({ screenshotDetection: e.target.checked })}
+          className="mt-0.5 accent-[#ff6b3d]"
+        />
+        <span>
+          Offer screenshots taken during a flight
+          <span className="block text-[12px] text-muted">Nimbus asks before anything is uploaded.</span>
+        </span>
+      </label>
+      {s.screenshotDetection && (
+        <>
+          <ul className="tile px-3 py-1 text-[12px]">
+            {folders.length === 0 && <li className="py-2 text-muted">No screenshot folders found on this PC yet. Add the folder your simulator saves to.</li>}
+            {folders.map((f) => (
+              <li key={f.path} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-white/[0.06]">
+                <span className="selectable min-w-0 truncate" title={f.path}>
+                  {f.path}
+                </span>
+                {f.custom ? (
+                  <button
+                    onClick={() => void save({ screenshotFolders: s.screenshotFolders.filter((p) => p !== f.path) })}
+                    className="shrink-0 rounded-full px-2 py-0.5 text-muted hover:bg-panel-3 hover:text-text"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <span className="shrink-0 text-muted">found automatically</span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <Button variant="secondary" onClick={() => void addFolder()}>
+            Add folder…
+          </Button>
+        </>
+      )}
     </Section>
   );
 }
@@ -158,6 +231,7 @@ export function Settings() {
       <Panel eyebrow="Configuration" title="Settings" width="w-[460px]" className="min-h-0">
         <ProfileForm />
         <TrackerForm />
+        <ScreenshotForm />
         <Section title="Account">
           <p className="text-body">
             Signed in as <span className="selectable font-medium">{session?.user.email}</span>

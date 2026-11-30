@@ -10,6 +10,7 @@ pub mod geo;
 pub mod recorder;
 pub mod replay;
 pub mod sayintentions;
+pub mod screenshots;
 pub mod simbrief;
 pub mod simconnect;
 pub mod supabase;

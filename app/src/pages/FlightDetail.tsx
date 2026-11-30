@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { flightProgress } from "../components/FlightCard";
-import { AircraftBanner } from "../components/AircraftBanner";
+import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
@@ -194,6 +194,13 @@ export function FlightDetail() {
   const [openMedia, setOpenMedia] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const { data: media = [] } = useFlightMedia(id);
+  const registration = registrationOf(flight?.registration, flight?.callsign);
+  const banner = useFlightBanner({
+    registration,
+    aircraft: flight?.aircraft_title || flight?.aircraft_icao,
+    screenshot: media.find((m) => m.id === flight?.banner_media_id),
+    pilot: flight?.pilot ? pilotName(flight.pilot) : null,
+  });
   useEffect(() => setCursor(positions.length ? positions.length - 1 : null), [positions.length]);
 
   if (isLoading) {
@@ -267,6 +274,8 @@ export function FlightDetail() {
             </span>
           }
           titleClassName="text-highlight"
+          hero={banner ? <BannerHero banner={banner} onOpen={() => setOpenMedia(f.banner_media_id ?? null)} /> : undefined}
+          eyebrow={banner ? [registration, f.aircraft_title || f.aircraft_icao].filter(Boolean).join(" · ") : undefined}
           subtitle={
             <span className="flex flex-wrap items-center gap-x-2">
               <span>{f.pilot ? pilotName(f.pilot) : "Unknown pilot"}</span>
@@ -282,13 +291,6 @@ export function FlightDetail() {
           className="min-h-0"
         >
           <div className="space-y-4">
-            <AircraftBanner
-              registration={registrationOf(f.registration, f.callsign)}
-              aircraft={f.aircraft_title || f.aircraft_icao}
-              screenshot={media.find((m) => m.id === f.banner_media_id)}
-              pilot={f.pilot ? pilotName(f.pilot) : null}
-              onOpenScreenshot={setOpenMedia}
-            />
             {/* Route: both airports, the line between them, flown and remaining */}
             <div className="tile px-4 py-4">
               <div className="flex items-center gap-3">

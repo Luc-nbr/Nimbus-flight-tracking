@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { AircraftBanner } from "../components/AircraftBanner";
+import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { FlightCard } from "../components/FlightCard";
@@ -164,23 +164,27 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
   const { data: positions = [] } = usePositions(tab === "screenshots" ? f.id : undefined, true);
   const target = screenshotTarget(status);
   const pending = useNewScreenshots(target?.flightId === f.id ? target : null).length;
+  const registration = registrationOf(plan?.registration, status.aircraft?.callsign);
+  const banner = useFlightBanner({ registration, aircraft: status.aircraft?.title, screenshot: media.find((m) => m.id === row?.banner_media_id) });
   return (
     <Panel
       eyebrow={<>Live · {status.simDescription}</>}
       title={plan?.flightNumber || plan?.callsign || status.aircraft?.callsign || "Current flight"}
       titleClassName="text-highlight"
-      subtitle={status.aircraft?.title ?? "Unknown aircraft"}
+      subtitle={[registration, status.aircraft?.title ?? "Unknown aircraft"].filter(Boolean).join(" · ")}
+      hero={
+        banner ? (
+          <BannerHero
+            banner={banner}
+            onOpen={() => {
+              setTab("screenshots");
+              setOpenMedia(row?.banner_media_id ?? null);
+            }}
+          />
+        ) : undefined
+      }
     >
       <div className="space-y-2">
-        <AircraftBanner
-          registration={registrationOf(plan?.registration, status.aircraft?.callsign)}
-          aircraft={status.aircraft?.title}
-          screenshot={media.find((m) => m.id === row?.banner_media_id)}
-          onOpenScreenshot={(id) => {
-            setTab("screenshots");
-            setOpenMedia(id);
-          }}
-        />
         <div className="flex gap-1 rounded-xl bg-panel-2 p-1" role="tablist" aria-label="Live flight">
           {(
             [

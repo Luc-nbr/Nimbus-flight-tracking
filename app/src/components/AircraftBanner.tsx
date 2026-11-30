@@ -1,84 +1,93 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { formatTimeUtc } from "../lib/format";
 import type { FlightMedia } from "../lib/media";
 import { useAircraftPhoto } from "../lib/photos";
 import { hasTracker } from "../lib/tracker";
 
-const open = (url: string) => (hasTracker ? void openUrl(url) : window.open(url, "_blank", "noopener"));
+const openExternal = (url: string) => (hasTracker ? void openUrl(url) : window.open(url, "_blank", "noopener"));
 
-function Overlay({ registration, aircraft, airline }: { registration: string | null | undefined; aircraft?: string | null; airline?: string | null }) {
-  if (!registration && !aircraft) return null;
-  return (
-    <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/75 via-black/30 to-transparent px-3 pb-2.5 pt-10 text-left">
-      <span className="min-w-0">
-        {registration && <span className="code block text-h3 text-white">{registration.toUpperCase()}</span>}
-        {(aircraft || airline) && <span className="block truncate text-[12px] text-white/80">{[airline, aircraft].filter(Boolean).join(" · ")}</span>}
-      </span>
-    </span>
-  );
+export interface Banner {
+  src: string;
+  /** Width / height of the image. */
+  aspect: number;
+  credit: string;
+  /** Planespotters photo page, or none for the pilot's own screenshot. */
+  link: string | null;
+  kind: "screenshot" | "photo";
+  alt: string;
 }
 
 /**
- * The flight's banner: the screenshot the pilot picked for it, otherwise a
- * real photo of this registration from Planespotters.net (photographer
- * credited and linked). Nothing is shown when there is neither.
+ * The flight's banner image: the screenshot the pilot picked, otherwise a photo
+ * of this registration from Planespotters.net. Null when there is neither.
  */
-export function AircraftBanner({
+export function useFlightBanner({
   registration,
   aircraft,
-  airline,
   screenshot,
   pilot,
-  onOpenScreenshot,
 }: {
   registration: string | null | undefined;
   aircraft?: string | null;
-  airline?: string | null;
-  /** The screenshot chosen as banner, if any. */
   screenshot?: FlightMedia | null;
   pilot?: string | null;
-  onOpenScreenshot?: (id: string) => void;
-}) {
+}): Banner | null {
   const own = screenshot?.url ? screenshot : null;
   const { data: photo } = useAircraftPhoto(own ? null : registration);
-
   if (own) {
-    return (
-      <figure className="overflow-hidden rounded-xl bg-panel-2">
-        <button onClick={() => onOpenScreenshot?.(own.id)} className="relative block w-full" title="Open screenshot">
-          <img src={own.url} alt={own.caption ?? "Flight screenshot"} className="block aspect-[16/9] w-full object-cover" />
-          <Overlay registration={registration} aircraft={aircraft} airline={airline} />
-        </button>
-        <figcaption className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px] text-muted">
-          <span className="truncate">Screenshot{pilot ? ` by ${pilot}` : ""}</span>
-          {own.taken_at && <span className="tabular shrink-0">{formatTimeUtc(own.taken_at)}</span>}
-        </figcaption>
-      </figure>
-    );
+    return {
+      src: own.url!,
+      aspect: own.width && own.height ? own.width / own.height : 16 / 9,
+      credit: `Screenshot${pilot ? ` by ${pilot}` : ""}`,
+      link: null,
+      kind: "screenshot",
+      alt: own.caption ?? "Flight screenshot",
+    };
   }
-
   if (!photo) return null;
+  return {
+    src: photo.src,
+    aspect: photo.width / photo.height,
+    credit: `Photo © ${photo.photographer} · Planespotters.net`,
+    link: photo.link,
+    kind: "photo",
+    alt: `${registration ?? ""}${aircraft ? `, ${aircraft}` : ""}`,
+  };
+}
+
+/** Soft fade into the panel at the top, and again at the bottom where the header text sits. */
+const FADE = "linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / 0.5) 14%, #000 34%, #000 64%, rgb(0 0 0 / 0.45) 84%, transparent 100%)";
+
+/**
+ * The banner as the top of a panel, edge to edge. It is never cropped left or
+ * right (at least 16:9, wider when the image is wider), so a side-on aircraft
+ * keeps its nose and tail in view; only a little of the sky above and the
+ * ground below can fall off.
+ */
+export function BannerHero({ banner, onOpen }: { banner: Banner; onOpen?: () => void }) {
+  const aspect = Math.max(16 / 9, banner.aspect);
+  const click = banner.link ? () => openExternal(banner.link!) : onOpen;
   return (
-    <figure className="overflow-hidden rounded-xl bg-panel-2">
-      <button onClick={() => open(photo.link)} className="group relative block w-full" title="Open on Planespotters.net">
+    <div className="relative w-full overflow-hidden rounded-t-2xl" style={{ aspectRatio: String(aspect) }}>
+      <button onClick={click} className="absolute inset-0 block h-full w-full cursor-pointer" title={banner.link ? "Open on Planespotters.net" : "Open screenshot"} tabIndex={-1}>
         <img
-          src={photo.src}
-          alt={`${registration}${aircraft ? `, ${aircraft}` : ""}`}
-          width={photo.width}
-          height={photo.height}
-          className="block w-full"
-          style={{ aspectRatio: `${photo.width} / ${photo.height}` }}
-          loading="lazy"
+          src={banner.src}
+          alt={banner.alt}
+          className="h-full w-full object-cover"
+          style={{ objectPosition: "center 55%", maskImage: FADE, WebkitMaskImage: FADE }}
           referrerPolicy="no-referrer"
+          draggable={false}
         />
-        <Overlay registration={registration} aircraft={aircraft} airline={airline} />
       </button>
-      <figcaption className="flex items-center justify-between gap-2 px-3 py-1.5 text-[11px] text-muted">
-        <span className="truncate">Photo © {photo.photographer}</span>
-        <button onClick={() => open(photo.link)} className="shrink-0 hover:text-text">
-          Planespotters.net ↗
+      {banner.link ? (
+        <button
+          onClick={() => openExternal(banner.link!)}
+          className="absolute right-3 top-2.5 max-w-[70%] truncate rounded-full bg-black/35 px-2 py-0.5 text-[10.5px] text-white/80 backdrop-blur-sm hover:text-white"
+        >
+          {banner.credit} ↗
         </button>
-      </figcaption>
-    </figure>
+      ) : (
+        <span className="absolute right-3 top-2.5 max-w-[70%] truncate rounded-full bg-black/35 px-2 py-0.5 text-[10.5px] text-white/80 backdrop-blur-sm">{banner.credit}</span>
+      )}
+    </div>
   );
 }

@@ -48,6 +48,11 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
   header; one route tile (codes, route line, cities, flown and remaining);
   departure and arrival time tiles; Details, Landing, Filed route and Timeline
   groups; one action bar (Follow, Share, Pilot).
+- **Banner** (`components/AircraftBanner.tsx`): the flight's chosen screenshot,
+  else a Planespotters photo of the registration, as the top of the panel
+  (`Panel hero`). It fades into the panel at the top and again at the bottom,
+  where the header text sits over it. Never cropped left or right (at least
+  16:9, wider for wider images), so a side-on aircraft keeps its nose in view.
 - **Airline mark** (`components/FlightBits.tsx`): round monogram coloured per
   airline code, standing in for a logo.
 

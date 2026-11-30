@@ -3,7 +3,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { flightProgress } from "../components/FlightCard";
-import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
+import { BannerCredit, BannerHero, useFlightBanner } from "../components/AircraftBanner";
+import { FlightStatusBar } from "../components/FlightStatusBar";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
@@ -291,6 +292,19 @@ export function FlightDetail() {
           className="min-h-0"
         >
           <div className="space-y-4">
+            <FlightStatusBar
+              phase={f.phase}
+              status={f.status}
+              progress={flightProgress(f)}
+              detail={
+                live
+                  ? `${formatNumber(f.altitude_ft)} ft · ${formatNumber(f.ground_speed_kt)} kt${remainingMin != null ? ` · ETA ${hhmm(eta)}` : ""}`
+                  : f.status === "completed"
+                    ? `${hhmm(arrivalTime)}Z${f.landing_rate_fpm != null ? ` · ${f.landing_rate_fpm} fpm` : ""}`
+                    : `ended ${hhmm(f.ended_at)}Z`
+              }
+              extra={banner ? <BannerCredit banner={banner} /> : undefined}
+            />
             {/* Route: both airports, the line between them, flown and remaining */}
             <div className="tile px-4 py-4">
               <div className="flex items-center gap-3">

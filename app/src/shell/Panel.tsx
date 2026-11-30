@@ -58,7 +58,7 @@ export function Panel({
     >
       {over ? (
         // The banner's faded lower part runs under the first data (negative margin), so it fades into it.
-        <div className="relative shrink-0 [--hero-overlap:56px]" style={{ marginBottom: open ? "calc(-1 * var(--hero-overlap))" : undefined }}>
+        <div className="relative shrink-0 [--hero-overlap:84px]" style={{ marginBottom: open ? "calc(-1 * var(--hero-overlap))" : undefined }}>
           {hero}
           {header}
         </div>

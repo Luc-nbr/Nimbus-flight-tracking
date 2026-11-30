@@ -55,6 +55,11 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
   panel's first data (56 px overlap), so there is no edge where it ends. Never
   cropped left or right (at least 3:2, wider for wider images), so a side-on
   aircraft keeps its nose in view; a 3:2 photo is not cropped at all.
+- **Flight status bar** (`components/FlightStatusBar.tsx`): in the banner's
+  faded lower part, the phases Preflight → Landed; the part flown in the accent
+  (fading in from the left) up to a glowing marker, the cruise following the
+  distance flown; the bar fades out at both ends. Current phase and altitude /
+  speed / ETA above it, the photo credit below. Red for aborted flights.
 - **Airline mark** (`components/FlightBits.tsx`): round monogram coloured per
   airline code, standing in for a logo.
 

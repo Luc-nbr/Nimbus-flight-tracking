@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
+import { BannerCredit, BannerHero, useFlightBanner } from "../components/AircraftBanner";
+import { FlightStatusBar } from "../components/FlightStatusBar";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { FlightCard } from "../components/FlightCard";
@@ -185,6 +186,15 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
       }
     >
       <div className="space-y-2">
+        {s && (
+          <FlightStatusBar
+            phase={s.phase}
+            status="active"
+            progress={plan?.distanceNm ? s.distanceNm / plan.distanceNm : null}
+            detail={x ? `${formatNumber(x.altitudeFt)} ft · ${formatNumber(x.groundSpeedKt)} kt` : undefined}
+            extra={banner ? <BannerCredit banner={banner} /> : undefined}
+          />
+        )}
         <div className="flex gap-1 rounded-xl bg-panel-2 p-1" role="tablist" aria-label="Live flight">
           {(
             [
@@ -238,10 +248,6 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
               <Flag code={countryOf(dest, airports)} />
             </span>
           </div>
-        </div>
-        <div className="flex items-center justify-between px-1">
-          {s && <PhasePill phase={s.phase} live />}
-          <span className="text-[12px] text-muted">{status.simDescription}</span>
         </div>
         <div className="grid grid-cols-3 gap-2">
           <Stat label="Altitude" value={`${formatNumber(x?.altitudeFt)} ft`} />

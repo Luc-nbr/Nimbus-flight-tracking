@@ -67,6 +67,17 @@ const FADE =
  * right (at least 3:2, wider when the image is wider), so a side-on aircraft
  * keeps its nose and tail in view; a 3:2 photo is not cropped at all.
  */
+/** Who made the banner image, linked to the photo page for Planespotters photos. */
+export function BannerCredit({ banner }: { banner: Banner }) {
+  return banner.link ? (
+    <button onClick={() => openExternal(banner.link!)} className="pointer-events-auto truncate text-[10.5px] text-white/60 hover:text-white">
+      {banner.credit} ↗
+    </button>
+  ) : (
+    <span className="truncate text-[10.5px] text-white/60">{banner.credit}</span>
+  );
+}
+
 export function BannerHero({ banner, onOpen }: { banner: Banner; onOpen?: () => void }) {
   const aspect = Math.max(3 / 2, banner.aspect);
   const click = banner.link ? () => openExternal(banner.link!) : onOpen;
@@ -82,16 +93,6 @@ export function BannerHero({ banner, onOpen }: { banner: Banner; onOpen?: () => 
           draggable={false}
         />
       </button>
-      {banner.link ? (
-        <button
-          onClick={() => openExternal(banner.link!)}
-          className="absolute bottom-[calc(var(--hero-overlap,0px)+6px)] right-3 z-10 max-w-[70%] truncate rounded-full bg-black/40 px-2 py-0.5 text-[10.5px] text-white/80 backdrop-blur-sm hover:text-white"
-        >
-          {banner.credit} ↗
-        </button>
-      ) : (
-        <span className="absolute bottom-[calc(var(--hero-overlap,0px)+6px)] right-3 z-10 max-w-[70%] truncate rounded-full bg-black/40 px-2 py-0.5 text-[10.5px] text-white/80 backdrop-blur-sm">{banner.credit}</span>
-      )}
     </div>
   );
 }

@@ -315,6 +315,7 @@ export function FlightDetail() {
                   tocNm={f.planned_toc_nm}
                   todNm={f.planned_tod_nm}
                   cruiseFt={f.planned_cruise_ft ?? (f.status === "active" ? null : f.max_altitude_ft)}
+                  groundSpeedKt={f.ground_speed_kt}
                 />
                 <span />
               </div>

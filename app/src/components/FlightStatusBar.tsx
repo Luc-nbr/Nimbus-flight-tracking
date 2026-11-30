@@ -18,6 +18,7 @@ const NEUTRAL = "#a1a1aa";
 const ABORTED = "#ef4444";
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const nm = (v: number) => `${Math.round(v).toLocaleString()} nm`;
+const utc = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + "Z";
 const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
 
 export interface FlightStatusBarProps {
@@ -34,6 +35,8 @@ export interface FlightStatusBarProps {
   todNm?: number | null;
   /** Planned cruise altitude, to estimate T/C and T/D while flying when the plan has none. */
   cruiseFt?: number | null;
+  /** Current ground speed, for the expected time at T/C and T/D. */
+  groundSpeedKt?: number | null;
 }
 
 /**
@@ -44,7 +47,7 @@ export interface FlightStatusBarProps {
  * the next milestone on the right, and ticks for the top of climb (T/C) and
  * top of descent (T/D).
  */
-export function FlightStatusBar({ phase, status, schedule, progress, flownNm, totalNm, tocNm, todNm, cruiseFt }: FlightStatusBarProps) {
+export function FlightStatusBar({ phase, status, schedule, progress, flownNm, totalNm, tocNm, todNm, cruiseFt, groundSpeedKt }: FlightStatusBarProps) {
   const done = status === "completed";
   const aborted = status === "aborted";
   const live = status === "active";
@@ -71,8 +74,11 @@ export function FlightStatusBar({ phase, status, schedule, progress, flownNm, to
   const flown = flownNm ?? 0;
   let next: string | null = null;
   if (live && total) {
-    if (phase === "climb" && toc != null && flown < toc) next = `T/C ${nm(toc - flown)}`;
-    else if ((phase === "climb" || phase === "cruise") && tod != null && flown < tod) next = `T/D ${nm(tod - flown)}`;
+    // Expected clock time (UTC) at the current ground speed; the distance without one.
+    const when = (dist: number) =>
+      groundSpeedKt && groundSpeedKt > 60 ? utc(Date.now() + (dist / groundSpeedKt) * 3_600_000) : nm(dist);
+    if (phase === "climb" && toc != null && flown < toc) next = `T/C ${when(toc - flown)}`;
+    else if ((phase === "climb" || phase === "cruise") && tod != null && flown < tod) next = `T/D ${when(tod - flown)}`;
     else if (phase === "descent" || phase === "approach") next = `${nm(Math.max(0, total - flown))} to go`;
   }
   const right = done

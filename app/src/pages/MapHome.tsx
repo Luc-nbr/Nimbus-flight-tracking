@@ -285,6 +285,7 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
                 tocNm={plan?.tocNm}
                 todNm={plan?.todNm}
                 cruiseFt={plan?.cruiseAltitudeFt}
+                groundSpeedKt={x?.groundSpeedKt}
               />
             ) : (
               <span />

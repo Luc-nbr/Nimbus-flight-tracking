@@ -18,7 +18,10 @@ const NEUTRAL = "#a1a1aa";
 const ABORTED = "#ef4444";
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const nm = (v: number) => `${Math.round(v).toLocaleString()} nm`;
-const utc = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + "Z";
+const mins = (m: number) => {
+  const r = Math.max(1, Math.round(m));
+  return r >= 60 ? `${Math.floor(r / 60)}h ${String(r % 60).padStart(2, "0")}m` : `${r} min`;
+};
 const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
 
 export interface FlightStatusBarProps {
@@ -74,9 +77,8 @@ export function FlightStatusBar({ phase, status, schedule, progress, flownNm, to
   const flown = flownNm ?? 0;
   let next: string | null = null;
   if (live && total) {
-    // Expected clock time (UTC) at the current ground speed; the distance without one.
-    const when = (dist: number) =>
-      groundSpeedKt && groundSpeedKt > 60 ? utc(Date.now() + (dist / groundSpeedKt) * 3_600_000) : nm(dist);
+    // Minutes until it at the current ground speed; the distance without one.
+    const when = (dist: number) => (groundSpeedKt && groundSpeedKt > 60 ? `in ${mins((dist / groundSpeedKt) * 60)}` : nm(dist));
     if (phase === "climb" && toc != null && flown < toc) next = `T/C ${when(toc - flown)}`;
     else if ((phase === "climb" || phase === "cruise") && tod != null && flown < tod) next = `T/D ${when(tod - flown)}`;
     else if (phase === "descent" || phase === "approach") next = `${nm(Math.max(0, total - flown))} to go`;

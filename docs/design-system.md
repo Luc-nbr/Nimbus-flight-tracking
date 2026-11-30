@@ -63,8 +63,8 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
   without a schedule, red when aborted. Fill at 12% with a 22% hairline, the
   flown part at 30% fading softly into the rest. Inside: a dot (pulsing while
   live), the status and the minutes against schedule on the left, the next
-  milestone or the phase on the right: the expected UTC time at T/C or T/D
-  at the current ground speed ("T/D 14:32Z"; the distance without a ground
+  milestone or the phase on the right: the minutes until T/C or T/D at
+  the current ground speed ("T/D in 24 min"; the distance without a ground
   speed), "120 nm to go" in the descent. Live flights use an estimated arrival (remaining distance at ground
   speed, otherwise the planned block time); finished flights the block-in
   time. Small notches with "T/C" and "T/D" under the bar mark the top of

@@ -12,8 +12,13 @@ import { LayerBar } from "../components/LayerBar";
 import { useLayers, useNetworkTraffic, type TrafficTarget } from "../lib/networks";
 import { AirportsLayer } from "../map/AirportsLayer";
 import { AirportFocus, NetworkLayer, OwnshipLayer, RoutesLayer, TrafficLayer, type RoutePair } from "../map/layers";
-import { useAirports, useLiveTraffic, usePilotFlights } from "../lib/queries";
-import { hasTracker, tracker, useTrackerLog, type TrackerStatus } from "../lib/tracker";
+import { useAirports, useFlight, useLiveTraffic, usePilotFlights, usePositions } from "../lib/queries";
+import { useFlightMedia } from "../lib/media";
+import { addScreenshotsToFlight, markHandled, screenshotKey, screenshotTarget, useNewScreenshots } from "../lib/screenshots";
+import { MediaGallery } from "../components/MediaGallery";
+import { useThumbnails } from "../components/ScreenshotPrompt";
+import { useQueryClient } from "@tanstack/react-query";
+import { hasTracker, tracker, useTrackerLog, useTrackerStatus, type TrackerStatus } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
 
 /** Home without a flight in progress: your own flights first, starting a flight below. */
@@ -94,6 +99,54 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
   );
 }
 
+/** New screenshots of the live flight, with previews and one button to add them all. */
+function NewScreenshots({ flightId }: { flightId: string }) {
+  const status = useTrackerStatus();
+  const { session } = useAuth();
+  const qc = useQueryClient();
+  const target = screenshotTarget(status);
+  const found = useNewScreenshots(target?.flightId === flightId ? target : null);
+  const thumbs = useThumbnails(found);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!found.length || !session) return null;
+  const add = async () => {
+    setError(null);
+    const r = await addScreenshotsToFlight(found, flightId, session.user.id, (i, n) => setBusy(`Adding ${i} of ${n}…`));
+    setBusy(null);
+    if (r.error) setError(r.error);
+    if (r.added) void qc.invalidateQueries({ queryKey: ["media", flightId] });
+  };
+  return (
+    <div className="tile space-y-2.5 p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-body font-medium">
+          {found.length} new {found.length === 1 ? "screenshot" : "screenshots"}
+        </span>
+        <span className="text-[12px] text-muted">taken during this flight</span>
+      </div>
+      <ul className="flex gap-1.5">
+        {found.slice(0, 4).map((x) => (
+          <li key={x.path} className="h-12 flex-1 overflow-hidden rounded-md bg-panel-3" title={x.name}>
+            {thumbs[x.path] && <img src={thumbs[x.path]} alt={x.name} className="h-full w-full object-cover" />}
+          </li>
+        ))}
+        {found.length > 4 && <li className="grid h-12 w-12 place-items-center rounded-md bg-panel-3 text-[12px] text-muted">+{found.length - 4}</li>}
+      </ul>
+      {error && <p className="text-[12px] text-bad">{error}</p>}
+      <div className="flex items-center justify-end gap-2">
+        {busy && <span className="mr-auto text-[12px] text-muted">{busy}</span>}
+        <Button variant="ghost" className="!h-8" disabled={Boolean(busy)} onClick={() => markHandled(flightId, found.map(screenshotKey))}>
+          Not now
+        </Button>
+        <Button className="!h-8" disabled={Boolean(busy)} onClick={() => void add()}>
+          Add all
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStatus; follow: boolean; setFollow: (v: boolean) => void }) {
   const f = status.flight!;
   const s = f.summary;
@@ -103,6 +156,14 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
   const dest = f.arrival ?? plan?.destination ?? null;
   const { data: airports } = useAirports([f.departure, dest]);
   const progress = plan?.distanceNm && s ? Math.min(0.97, s.distanceNm / plan.distanceNm) : 0.5;
+  const { session } = useAuth();
+  const [tab, setTab] = useState<"flight" | "screenshots">("flight");
+  const [openMedia, setOpenMedia] = useState<string | null>(null);
+  const { data: row } = useFlight(f.id);
+  const { data: media = [] } = useFlightMedia(f.id);
+  const { data: positions = [] } = usePositions(tab === "screenshots" ? f.id : undefined, true);
+  const target = screenshotTarget(status);
+  const pending = useNewScreenshots(target?.flightId === f.id ? target : null).length;
   return (
     <Panel
       eyebrow={<>Live · {status.simDescription}</>}
@@ -111,7 +172,52 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
       subtitle={status.aircraft?.title ?? "Unknown aircraft"}
     >
       <div className="space-y-2">
-        <AircraftBanner registration={registrationOf(plan?.registration, status.aircraft?.callsign)} aircraft={status.aircraft?.title} />
+        <AircraftBanner
+          registration={registrationOf(plan?.registration, status.aircraft?.callsign)}
+          aircraft={status.aircraft?.title}
+          screenshot={media.find((m) => m.id === row?.banner_media_id)}
+          onOpenScreenshot={(id) => {
+            setTab("screenshots");
+            setOpenMedia(id);
+          }}
+        />
+        <div className="flex gap-1 rounded-xl bg-panel-2 p-1" role="tablist" aria-label="Live flight">
+          {(
+            [
+              ["flight", "Flight"],
+              ["screenshots", `Screenshots${media.length ? ` ${media.length}` : ""}${pending ? ` · ${pending} new` : ""}`],
+            ] as const
+          ).map(([t, label]) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={`flex-1 rounded-lg px-2 py-1.5 text-[12px] ${tab === t ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {tab === "screenshots" ? (
+          <div className="space-y-3">
+            <NewScreenshots flightId={f.id} />
+            {session && (
+              <MediaGallery
+                flightId={f.id}
+                userId={session.user.id}
+                isOwner
+                positions={positions}
+                openId={openMedia}
+                onOpen={setOpenMedia}
+                bannerId={row?.banner_media_id ?? null}
+                title={false}
+              />
+            )}
+            <p className="px-1 text-[12px] text-muted">Screenshots you take while this flight is active are found automatically. Pick one as the banner from the viewer.</p>
+          </div>
+        ) : (
+        <>
         <div className="tile px-4 py-4">
           <div className="flex items-center gap-3">
             <span className="code text-h2">{shortCode(f.departure, airports) ?? "····"}</span>
@@ -166,6 +272,8 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
             </button>
           )}
         </div>
+        </>
+        )}
       </div>
     </Panel>
   );

@@ -41,8 +41,12 @@ Accounts and data live in Supabase.
   *Scheduled flights* shows the route network and live boards.
 - **Statistics**: records, countries with flags, your airports with ranks,
   time of day, day of week, streaks, landing grades and favourites.
-- **Aircraft photos**: flights with a registration show a photo of that very
-  aircraft from Planespotters.net (photographer credited, linked).
+- **Banner**: every flight can show a banner: one of its own screenshots
+  (pick it with *Use as banner* in the screenshot viewer), or else a photo of
+  that very aircraft by registration from Planespotters.net (photographer
+  credited, linked).
+- **Live flight**: the panel has *Flight* and *Screenshots*; screenshots taken
+  while the flight is active show up there to add with one click.
 - **Your colour**: pick the accent colour (RGB) in Settings.
 - **Airports**: click an airport for real-world departures and arrivals
   (flight number, airline, aircraft, registration, terminal, gate, status,

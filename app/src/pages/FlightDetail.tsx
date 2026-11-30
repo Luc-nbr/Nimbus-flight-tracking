@@ -282,7 +282,13 @@ export function FlightDetail() {
           className="min-h-0"
         >
           <div className="space-y-4">
-            <AircraftBanner registration={registrationOf(f.registration, f.callsign)} aircraft={f.aircraft_title || f.aircraft_icao} />
+            <AircraftBanner
+              registration={registrationOf(f.registration, f.callsign)}
+              aircraft={f.aircraft_title || f.aircraft_icao}
+              screenshot={media.find((m) => m.id === f.banner_media_id)}
+              pilot={f.pilot ? pilotName(f.pilot) : null}
+              onOpenScreenshot={setOpenMedia}
+            />
             {/* Route: both airports, the line between them, flown and remaining */}
             <div className="tile px-4 py-4">
               <div className="flex items-center gap-3">
@@ -430,7 +436,7 @@ export function FlightDetail() {
               )}
             </div>
 
-            <MediaGallery flightId={f.id} userId={f.user_id} isOwner={mine} positions={positions} openId={openMedia} onOpen={setOpenMedia} />
+            <MediaGallery flightId={f.id} userId={f.user_id} isOwner={mine} positions={positions} openId={openMedia} onOpen={setOpenMedia} bannerId={f.banner_media_id ?? null} />
             {mine && <OwnerTools flight={f} />}
           </div>
         </Panel>

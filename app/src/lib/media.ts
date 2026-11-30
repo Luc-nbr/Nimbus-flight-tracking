@@ -97,6 +97,12 @@ export async function uploadScreenshot(args: { file: File; flightId: string; use
   }
 }
 
+/** Show this screenshot above the flight (or none: back to the aircraft photo). */
+export async function setFlightBanner(flightId: string, mediaId: string | null) {
+  const { error } = await supabase.from("flights").update({ banner_media_id: mediaId }).eq("id", flightId);
+  if (error) throw new Error(error.message);
+}
+
 export async function deleteScreenshot(m: FlightMedia) {
   await supabase.storage.from(MEDIA_BUCKET).remove([m.storage_path]);
   const { error } = await supabase.from("flight_media").delete().eq("id", m.id);

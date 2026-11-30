@@ -2,9 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "../lib/auth";
-import { uploadScreenshot } from "../lib/media";
-import { loadPositions } from "../lib/queries";
-import { markHandled, screenshotFile, screenshotKey, screenshotTarget, useNewScreenshots } from "../lib/screenshots";
+import { addScreenshotsToFlight, markHandled, screenshotFile, screenshotKey, screenshotTarget, useNewScreenshots } from "../lib/screenshots";
 import { useTrackerStatus, type FoundScreenshot } from "../lib/tracker";
 import { CloseIcon } from "./icons";
 import { Button } from "./ui";
@@ -12,7 +10,7 @@ import { Button } from "./ui";
 const THUMBS = 4;
 
 /** Small previews of the first screenshots, read from disk. */
-function useThumbnails(list: FoundScreenshot[]) {
+export function useThumbnails(list: FoundScreenshot[]) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const wanted = list.slice(0, THUMBS).map((s) => s.path).join("\n");
   useEffect(() => {
@@ -80,27 +78,11 @@ export function ScreenshotPrompt() {
   const add = async () => {
     setError(null);
     const flightId = target.flightId;
-    let positions: Awaited<ReturnType<typeof loadPositions>> = [];
-    try {
-      positions = await loadPositions(flightId);
-    } catch {
-      /* no track yet: screenshots are added without a map pin */
-    }
-    const done: string[] = [];
-    for (let i = 0; i < found.length; i++) {
-      setBusy(`Adding ${i + 1} of ${found.length}…`);
-      try {
-        await uploadScreenshot({ file: await screenshotFile(found[i]), flightId, userId: session.user.id, positions });
-        done.push(screenshotKey(found[i]));
-      } catch (e) {
-        setError(`${found[i].name}: ${(e as Error).message}`);
-        break; // keep the rest for a retry (e.g. the flight is not uploaded yet)
-      }
-    }
+    const { added: n, error: err } = await addScreenshotsToFlight(found, flightId, session.user.id, (i, total) => setBusy(`Adding ${i} of ${total}…`));
     setBusy(null);
-    if (done.length) {
-      markHandled(flightId, done);
-      setAdded({ flightId, count: done.length });
+    if (err) setError(err);
+    if (n) {
+      setAdded({ flightId, count: n });
       void qc.invalidateQueries({ queryKey: ["media", flightId] });
     }
   };

@@ -107,10 +107,10 @@ export function Spinner() {
 }
 
 /** Quiet section heading above a group of tiles. */
-export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+export function SectionTitle({ children, aside, hidden = false }: { children: ReactNode; aside?: ReactNode; hidden?: boolean }) {
   return (
-    <div className="mb-2 flex items-center justify-between gap-3 px-1">
-      <span className="text-body font-medium text-text">{children}</span>
+    <div className={`mb-2 flex items-center gap-3 px-1 ${hidden ? "justify-end" : "justify-between"}`}>
+      {!hidden && <span className="text-body font-medium text-text">{children}</span>}
       {aside}
     </div>
   );

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { uploadScreenshot } from "./media";
+import { loadPositions } from "./queries";
 import { hasTracker, tracker, type CurrentFlight, type FoundScreenshot, type TrackerStatus } from "./tracker";
 
 /**
@@ -100,6 +102,38 @@ export function useNewScreenshots(target: ScreenshotTarget | null): FoundScreens
     const seen = new Set(flightId ? done[flightId] ?? [] : []);
     return found.filter((s) => !seen.has(screenshotKey(s)));
   }, [found, done, flightId]);
+}
+
+/**
+ * Adds found screenshots to a flight (WebP upload, pinned on the track by time).
+ * Stops at the first failure so the rest can be retried; returns what was added.
+ */
+export async function addScreenshotsToFlight(
+  list: FoundScreenshot[],
+  flightId: string,
+  userId: string,
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ added: number; error: string | null }> {
+  let positions: Awaited<ReturnType<typeof loadPositions>> = [];
+  try {
+    positions = await loadPositions(flightId);
+  } catch {
+    /* no track yet: screenshots are added without a map pin */
+  }
+  const done: string[] = [];
+  let error: string | null = null;
+  for (let i = 0; i < list.length; i++) {
+    onProgress?.(i + 1, list.length);
+    try {
+      await uploadScreenshot({ file: await screenshotFile(list[i]), flightId, userId, positions });
+      done.push(screenshotKey(list[i]));
+    } catch (e) {
+      error = `${list[i].name}: ${(e as Error).message}`;
+      break;
+    }
+  }
+  if (done.length) markHandled(flightId, done);
+  return { added: done.length, error };
 }
 
 /** A File for the upload pipeline, with the screenshot's own time (used to place it on the track). */

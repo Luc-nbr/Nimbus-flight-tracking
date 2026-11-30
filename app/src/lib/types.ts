@@ -67,6 +67,8 @@ export interface Flight {
   vertical_speed_fpm: number | null;
   last_update_at: string;
   notes: string | null;
+  /** A screenshot of this flight shown as its banner. */
+  banner_media_id?: string | null;
   created_at: string;
 }
 

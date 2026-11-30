@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { deleteScreenshot, uploadScreenshot, useFlightMedia, type FlightMedia } from "../lib/media";
+import { deleteScreenshot, setFlightBanner, uploadScreenshot, useFlightMedia, type FlightMedia } from "../lib/media";
 import { formatNumber, formatTimeUtc } from "../lib/format";
 import type { Position } from "../lib/types";
 import { CloseIcon } from "./icons";
@@ -15,6 +15,8 @@ export function MediaGallery({
   positions,
   openId,
   onOpen,
+  bannerId = null,
+  title = true,
 }: {
   flightId: string;
   userId: string;
@@ -22,6 +24,10 @@ export function MediaGallery({
   positions: Position[];
   openId: string | null;
   onOpen: (id: string | null) => void;
+  /** The screenshot used as the flight's banner. */
+  bannerId?: string | null;
+  /** Show the "Screenshots" heading (off when the surrounding tab already says it). */
+  title?: boolean;
 }) {
   const { data: media = [] } = useFlightMedia(flightId);
   const qc = useQueryClient();
@@ -45,12 +51,23 @@ export function MediaGallery({
     void qc.invalidateQueries({ queryKey: ["media", flightId] });
   };
 
+  const setBanner = async (id: string | null) => {
+    setError(null);
+    try {
+      await setFlightBanner(flightId, id);
+      void qc.invalidateQueries({ queryKey: ["flight", flightId] });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
   if (!isOwner && media.length === 0) return null;
   const index = media.findIndex((m) => m.id === openId);
 
   return (
     <div>
       <SectionTitle
+        hidden={!title}
         aside={
           isOwner && (
             <>
@@ -77,10 +94,11 @@ export function MediaGallery({
             <li key={m.id}>
               <button
                 onClick={() => onOpen(m.id)}
-                className="block aspect-video w-full cursor-pointer overflow-hidden rounded-sm border border-line bg-panel-2 hover:border-accent"
-                aria-label={`Open screenshot${m.caption ? `: ${m.caption}` : ""}`}
+                className={`relative block aspect-video w-full cursor-pointer overflow-hidden rounded-lg border bg-panel-2 hover:border-accent ${m.id === bannerId ? "border-accent" : "border-line"}`}
+                aria-label={`Open screenshot${m.caption ? `: ${m.caption}` : ""}${m.id === bannerId ? " (banner)" : ""}`}
               >
                 {m.url && <img src={m.url} alt={m.caption ?? "Flight screenshot"} loading="lazy" className="h-full w-full object-cover" />}
+                {m.id === bannerId && <span className="absolute left-1 top-1 rounded-full bg-accent px-1.5 py-px text-[10px] font-medium text-accent-ink">Banner</span>}
               </button>
             </li>
           ))}
@@ -91,6 +109,8 @@ export function MediaGallery({
           media={media}
           index={index}
           isOwner={isOwner}
+          bannerId={bannerId}
+          onSetBanner={(id) => void setBanner(id)}
           onIndex={(i) => onOpen(media[i].id)}
           onClose={() => onOpen(null)}
           onDeleted={() => {
@@ -107,6 +127,8 @@ function Lightbox({
   media,
   index,
   isOwner,
+  bannerId,
+  onSetBanner,
   onIndex,
   onClose,
   onDeleted,
@@ -114,6 +136,8 @@ function Lightbox({
   media: FlightMedia[];
   index: number;
   isOwner: boolean;
+  bannerId: string | null;
+  onSetBanner: (id: string | null) => void;
   onIndex: (i: number) => void;
   onClose: () => void;
   onDeleted: () => void;
@@ -140,6 +164,16 @@ function Lightbox({
           {m.altitude_ft !== null && ` · ${formatNumber(m.altitude_ft)} ft`}
         </span>
         <div className="flex items-center gap-2">
+          {isOwner &&
+            (m.id === bannerId ? (
+              <Button variant="secondary" className="!h-7" onClick={() => onSetBanner(null)}>
+                Banner ✓ · remove
+              </Button>
+            ) : (
+              <Button className="!h-7" onClick={() => onSetBanner(m.id)}>
+                Use as banner
+              </Button>
+            ))}
           {isOwner && (
             <Button
               variant="danger"
@@ -160,10 +194,10 @@ function Lightbox({
         {m.url && <img src={m.url} alt={m.caption ?? "Flight screenshot"} className="max-h-full max-w-full object-contain" />}
         {media.length > 1 && (
           <>
-            <button onClick={() => step(-1)} className="absolute left-4 grid h-11 w-11 cursor-pointer place-items-center rounded-sm border border-edge/60 bg-panel/80 text-h3" aria-label="Previous screenshot">
+            <button onClick={() => step(-1)} className="absolute left-4 grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-white/10 bg-panel/80 text-h3" aria-label="Previous screenshot">
               ‹
             </button>
-            <button onClick={() => step(1)} className="absolute right-4 grid h-11 w-11 cursor-pointer place-items-center rounded-sm border border-edge/60 bg-panel/80 text-h3" aria-label="Next screenshot">
+            <button onClick={() => step(1)} className="absolute right-4 grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-white/10 bg-panel/80 text-h3" aria-label="Next screenshot">
               ›
             </button>
           </>

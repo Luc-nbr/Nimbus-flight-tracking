@@ -14,6 +14,7 @@ export function Panel({
   actions,
   children,
   hero,
+  status,
   width = "w-[384px]",
   className = "",
   titleClassName = "",
@@ -25,6 +26,8 @@ export function Panel({
   actions?: ReactNode;
   children?: ReactNode;
   hero?: ReactNode;
+  /** A small status line at the top-left of the header (e.g. the flight status bar). */
+  status?: ReactNode;
   width?: string;
   className?: string;
   titleClassName?: string;
@@ -37,6 +40,7 @@ export function Panel({
   const header = (
     <header className={`flex items-start gap-1 px-4 pb-3 pt-4 ${over ? "pointer-events-none absolute inset-x-0 top-0 z-20 [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]" : ""}`}>
       <div className="min-w-0 flex-1">
+        {status && <div className="mb-2">{status}</div>}
         {eyebrow && <div className={`label mb-1 ${over ? "!text-white/80" : ""}`}>{eyebrow}</div>}
         <h2 className={`display truncate leading-tight ${over ? "text-[24px]" : "text-h3"} ${titleClassName}`}>{title}</h2>
         {subtitle && <div className={`mt-1 text-body leading-snug ${over ? "pointer-events-auto text-white/85" : "text-muted"}`}>{subtitle}</div>}
@@ -58,7 +62,7 @@ export function Panel({
     >
       {over ? (
         // The banner's faded lower part runs under the first data (negative margin), so it fades into it.
-        <div className="relative shrink-0 [--hero-overlap:84px]" style={{ marginBottom: open ? "calc(-1 * var(--hero-overlap))" : undefined }}>
+        <div className="relative shrink-0 [--hero-overlap:56px]" style={{ marginBottom: open ? "calc(-1 * var(--hero-overlap))" : undefined }}>
           {hero}
           {header}
         </div>

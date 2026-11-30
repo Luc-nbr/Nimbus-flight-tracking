@@ -70,15 +70,16 @@ const FADE =
 /** Who made the banner image, linked to the photo page for Planespotters photos. */
 export function BannerCredit({ banner }: { banner: Banner }) {
   return banner.link ? (
-    <button onClick={() => openExternal(banner.link!)} className="pointer-events-auto truncate text-[10.5px] text-white/60 hover:text-white">
+    <button onClick={() => openExternal(banner.link!)} className="pointer-events-auto block max-w-full truncate text-[10px] text-white/55 hover:text-white">
       {banner.credit} ↗
     </button>
   ) : (
-    <span className="truncate text-[10.5px] text-white/60">{banner.credit}</span>
+    <span className="block max-w-full truncate text-[10px] text-white/55">{banner.credit}</span>
   );
 }
 
 export function BannerHero({ banner, onOpen }: { banner: Banner; onOpen?: () => void }) {
+  const creditPos = "absolute bottom-[calc(var(--hero-overlap,0px)+4px)] right-3 z-10 max-w-[75%] [text-shadow:0_1px_6px_rgb(0_0_0/0.8)]";
   const aspect = Math.max(3 / 2, banner.aspect);
   const click = banner.link ? () => openExternal(banner.link!) : onOpen;
   return (
@@ -93,6 +94,9 @@ export function BannerHero({ banner, onOpen }: { banner: Banner; onOpen?: () => 
           draggable={false}
         />
       </button>
+      <div className={creditPos}>
+        <BannerCredit banner={banner} />
+      </div>
     </div>
   );
 }

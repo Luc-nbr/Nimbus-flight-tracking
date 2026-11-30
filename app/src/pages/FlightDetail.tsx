@@ -3,20 +3,19 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { flightProgress } from "../components/FlightCard";
-import { BannerCredit, BannerHero, useFlightBanner } from "../components/AircraftBanner";
+import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { FlightStatusBar } from "../components/FlightStatusBar";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
 import { BackIcon, FollowIcon, ShareIcon, UserIcon } from "../components/icons";
-import { Button, Empty, LandingRate, PhasePill, Spinner, inputClass } from "../components/ui";
+import { Button, Empty, LandingRate, Spinner, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import {
   PHASE_LABEL,
   flightMinutes,
   formatDuration,
   formatNumber,
-  formatStamp,
   formatTimeUtc,
   minutesBetween,
   SIM_LABEL,
@@ -276,22 +275,7 @@ export function FlightDetail() {
           }
           titleClassName="text-highlight"
           hero={banner ? <BannerHero banner={banner} onOpen={() => setOpenMedia(f.banner_media_id ?? null)} /> : undefined}
-          eyebrow={banner ? [registration, f.aircraft_title || f.aircraft_icao].filter(Boolean).join(" · ") : undefined}
-          subtitle={
-            <span className="flex flex-wrap items-center gap-x-2">
-              <span>{f.pilot ? pilotName(f.pilot) : "Unknown pilot"}</span>
-              <span>·</span>
-              {live ? <PhasePill phase={f.phase} live /> : f.status === "aborted" ? <span className="text-bad">Aborted</span> : <span>{formatStamp(f.started_at)} UTC</span>}
-            </span>
-          }
-          actions={
-            <Link to={mine ? "/flights" : "/"} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text" title="Back">
-              <BackIcon width={16} height={16} />
-            </Link>
-          }
-          className="min-h-0"
-        >
-          <div className="space-y-4">
+          status={
             <FlightStatusBar
               phase={f.phase}
               status={f.status}
@@ -300,11 +284,20 @@ export function FlightDetail() {
                 live
                   ? `${formatNumber(f.altitude_ft)} ft · ${formatNumber(f.ground_speed_kt)} kt${remainingMin != null ? ` · ETA ${hhmm(eta)}` : ""}`
                   : f.status === "completed"
-                    ? `${hhmm(arrivalTime)}Z${f.landing_rate_fpm != null ? ` · ${f.landing_rate_fpm} fpm` : ""}`
+                    ? `${new Date(f.started_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}${f.landing_rate_fpm != null ? ` · ${f.landing_rate_fpm} fpm` : ""}`
                     : `ended ${hhmm(f.ended_at)}Z`
               }
-              extra={banner ? <BannerCredit banner={banner} /> : undefined}
             />
+          }
+          subtitle={[registration, f.aircraft_icao || f.aircraft_title, f.pilot ? pilotName(f.pilot) : null].filter(Boolean).join(" · ")}
+          actions={
+            <Link to={mine ? "/flights" : "/"} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text" title="Back">
+              <BackIcon width={16} height={16} />
+            </Link>
+          }
+          className="min-h-0"
+        >
+          <div className="space-y-4">
             {/* Route: both airports, the line between them, flown and remaining */}
             <div className="tile px-4 py-4">
               <div className="flex items-center gap-3">

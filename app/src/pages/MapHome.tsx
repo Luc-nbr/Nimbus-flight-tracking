@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { BannerCredit, BannerHero, useFlightBanner } from "../components/AircraftBanner";
+import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { FlightStatusBar } from "../components/FlightStatusBar";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
@@ -169,7 +169,18 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
   const banner = useFlightBanner({ registration, aircraft: status.aircraft?.title, screenshot: media.find((m) => m.id === row?.banner_media_id) });
   return (
     <Panel
-      eyebrow={<>Live · {status.simDescription}</>}
+      status={
+        s ? (
+          <FlightStatusBar
+            phase={s.phase}
+            status="active"
+            progress={plan?.distanceNm ? s.distanceNm / plan.distanceNm : null}
+            detail={x ? `${formatNumber(x.altitudeFt)} ft · ${formatNumber(x.groundSpeedKt)} kt` : status.simDescription}
+          />
+        ) : (
+          <span className="text-[11px] text-white/70">Live · {status.simDescription}</span>
+        )
+      }
       title={plan?.flightNumber || plan?.callsign || status.aircraft?.callsign || "Current flight"}
       titleClassName="text-highlight"
       subtitle={[registration, status.aircraft?.title ?? "Unknown aircraft"].filter(Boolean).join(" · ")}
@@ -186,15 +197,6 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
       }
     >
       <div className="space-y-2">
-        {s && (
-          <FlightStatusBar
-            phase={s.phase}
-            status="active"
-            progress={plan?.distanceNm ? s.distanceNm / plan.distanceNm : null}
-            detail={x ? `${formatNumber(x.altitudeFt)} ft · ${formatNumber(x.groundSpeedKt)} kt` : undefined}
-            extra={banner ? <BannerCredit banner={banner} /> : undefined}
-          />
-        )}
         <div className="flex gap-1 rounded-xl bg-panel-2 p-1" role="tablist" aria-label="Live flight">
           {(
             [

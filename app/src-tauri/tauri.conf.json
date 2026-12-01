@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Nimbus",
+  "productName": "Kronos Flight",
   "version": "0.1.0",
   "identifier": "app.nimbus.tracker",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Nimbus",
+        "title": "Kronos Flight",
         "width": 1440,
         "height": 900,
         "minWidth": 1024,

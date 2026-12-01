@@ -1,8 +1,8 @@
-//! Nimbus flight tracking engine.
+//! Kronos Flight tracking engine.
 //!
 //! Connects to Microsoft Flight Simulator (SimConnect) and X-Plane (UDP),
 //! turns the sample stream into flights (phases, takeoff, landing analysis,
-//! block times) and uploads them to the Nimbus Supabase backend with an
+//! block times) and uploads them to the Kronos Flight Supabase backend with an
 //! offline-safe queue. No GUI code lives here: the Tauri app and the headless
 //! binary both drive it through [`tracker::Tracker`].
 

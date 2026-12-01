@@ -352,10 +352,10 @@ impl Runtime {
                     Command::Shutdown(done) => {
                         self.sims_cancel.cancel();
                         if let Some(c) = self.demo_cancel.take() { c.cancel(); }
-                        self.disconnect_active(now_ms(), "Nimbus is closing").await;
+                        self.disconnect_active(now_ms(), "Kronos Flight is closing").await;
                         self.flush_positions().await;
                         let ok = self.uploader.drain(Duration::from_secs(15)).await;
-                        if !ok { self.log("Some uploads are still waiting; they continue next time you open Nimbus."); }
+                        if !ok { self.log("Some uploads are still waiting; they continue next time you open Kronos Flight."); }
                         let _ = done.send(ok);
                         return;
                     }

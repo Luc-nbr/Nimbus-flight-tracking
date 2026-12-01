@@ -1,4 +1,4 @@
-//! Nimbus without a window: signs in and tracks flights from the terminal.
+//! Kronos Flight without a window: signs in and tracks flights from the terminal.
 //! Used for automated end-to-end tests (with `--sim replay`) and handy on
 //! machines without a desktop.
 //!

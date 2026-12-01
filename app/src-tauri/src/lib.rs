@@ -1,4 +1,4 @@
-//! Tauri shell around the Nimbus tracker. The React UI signs the pilot in
+//! Tauri shell around the Kronos Flight tracker. The React UI signs the pilot in
 //! (Supabase) and hands the session to the tracker; the tracker streams its
 //! status back as events.
 
@@ -202,7 +202,7 @@ pub fn run() {
             read_screenshot
         ])
         .build(tauri::generate_context!())
-        .expect("error while building Nimbus");
+        .expect("error while building Kronos Flight");
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {

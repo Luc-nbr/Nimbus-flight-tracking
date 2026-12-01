@@ -1,4 +1,4 @@
-# Nimbus
+# Kronos Flight
 
 Free flight tracking for Microsoft Flight Simulator 2020/2024 and X-Plane 11/12.
 A desktop app (Tauri 2, Rust + React) that records every flight automatically
@@ -8,14 +8,14 @@ Accounts and data live in Supabase.
 
 ## What it does
 
-- **Automatic tracking**: start your sim; Nimbus detects pushback, taxi,
+- **Automatic tracking**: start your sim; Kronos Flight detects pushback, taxi,
   takeoff, climb, cruise, descent, approach, landing and parking. Block times,
   distance, fuel, max altitude and touchdown analysis (rate, G, pitch, bank,
   speed, bounces, go-arounds) are recorded without pressing anything.
 - **Simulators**: MSFS through a pure-Rust SimConnect client (no SDK or DLL),
   X-Plane through its built-in UDP interface (no plugin). A demo flight lets
   you try everything without a sim.
-- **Live map**: your own aircraft, other Nimbus pilots, **VATSIM** and **IVAO**
+- **Live map**: your own aircraft, other Kronos Flight pilots, **VATSIM** and **IVAO**
   traffic, and **AI traffic from your simulator** (including SayIntentions.AI
   traffic, which is detected and labelled). Each layer shows its count and
   data age.
@@ -50,7 +50,7 @@ Accounts and data live in Supabase.
 - **Your colour**: pick the accent colour (RGB) in Settings.
 - **Airports**: click an airport for real-world departures and arrivals
   (flight number, airline, aircraft, registration, terminal, gate, status,
-  delays) plus who is flying there on Nimbus and VATSIM.
+  delays) plus who is flying there on Kronos Flight and VATSIM.
 - **Community**: follow pilots, feed, smoothest landings, profiles, CSV export.
 - **Offline-safe uploads**: data is queued on disk and sent when the network
   (or the app) is back.
@@ -102,7 +102,7 @@ Design decisions are documented in [docs/design-system.md](docs/design-system.md
    select private.sync_routes();
    ```
 
-   That data set states no licence; Nimbus uses it for personal use only.
+   That data set states no licence; Kronos Flight uses it for personal use only.
 
 4. Auth settings (Dashboard → Authentication):
    - Email sign-up is used. With **Confirm email** on, pilots click the link in
@@ -172,10 +172,10 @@ npm run build
 
 ## 3. Fly
 
-- **MSFS**: start the sim with Nimbus open; it connects automatically.
+- **MSFS**: start the sim with Kronos Flight open; it connects automatically.
   For MSFS on another PC, enable SimConnect over TCP there and enter its
   address under Settings → Simulator.
-- **X-Plane**: nothing to configure; Nimbus talks to UDP port 49000.
+- **X-Plane**: nothing to configure; Kronos Flight talks to UDP port 49000.
 - **SimBrief**: add your SimBrief username under Plan. "Use for my next
   flight" imports your latest plan and keeps it for the next flight; during a
   flight, "Attach to current flight" (or "Import from SimBrief" in the live

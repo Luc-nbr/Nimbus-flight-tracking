@@ -252,7 +252,7 @@ export function FlightDetail() {
       [f.aircraft_icao, f.registration].filter(Boolean).join(" "),
       `${formatNumber(f.distance_nm)} nm, ${formatDuration(flightMinutes(f))}`,
       f.landing_rate_fpm != null ? `landing ${f.landing_rate_fpm} fpm` : live ? PHASE_LABEL[f.phase] : null,
-      `Nimbus · ${SIM_LABEL[f.sim] ?? f.sim}`,
+      `Kronos Flight · ${SIM_LABEL[f.sim] ?? f.sim}`,
     ]
       .filter(Boolean)
       .join(" · ");

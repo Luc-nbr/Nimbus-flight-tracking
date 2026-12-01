@@ -1,7 +1,7 @@
 {
   "name": "nimbus",
   "private": true,
-  "description": "Nimbus - free flight tracking for flight simulators",
+  "description": "Kronos Flight - free flight tracking for flight simulators",
   "workspaces": [
     "app"
   ],

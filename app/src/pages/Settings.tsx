@@ -98,7 +98,7 @@ function TrackerForm() {
   if (!hasTracker) {
     return (
       <Section title="Simulator">
-        <p className="text-micro text-muted">Tracker settings are available in the Nimbus desktop app.</p>
+        <p className="text-micro text-muted">Tracker settings are available in the Kronos Flight desktop app.</p>
       </Section>
     );
   }
@@ -251,7 +251,7 @@ function ScreenshotForm() {
         />
         <span>
           Offer screenshots taken during a flight
-          <span className="block text-[12px] text-muted">Nimbus asks before anything is uploaded.</span>
+          <span className="block text-[12px] text-muted">Kronos Flight asks before anything is uploaded.</span>
         </span>
       </label>
       {s.screenshotDetection && (

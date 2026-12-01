@@ -311,7 +311,7 @@ export function AirportBoard() {
                 <li key={f.id} className="border-b border-line px-4 py-2">
                   <Link to={`/flights/${f.id}`} className="flex justify-between text-body hover:text-accent">
                     <span className="display">{f.callsign || f.flight_number || f.pilot?.username}</span>
-                    <span className="tabular text-micro text-muted">Nimbus · {f.departure_icao} › {f.planned_arrival_icao ?? "…"}</span>
+                    <span className="tabular text-micro text-muted">Kronos Flight · {f.departure_icao} › {f.planned_arrival_icao ?? "…"}</span>
                   </Link>
                 </li>
               ))}
@@ -323,7 +323,7 @@ export function AirportBoard() {
                   </span>
                 </li>
               ))}
-              {!online.n.length && !online.v.length && <Empty title="Nobody online here">No Nimbus or VATSIM flights to or from {code} right now.</Empty>}
+              {!online.n.length && !online.v.length && <Empty title="Nobody online here">No Kronos Flight or VATSIM flights to or from {code} right now.</Empty>}
             </ul>
           ) : isLoading ? (
             <Spinner />

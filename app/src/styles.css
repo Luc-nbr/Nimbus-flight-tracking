@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Nimbus design tokens. Graphite cards over a darkened satellite map, one
+ * Kronos Flight design tokens. Graphite cards over a darkened satellite map, one
  * orange accent for routes, progress and selection, amber for flight numbers.
  * Geist for text, Geist Mono only for figures and codes.
  * JS-side copies (map, charts) live in src/lib/palette.ts. See docs/design-system.md.

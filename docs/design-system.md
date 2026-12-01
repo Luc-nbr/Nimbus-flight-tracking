@@ -1,4 +1,4 @@
-# Nimbus design system
+# Kronos Flight design system
 
 Graphite cards floating over a darkened satellite map, one orange accent for
 everything that means "route", "progress" or "selected", amber for flight
@@ -86,7 +86,7 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
 - Status (simulator connected, pilots flying) is a rounded chip with a round
   dot; no square outlined boxes.
 - Flight track: solid orange; filed route: dashed light grey; the selected or
-  own aircraft white, other Nimbus traffic light grey.
+  own aircraft white, other Kronos Flight traffic light grey.
 
 ## Checklist before shipping UI
 

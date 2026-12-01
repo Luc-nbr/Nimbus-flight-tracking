@@ -1,6 +1,6 @@
 [package]
 name = "nimbus-core"
-description = "Flight tracking engine for Nimbus: simulator connections, flight detection and upload"
+description = "Flight tracking engine for Kronos Flight: simulator connections, flight detection and upload"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

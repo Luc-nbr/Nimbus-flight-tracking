@@ -75,7 +75,7 @@ export function Plan() {
       {plan && <TrackLayer positions={[]} planned={plan.path} cursor={null} />}
       {plan && <RoutesLayer routes={[{ from: plan.origin, to: plan.destination }]} airports={airports} highlight={{ from: plan.origin, to: plan.destination }} />}
       <PanelStack>
-        <Panel eyebrow="Dispatch" title="Plan a flight" subtitle="Plan with SimBrief, then import it: Nimbus uses it for the route, T/C and T/D, the schedule and the phase bar.">
+        <Panel eyebrow="Dispatch" title="Plan a flight" subtitle="Plan with SimBrief, then import it: Kronos Flight uses it for the route, T/C and T/D, the schedule and the phase bar.">
           <div className="space-y-4 p-4">
             <Field label="SimBrief username" hint="Your SimBrief (Navigraph) username, saved to your profile.">
               <div className="flex gap-2">

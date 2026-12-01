@@ -17,7 +17,7 @@ export const palette = {
   good: "#4ade80",
   caution: "#f59e0b",
   bad: "#ef4444",
-  plane: "#f4f4f5", // Nimbus traffic and the selected aircraft
+  plane: "#f4f4f5", // Kronos Flight traffic and the selected aircraft
   planeOther: "#b9b9be",
   vatsim: "#38bdf8",
   ivao: "#a78bfa",

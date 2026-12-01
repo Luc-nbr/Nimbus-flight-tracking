@@ -83,7 +83,7 @@ export function Flights() {
             <Spinner />
           ) : visible.length === 0 ? (
             <Empty title={q ? "No flights match your search" : "No flights yet"}>
-              {!q && "Start MSFS or X-Plane with Nimbus open, or fly the demo flight from the map screen."}
+              {!q && "Start MSFS or X-Plane with Kronos Flight open, or fly the demo flight from the map screen."}
             </Empty>
           ) : (
             <div className="space-y-2 px-3 pb-3">

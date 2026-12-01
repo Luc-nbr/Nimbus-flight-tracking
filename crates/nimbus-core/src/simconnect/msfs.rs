@@ -188,7 +188,7 @@ async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &Can
     let stream = connect(opts).await?;
     let (mut rd, mut wr) = tokio::io::split(stream);
     let mut send_id = 1u32;
-    wr.write_all(&p::open("Nimbus Tracker", 0)).await?;
+    wr.write_all(&p::open("Kronos Flight Tracker", 0)).await?;
 
     let mut st = Session { paused: false, last_on_ground: None, touchdown_wanted: None, last_touchdown_value: None, pending_touchdown: None };
     let open_deadline = tokio::time::sleep(Duration::from_secs(10));

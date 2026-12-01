@@ -218,7 +218,7 @@ export function Stats() {
         <Panel
           eyebrow="Pilot record"
           title="Statistics"
-          subtitle="Everything you have flown with Nimbus."
+          subtitle="Everything you have flown with Kronos Flight."
           width="w-[480px]"
           className="min-h-0"
           actions={

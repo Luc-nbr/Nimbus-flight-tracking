@@ -1,5 +1,5 @@
 /**
- * The Nimbus mark: a heading-bug chevron climbing over a horizon line, the
+ * The Kronos Flight mark: a heading-bug chevron climbing over a horizon line, the
  * moment of rotation. Drawn on a 32 grid with 2.5 strokes so it holds up at 16px.
  */
 export function Logo({ className = "h-7 w-7" }: { className?: string }) {
@@ -13,5 +13,9 @@ export function Logo({ className = "h-7 w-7" }: { className?: string }) {
 }
 
 export function Wordmark({ className = "" }: { className?: string }) {
-  return <span className={`display text-[15px] uppercase tracking-[0.32em] ${className}`}>Nimbus</span>;
+  return (
+    <span className={`display whitespace-nowrap text-[15px] uppercase tracking-[0.24em] ${className}`}>
+      Kronos<span className="ml-[0.45em] font-normal text-muted">Flight</span>
+    </span>
+  );
 }

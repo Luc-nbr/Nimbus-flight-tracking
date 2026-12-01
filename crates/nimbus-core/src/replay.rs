@@ -1,5 +1,5 @@
 //! A built-in demo flight (Amsterdam -> London Heathrow) generated with simple
-//! flight physics. Lets pilots try Nimbus, and tests run, without a simulator.
+//! flight physics. Lets pilots try Kronos Flight, and tests run, without a simulator.
 
 use std::time::Duration;
 
@@ -322,7 +322,7 @@ pub async fn run_route(dep: Airport, arr: Airport, speed: f64, tx: mpsc::Sender<
     let _ = tx
         .send(SimMessage::Aircraft {
             sim,
-            info: AircraftInfo { title: "Nimbus Demo A320neo".into(), icao: Some("A20N".into()), callsign: Some("NMB204".into()) },
+            info: AircraftInfo { title: "Kronos Flight Demo A320neo".into(), icao: Some("A20N".into()), callsign: Some("KRF204".into()) },
         })
         .await;
 

@@ -1,6 +1,6 @@
 [package]
 name = "nimbus"
-description = "Nimbus - free flight tracking for MSFS and X-Plane"
+description = "Kronos Flight - free flight tracking for MSFS and X-Plane"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

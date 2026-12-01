@@ -80,7 +80,7 @@ export function AuthScreen() {
               {busy ? "One moment…" : mode === "login" ? "Sign in" : "Create free account"}
             </Button>
             <p className="text-center text-body text-muted">
-              {mode === "login" ? "New to Nimbus? " : "Already have an account? "}
+              {mode === "login" ? "New to Kronos Flight? " : "Already have an account? "}
               <button type="button" onClick={() => (setError(null), setMode(mode === "login" ? "signup" : "login"))} className="text-accent hover:underline">
                 {mode === "login" ? "Create an account" : "Sign in"}
               </button>

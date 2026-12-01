@@ -46,7 +46,7 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
           {isLoading ? (
             <Spinner />
           ) : recent.length === 0 ? (
-            <Empty title="No flights yet">Start MSFS or X-Plane with Nimbus open, or fly the demo flight below.</Empty>
+            <Empty title="No flights yet">Start MSFS or X-Plane with Kronos Flight open, or fly the demo flight below.</Empty>
           ) : (
             recent.map((f) => (
               <FlightCard
@@ -74,7 +74,7 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
                 <>
                   Start a new flight
                   <span className="mt-0.5 block text-[12px] text-muted">
-                    {hasTracker ? "Start MSFS 2020 / 2024 or X-Plane 11 / 12; Nimbus picks it up automatically." : "Install the desktop app to track flights from your simulator."}
+                    {hasTracker ? "Start MSFS 2020 / 2024 or X-Plane 11 / 12; Kronos Flight picks it up automatically." : "Install the desktop app to track flights from your simulator."}
                   </span>
                 </>
               )}
@@ -353,7 +353,7 @@ function TrafficPanel({ id, onClose }: { id: string; onClose: () => void }) {
   const f = data?.find((x) => x.id === id);
   if (!f) return null;
   return (
-    <Panel eyebrow="Traffic · Nimbus" title={f.callsign || f.flight_number || pilotName(f.pilot)} subtitle={`${f.departure_icao ?? "????"} → ${f.planned_arrival_icao ?? "…"}`} onClose={onClose}>
+    <Panel eyebrow="Traffic · Kronos Flight" title={f.callsign || f.flight_number || pilotName(f.pilot)} subtitle={`${f.departure_icao ?? "????"} → ${f.planned_arrival_icao ?? "…"}`} onClose={onClose}>
       <div className="space-y-3 p-4">
         <div className="flex items-center justify-between text-body">
           {f.pilot ? (
@@ -469,7 +469,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
       <AirportFocus airport={focusIdent ? airportMap?.get(focusIdent) : null} />
       <LayerBar
         items={[
-          { key: "nimbus", code: "NMB", name: "Nimbus pilots", color: "var(--t-nimbus)", count, updatedAt: live.dataUpdatedAt || null },
+          { key: "nimbus", code: "KRF", name: "Kronos Flight pilots", color: "var(--t-nimbus)", count, updatedAt: live.dataUpdatedAt || null },
           { key: "vatsim", code: "VAT", name: "VATSIM", color: "var(--t-vatsim)", count: vatsim.data?.length, updatedAt: vatsim.dataUpdatedAt || null, error: vatsim.error ? "feed unavailable" : null },
           { key: "ivao", code: "IVA", name: "IVAO", color: "var(--t-ivao)", count: ivao.data?.length, updatedAt: ivao.dataUpdatedAt || null, error: ivao.error ? "feed unavailable" : null },
           {
@@ -495,7 +495,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
             aria-live="polite"
           >
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
-            {count} Nimbus {count === 1 ? "pilot" : "pilots"} flying now
+            {count} Kronos Flight {count === 1 ? "pilot" : "pilots"} flying now
             {focusIdent && (
               <button onClick={() => setParams({})} className="ml-2 cursor-pointer text-muted hover:text-text">
                 clear {focusIdent}

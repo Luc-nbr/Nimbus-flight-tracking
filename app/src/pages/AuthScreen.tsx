@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Logo } from "../components/Logo";
 import { Button, Field, inputClass } from "../components/ui";
 import { COMPANION_URL, DOWNLOAD_URL, configured, supabase } from "../lib/supabase";
@@ -7,13 +7,37 @@ import { PROVIDER_NAME, signInWithProvider, useProviders, type Provider } from "
 
 /** Sign in / sign up, shown over the (blurred) world map. */
 export function AuthScreen() {
-  const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "forgot" | "verify">("login");
+  const [code, setCode] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // "Send a new code" waits a minute between emails.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+
+  /** Show the code entry for this address (after sign-up, or when it is not confirmed yet). */
+  const toVerify = (note: string | null = null) => {
+    setCode("");
+    setMode("verify");
+    setCooldown(60);
+    setError(note);
+  };
+
+  const resend = async () => {
+    setError(null);
+    const { error } = await supabase.auth.resend({ type: "signup", email: email.trim(), options: { emailRedirectTo: COMPANION_URL } });
+    if (error) return setError(error.message);
+    setCooldown(60);
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,8 +50,20 @@ export function AuthScreen() {
         setMessage(`If ${email.trim()} has an account, a link to choose a new password is on its way.`);
         return;
       }
+      if (mode === "verify") {
+        const token = code.replace(/\D/g, "");
+        if (token.length < 6) return setError("Enter the 6-digit code from the email.");
+        // On success Supabase signs the pilot in; the app takes over from here.
+        const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token, type: "signup" });
+        if (error) setError(/expired|invalid/i.test(error.message) ? "That code is wrong or has expired. Check the latest email, or send a new code." : error.message);
+        return;
+      }
       if (mode === "login") {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        if (error && /not confirmed/i.test(error.message)) {
+          await supabase.auth.resend({ type: "signup", email: email.trim(), options: { emailRedirectTo: COMPANION_URL } });
+          return toVerify();
+        }
         if (error) setError(error.message === "Invalid login credentials" ? "Wrong email or password." : error.message);
         return;
       }
@@ -38,7 +74,7 @@ export function AuthScreen() {
       if (free === false) return setError(`The name "${name}" is taken.`);
       const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { username: name }, emailRedirectTo: COMPANION_URL } });
       if (error) return setError(error.message);
-      if (!data.session) setMessage(`We sent a confirmation link to ${email}. Open it, then sign in here.`);
+      if (!data.session) toVerify();
     } finally {
       setBusy(false);
     }
@@ -49,8 +85,18 @@ export function AuthScreen() {
       <div className="w-full max-w-sm rounded-sm border border-line bg-panel p-6 shadow-2xl">
         <div className="mb-5 text-center">
           <Logo className="mx-auto h-11 w-11" />
-          <h1 className="mt-3 text-h3 font-semibold">{mode === "login" ? "Welcome back, captain" : mode === "signup" ? "Create your pilot account" : "Reset your password"}</h1>
-          <p className="mt-1 text-body text-muted">Free flight tracking for MSFS and X-Plane. No premium tier.</p>
+          <h1 className="mt-3 text-h3 font-semibold">
+            {mode === "login" ? "Welcome back, captain" : mode === "signup" ? "Create your pilot account" : mode === "verify" ? "Check your email" : "Reset your password"}
+          </h1>
+          <p className="mt-1 text-body text-muted">
+            {mode === "verify" ? (
+              <>
+                We sent an email to <span className="text-text">{email.trim()}</span>. Enter the 6-digit code, or open the link in it.
+              </>
+            ) : (
+              "Free flight tracking for MSFS and X-Plane. No premium tier."
+            )}
+          </p>
         </div>
         {!configured ? (
           <p className="rounded-sm bg-bad/10 p-3 text-body text-bad">
@@ -63,6 +109,38 @@ export function AuthScreen() {
               Go to sign in
             </Button>
           </div>
+        ) : mode === "verify" ? (
+          <form onSubmit={(e) => void submit(e)} className="space-y-3">
+            <Field label="Confirmation code">
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                className={`${inputClass} text-center font-mono text-[22px] tracking-[0.5em]`}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="000000"
+                aria-label="6-digit confirmation code"
+                autoFocus
+                required
+              />
+            </Field>
+            {error && <p className="rounded-sm bg-bad/10 px-3 py-2 text-body text-bad">{error}</p>}
+            <Button type="submit" className="w-full" disabled={busy || code.length < 6}>
+              {busy ? "One moment…" : "Confirm and sign in"}
+            </Button>
+            <p className="text-center text-body text-muted">
+              No email? Check your spam folder, or{" "}
+              <button type="button" onClick={() => void resend()} disabled={cooldown > 0} className="text-accent hover:underline disabled:text-muted disabled:no-underline">
+                {cooldown > 0 ? `send a new code in ${cooldown}s` : "send a new code"}
+              </button>
+              .
+            </p>
+            <p className="text-center text-body text-muted">
+              <button type="button" onClick={() => (setError(null), setMode("login"))} className="text-accent hover:underline">
+                Back to sign in
+              </button>
+            </p>
+          </form>
         ) : (
           <>
           {mode !== "forgot" && <ProviderButtons onError={setError} />}

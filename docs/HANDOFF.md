@@ -121,8 +121,21 @@ niet geformatteerd, dus dat geeft enorme diffs. Formatteer alleen wat je zelf wi
 3. **Google en Discord** aanzetten in Supabase > Authentication > Providers, met
    client-ID en secret. Zet `https://kronosflight.nl/app/` in de redirect-lijst
    als die er nog niet staat.
-4. **Eigen SMTP** in Supabase. De ingebouwde mail is beperkt tot een paar
-   mails per uur.
+4. **Mail vanaf noreply@kronosflight.nl** (nodig voor de bevestigingscode):
+   1. Maak een account bij een mailservice. Resend is gratis tot 3.000 mails
+      per maand; Brevo of Postmark kan ook.
+   2. Voeg daar het domein `kronosflight.nl` toe en zet de DNS-records
+      (SPF/DKIM) die de service geeft bij je domeinregistrar.
+   3. Vul in Supabase > Authentication > Emails > SMTP settings in:
+      - afzender `noreply@kronosflight.nl`, naam `Kronos Flight`;
+      - bij Resend: host `smtp.resend.com`, poort `465`, gebruiker `resend`,
+        wachtwoord = je Resend API-key.
+   4. Zet daarna de code-mail `supabase/templates/confirmation.html` aan
+      (stappen in `supabase/templates/README.md`) en verhoog de maillimiet onder
+      Authentication > Rate limits.
+
+   De app vraagt al om de 6-cijferige code. Tot de mailserver er is, stuurt
+   Supabase nog een link; de app werkt met allebei.
 5. **Eerste release:** `git tag v0.1.0 && git push origin v0.1.0` bouwt de installers.
 6. **Copywriting-plugin** ("Website copywriting & positioning") installeren via de kaart in Claude.
 

@@ -193,7 +193,7 @@ npm run build
 
 ## Settings
 
-Settings has six sections (`/settings/<section>`; tabs on a phone):
+Settings has seven sections (`/settings/<section>`; tabs on a phone):
 
 - **Account**: pilot name, display name, home airport, bio, public profile;
   email, password, sign out, delete account.
@@ -203,7 +203,8 @@ Settings has six sections (`/settings/<section>`; tabs on a phone):
   aircraft by default; which traffic layers show; 3D terrain; new flights
   public or private. Data is stored in aviation units and converted for
   display (`lib/units.ts`).
-- **Appearance**: accent colour, map style, reduce motion.
+- **Appearance**: accent colour (colour wheel for hue and saturation, a
+  brightness slider, or a hex code), map style, reduce motion.
 - **Connections**: SimBrief (username, test, automatic attach), Navigraph
   (plans through SimBrief; Navigraph sign-in itself needs a Navigraph
   developer key and is not available yet), SayIntentions.AI (detection
@@ -212,6 +213,12 @@ Settings has six sections (`/settings/<section>`; tabs on a phone):
   Planespotters.net photos on/off.
 - **Simulator** (desktop app): connection status, which simulator, X-Plane
   and remote MSFS addresses, screenshot detection and folders.
+- **Data**: export everything as JSON (flights with events and optionally
+  their tracks, profile, preferences) or the logbook as CSV; import a Kronos
+  Flight JSON export (also into another account) or a CSV logbook (our
+  columns or common ones like date, from, to, aircraft, registration).
+  Flights already in the logbook are skipped; imported CSV flights are
+  marked "Imported from a CSV logbook" (`lib/dataio.ts`).
 - **About**: version, update check against the latest GitHub release, links,
   diagnostic info to copy, reset preferences, data sources and credits.
 

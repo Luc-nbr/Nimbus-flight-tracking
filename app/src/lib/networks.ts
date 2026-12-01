@@ -132,6 +132,9 @@ export function setLayer<K extends keyof LayerSettings>(key: K, value: LayerSett
   subs.forEach((f) => f());
 }
 
+/** The layer switches in use now. */
+export const getLayers = () => layers;
+
 export function useLayers(): LayerSettings {
   return useSyncExternalStore(
     (f) => {

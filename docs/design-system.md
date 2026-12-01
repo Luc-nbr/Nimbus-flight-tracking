@@ -127,3 +127,9 @@ and hint on the left, the control on the right. Controls: a switch
 (`StatusPill`: good, muted, warn, accent). Third-party services are
 `ConnectionCard`s with a coloured monogram (not their logos), a status pill
 and their settings below a hairline.
+
+Colour wheel (`components/ColorWheel.tsx`): a 168px disc, hue around it
+(conic gradient, red at the top, clockwise) and saturation from the white
+centre to the edge, darkened by the brightness slider below; a white-ringed
+marker shows the colour. Next to it a hex field (with a swatch; red border and
+hint while the code is invalid). Arrow keys move hue and saturation.

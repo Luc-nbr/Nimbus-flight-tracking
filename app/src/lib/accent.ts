@@ -89,6 +89,9 @@ export function onAccentChange(f: (next: string, prev: string) => void) {
 }
 
 /** The current accent, re-rendering on change (for charts). */
+/** The accent colour in use now. */
+export const getAccent = () => current;
+
 export function useAccent(): string {
   return useSyncExternalStore((f) => onAccentChange(() => f()), accentColor);
 }

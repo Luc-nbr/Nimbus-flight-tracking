@@ -1,5 +1,6 @@
 import { Button } from "../../components/ui";
-import { ACCENT_PRESETS, DEFAULT_ACCENT, hexToRgb, rgbToHex, setAccent, useAccent, type Rgb } from "../../lib/accent";
+import { ColorWheel } from "../../components/ColorWheel";
+import { ACCENT_PRESETS, DEFAULT_ACCENT, hexToRgb, setAccent, useAccent } from "../../lib/accent";
 import { BASE_MAPS } from "../../lib/map";
 import { setLayer, useLayers } from "../../lib/networks";
 import { setPref, usePrefs } from "../../lib/prefs";
@@ -10,38 +11,12 @@ export function AppearancePane() {
   const rgb = hexToRgb(accent) ?? [255, 107, 61];
   const { basemap } = useLayers();
   const p = usePrefs();
-  const setChannel = (i: number, v: number) => {
-    const next = [...rgb] as Rgb;
-    next[i] = Number.isFinite(v) ? Math.max(0, Math.min(255, v)) : 0;
-    setAccent(rgbToHex(next));
-  };
 
   return (
     <div className="space-y-6">
-      <Group title="Accent colour" description="Routes, progress, selection and buttons. Applied at once and remembered on this device.">
+      <Group title="Accent colour" description="Routes, progress, selection and buttons. Pick any colour on the wheel or type a hex code; applied at once and remembered on this device.">
         <div className="space-y-3 py-3">
-          <div className="flex items-center gap-3">
-            <label className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-full ring-2 ring-white/10" title="Pick a colour">
-              <span className="absolute inset-0" style={{ background: accent }} />
-              <input type="color" value={accent} onChange={(e) => setAccent(e.target.value)} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" aria-label="Accent colour" />
-            </label>
-            <div className="grid flex-1 grid-cols-3 gap-2">
-              {(["R", "G", "B"] as const).map((c, i) => (
-                <label key={c} className="flex items-center gap-2 rounded-md bg-panel-3 px-2.5 py-1.5">
-                  <span className="text-[12px] text-muted">{c}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={255}
-                    value={rgb[i]}
-                    onChange={(e) => setChannel(i, Number(e.target.value))}
-                    className="tabular w-full min-w-0 bg-transparent text-body text-text focus:outline-none"
-                    aria-label={`${c} (0-255)`}
-                  />
-                </label>
-              ))}
-            </div>
-          </div>
+          <ColorWheel value={accent} onChange={setAccent} />
           <div className="flex flex-wrap items-center gap-2">
             {ACCENT_PRESETS.map((c) => (
               <button

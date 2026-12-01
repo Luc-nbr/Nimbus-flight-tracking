@@ -53,13 +53,16 @@ export function MapProvider({ children }: { children: ReactNode }) {
     });
     // A new accent colour: recolour the app's layers that use the old one.
     const offAccent = onAccentChange((next, prev) => {
+      // Only the colour property of each layer's own type (asking a layer for
+      // another type's property throws in MapLibre).
+      const COLOR: Record<string, string> = { line: "line-color", fill: "fill-color", circle: "circle-color", "fill-extrusion": "fill-extrusion-color", symbol: "text-color" };
       for (const l of m.getStyle()?.layers ?? []) {
-        for (const prop of ["line-color", "fill-color", "circle-color", "fill-extrusion-color", "text-color"] as const) {
-          const v = m.getPaintProperty(l.id, prop as never);
-          if (v === undefined) continue;
-          const json = JSON.stringify(v);
-          if (json.toLowerCase().includes(prev.toLowerCase())) m.setPaintProperty(l.id, prop as never, JSON.parse(json.replaceAll(prev, next)) as never);
-        }
+        const prop = COLOR[l.type];
+        if (!prop) continue;
+        const v = m.getPaintProperty(l.id, prop as never);
+        if (v === undefined) continue;
+        const json = JSON.stringify(v);
+        if (json.toLowerCase().includes(prev.toLowerCase())) m.setPaintProperty(l.id, prop as never, JSON.parse(json.split(prev).join(next)) as never);
       }
     });
     (window as unknown as { __nimbusMap?: MlMap }).__nimbusMap = m;

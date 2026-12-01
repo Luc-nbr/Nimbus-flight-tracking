@@ -5,6 +5,7 @@ import { AboutPane } from "./settings/AboutPane";
 import { AccountPane } from "./settings/AccountPane";
 import { AppearancePane } from "./settings/AppearancePane";
 import { ConnectionsPane } from "./settings/ConnectionsPane";
+import { DataPane } from "./settings/DataPane";
 import { PreferencesPane } from "./settings/PreferencesPane";
 import { SimulatorPane } from "./settings/SimulatorPane";
 
@@ -14,6 +15,7 @@ const SECTIONS = [
   { id: "appearance", label: "Appearance", hint: "Colour, map style, motion", pane: AppearancePane },
   { id: "connections", label: "Connections", hint: "SimBrief, VATSIM, IVAO…", pane: ConnectionsPane },
   { id: "simulator", label: "Simulator", hint: "Connection, screenshots", pane: SimulatorPane },
+  { id: "data", label: "Data", hint: "Import and export", pane: DataPane },
   { id: "about", label: "About", hint: "Version, updates, credits", pane: AboutPane },
 ] as const;
 

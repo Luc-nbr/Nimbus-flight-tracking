@@ -188,7 +188,7 @@ export const tracker = {
 };
 
 function downloadInBrowser(name: string, contents: string): string {
-  const url = URL.createObjectURL(new Blob([contents], { type: "text/csv" }));
+  const url = URL.createObjectURL(new Blob([contents], { type: name.endsWith(".json") ? "application/json" : "text/csv" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

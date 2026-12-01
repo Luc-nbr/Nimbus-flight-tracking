@@ -29,8 +29,10 @@ export function MapProvider({ children }: { children: ReactNode }) {
       zoom: 2.2,
       minZoom: 1.2,
       attributionControl: { compact: true },
-      dragRotate: false,
-      pitchWithRotate: false,
+      // Right-drag (or Ctrl-drag) rotates and tilts; tilting switches to 3D (ThreeD.tsx).
+      dragRotate: true,
+      pitchWithRotate: true,
+      maxPitch: 80,
       renderWorldCopies: true,
       // Lets the chase cam put the camera target at flight altitude.
       centerClampedToGround: false,

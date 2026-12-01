@@ -1,5 +1,6 @@
 // Renders spot.html frame by frame: window.render(t) sets every element for time t.
 //   node render.cjs <fps> <outDir> [only comma-separated seconds for stills]
+//   FRIENDS=1 node render.cjs ...   renders the friends edition (30 s, with the quote)
 const { chromium } = require("playwright");
 const fs = require("fs");
 const [, , fps, outDir, stills] = process.argv;
@@ -8,7 +9,7 @@ const [, , fps, outDir, stills] = process.argv;
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
   const errs = [];
   p.on("pageerror", (e) => errs.push(String(e)));
-  await p.goto("file://" + __dirname + "/spot.html");
+  await p.goto("file://" + __dirname + "/spot.html" + (process.env.FRIENDS === "1" ? "?friends=1" : ""));
   await p.waitForFunction(() => document.body.dataset.ready === "1");
   await p.evaluate(() => document.fonts.ready);
   fs.mkdirSync(outDir, { recursive: true });

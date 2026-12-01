@@ -53,35 +53,31 @@ export function addPlaneIcon(map: MlMap, name = "plane", color = "#f8fafc") {
 }
 
 /**
- * The flight path as a 3D curtain: one thin extruded quad per segment, from
- * the ground up to the altitude flown (metres), for fill-extrusion layers.
+ * Vertical exaggeration of altitudes in the 3D view, by zoom. At true scale a
+ * cruise at 11 km is a hair above a 1,500 km route, so zoomed out heights are
+ * stretched (up to 28×); close in (chase cam, airports) they are real.
  */
-export function altitudeCurtain(points: { lon: number; lat: number; alt: number }[], widthM = 70) {
-  const coords = unwrap(points.map((p) => [p.lon, p.lat]));
-  const features = [];
-  for (let i = 1; i < coords.length; i++) {
-    const [x1, y1] = coords[i - 1];
-    const [x2, y2] = coords[i];
-    const k = Math.cos((y1 * Math.PI) / 180) || 1e-6;
-    const dx = (x2 - x1) * k;
-    const dy = y2 - y1;
-    const len = Math.hypot(dx, dy);
-    if (len === 0) continue;
-    const w = widthM / 111_320 / 2;
-    const ox = ((-dy / len) * w) / k;
-    const oy = (dx / len) * w;
-    const alt = Math.max(0, (points[i - 1].alt + points[i].alt) / 2);
-    features.push({
-      type: "Feature" as const,
-      properties: { alt, h: alt * 0.3048 },
-      geometry: {
-        type: "Polygon" as const,
-        coordinates: [[[x1 + ox, y1 + oy], [x2 + ox, y2 + oy], [x2 - ox, y2 - oy], [x1 - ox, y1 - oy], [x1 + ox, y1 + oy]]],
-      },
-    });
+export const ALT_STOPS: [zoom: number, factor: number][] = [
+  [3, 28],
+  [6, 14],
+  [8, 6],
+  [10, 2.5],
+  [12, 1],
+];
+
+/** The exaggeration at a zoom, interpolated like the map's own expressions. */
+export function altScale(zoom: number) {
+  if (zoom <= ALT_STOPS[0][0]) return ALT_STOPS[0][1];
+  for (let i = 1; i < ALT_STOPS.length; i++) {
+    const [z1, k1] = ALT_STOPS[i];
+    const [z0, k0] = ALT_STOPS[i - 1];
+    if (zoom <= z1) return k0 + ((k1 - k0) * (zoom - z0)) / (z1 - z0);
   }
-  return { type: "FeatureCollection" as const, features };
+  return ALT_STOPS[ALT_STOPS.length - 1][1];
 }
+
+/** Metres that make about this many screen pixels at a zoom (mid latitudes). */
+export const pxMetres = (zoom: number, px: number) => ((156_543 * 0.7) / 2 ** zoom) * px;
 
 /** Segments of a path as features carrying altitude, for altitude-coloured lines. */
 export function altitudeSegments(points: { lon: number; lat: number; alt: number }[]) {
@@ -187,6 +183,72 @@ export const BASE_MAPS: { id: BaseMap; name: string; swatch: string }[] = [
   { id: "terrain", name: "Terrain", swatch: "linear-gradient(135deg,#1c1c1e,#4a4a50 45%,#16161a 70%,#3a3a3e)" },
 ];
 
+/** Airport diagram layers (from the chart's aeroway data), shown when zoomed in on an airport. */
+const AD = {
+  apron: "airport-apron",
+  runway: "airport-runway",
+  runwayLine: "airport-runway-centreline",
+  taxiway: "airport-taxiway",
+  taxiwayLine: "airport-taxiway-centreline",
+  runwayLabel: "airport-runway-label",
+  taxiwayLabel: "airport-taxiway-label",
+  gateLabel: "airport-gate-label",
+} as const;
+
+/** A width in metres as line pixels by zoom (mid latitudes), doubling per zoom level. */
+const metresWide = (m: number, from = 11) => {
+  const stops: number[] = [];
+  for (let z = from; z <= 19; z++) stops.push(z, Math.max(0.5, m / ((156_543 * 0.72) / 2 ** z)));
+  return ["interpolate", ["exponential", 2], ["zoom"], ...stops];
+};
+
+/**
+ * The airport diagram: aprons, runways (surface, dashed centre line, runway
+ * numbers), taxiways (surface, yellow centre line, letters) and gate numbers,
+ * like an airport chart. Uses the base chart's own data; added once.
+ */
+function addAirportDiagram(map: MlMap) {
+  if (map.getLayer(AD.apron) || !map.getSource("openmaptiles")) return;
+  const layers = map.getStyle().layers ?? [];
+  const firstSymbol = layers.find((l) => l.type === "symbol")?.id;
+  const firstPlace = layers.find((l) => l.id.startsWith("place_"))?.id ?? firstSymbol;
+  const src = { source: "openmaptiles", "source-layer": "aeroway" } as const;
+  const cls = (c: string) => ["==", ["get", "class"], c];
+  const line = ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false];
+  const add = (l: Record<string, unknown>, before?: string) => map.addLayer(l as never, before);
+
+  add({ id: AD.apron, type: "fill", ...src, minzoom: 12, filter: ["all", cls("apron"), ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], true, false]], paint: { "fill-color": "#25252a" } }, firstSymbol);
+  add({ id: AD.taxiway, type: "line", ...src, minzoom: 13, filter: ["all", cls("taxiway"), line], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#313136", "line-width": metresWide(23, 13) } }, firstSymbol);
+  add({ id: AD.runway, type: "line", ...src, minzoom: 11, filter: ["all", cls("runway"), line], layout: { "line-cap": "butt" }, paint: { "line-color": "#45454c", "line-width": metresWide(45) } }, firstSymbol);
+  add({
+    id: AD.taxiwayLine, type: "line", ...src, minzoom: 13, filter: ["all", cls("taxiway"), line],
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#eab308", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.6, 15, 1.2, 17, 2.2] },
+  }, firstSymbol);
+  add({
+    id: AD.runwayLine, type: "line", ...src, minzoom: 13, filter: ["all", cls("runway"), line],
+    paint: { "line-color": "#f4f4f5", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.8, 15, 1.4, 17, 2.6], "line-dasharray": [6, 6] },
+  }, firstSymbol);
+  const label = (id: string, c: string, minzoom: number, size: [number, number], spacing: number) =>
+    add({
+      id, type: "symbol", ...src, minzoom, filter: ["all", cls(c), ["has", "ref"], line],
+      layout: {
+        "symbol-placement": "line", "symbol-spacing": spacing, "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], minzoom, size[0], 17, size[1]], "text-letter-spacing": 0.04, "text-max-angle": 30, "text-keep-upright": true,
+      },
+      paint: { "text-color": "#fafafa", "text-halo-color": "#09090b", "text-halo-width": 2 },
+    }, firstPlace);
+  label(AD.runwayLabel, "runway", 12, [11, 15], 320);
+  label(AD.taxiwayLabel, "taxiway", 14, [10, 13], 220);
+  add({
+    id: AD.gateLabel, type: "symbol", ...src, minzoom: 15, filter: ["all", cls("gate"), ["has", "ref"]],
+    layout: { "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 15, 10, 18, 13] },
+    paint: { "text-color": "#86efac", "text-halo-color": "#09090b", "text-halo-width": 1.5 },
+  }, firstPlace);
+  // The chart's own thin runway and taxiway lines are replaced by these.
+  for (const id of ["aeroway-runway", "aeroway-runway-casing", "aeroway-taxiway"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
+}
+
 type Theme = Record<string, [prop: string, value: string][]>;
 
 const PLACE_LABELS = ["place_other", "place_suburb", "place_village", "place_town", "place_city", "place_city_large", "place_state"];
@@ -194,6 +256,7 @@ const COUNTRY_LABELS = ["place_country_other", "place_country_minor", "place_cou
 
 function chartTheme(c: {
   land: string; water: string; wood: string; residential: string; ice: string; building: string; aeroArea: string; runway: string; taxiway: string;
+  apron: string; rwySurface: string; rwyLine: string; twySurface: string; twyLine: string; adText: string; adHalo: string; gate: string;
   roadMinor: string; roadMajor: string; motorway: string; casing: string; subtle: string; rail: string;
   border: string; state: string; place: string; country: string; halo: string;
 }): Theme {
@@ -223,6 +286,14 @@ function chartTheme(c: {
     "boundary_country_z0-4": [["line-color", c.border]],
     "boundary_country_z5-": [["line-color", c.border]],
     boundary_state: [["line-color", c.state]],
+    [AD.apron]: [["fill-color", c.apron]],
+    [AD.runway]: [["line-color", c.rwySurface]],
+    [AD.runwayLine]: [["line-color", c.rwyLine]],
+    [AD.taxiway]: [["line-color", c.twySurface]],
+    [AD.taxiwayLine]: [["line-color", c.twyLine]],
+    [AD.runwayLabel]: [["text-color", c.adText], ["text-halo-color", c.adHalo]],
+    [AD.taxiwayLabel]: [["text-color", c.adText], ["text-halo-color", c.adHalo]],
+    [AD.gateLabel]: [["text-color", c.gate], ["text-halo-color", c.adHalo]],
   };
   for (const id of ["railway", "railway_dashline", "railway_minor", "railway_minor_dashline", "railway_transit", "railway_transit_dashline"]) t[id] = [["line-color", c.rail]];
   for (const id of PLACE_LABELS) t[id] = [["text-color", c.place], ["text-halo-color", c.halo]];
@@ -236,6 +307,7 @@ const DARK = chartTheme({
   runway: "#46464b", taxiway: "#36363a", roadMinor: "#2a2a2d", roadMajor: "#323235", motorway: "#38383c", casing: "#141416", subtle: "#26262a",
   rail: "#2c2c30", border: "#5a5a60", state: "#3a3a3e",
   place: "#a1a1a8", country: "#d4d4d8", halo: "#0b0b0c",
+  apron: "#25252a", rwySurface: "#45454c", rwyLine: "#f4f4f5", twySurface: "#313136", twyLine: "#eab308", adText: "#fafafa", adHalo: "#09090b", gate: "#86efac",
 });
 
 /** Daylight chart: warm paper land, blue-grey water, dark labels. */
@@ -244,6 +316,7 @@ const LIGHT = chartTheme({
   runway: "#c4c0b8", taxiway: "#d3cfc8", roadMinor: "#ffffff", roadMajor: "#fbf6ea", motorway: "#f4e3bd", casing: "#dcd6cb", subtle: "#e7e3db",
   rail: "#d4d0c8", border: "#8e8e96", state: "#c4c4ca",
   place: "#4b4b52", country: "#27272a", halo: "#ffffff",
+  apron: "#e4e0d9", rwySurface: "#9b978f", rwyLine: "#ffffff", twySurface: "#c8c4bc", twyLine: "#ca8a04", adText: "#18181b", adHalo: "#ffffff", gate: "#15803d",
 });
 
 function applyTheme(map: MlMap, theme: Theme) {
@@ -339,8 +412,11 @@ export function setBaseMap(map: MlMap, kind: BaseMap) {
     );
   }
 
+  addAirportDiagram(map);
   const satellite = kind === "satellite";
   map.setLayoutProperty(SATELLITE_LAYER, "visibility", satellite ? "visible" : "none");
+  // On the imagery the real runways show: keep only centre lines and labels.
+  for (const id of [AD.apron, AD.runway, AD.taxiway]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", satellite ? "none" : "visible");
   map.setLayoutProperty(RELIEF_LAYER, "visibility", kind === "terrain" ? "visible" : "none");
   applyTheme(map, kind === "light" ? LIGHT : DARK);
   // The chart's own land, water, roads and buildings would hide the imagery.

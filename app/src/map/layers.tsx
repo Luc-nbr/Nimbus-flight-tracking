@@ -2,7 +2,7 @@ import { Popup, type Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { accentColor } from "../lib/accent";
 import { palette } from "../lib/palette";
-import { ALTITUDE_COLOR, EMPTY_FC, altitudeCurtain, altitudeSegments, boundsOf, deadReckon, greatCircle, unwrap } from "../lib/map";
+import { EMPTY_FC, altScale, altitudeSegments, boundsOf, deadReckon, greatCircle, unwrap } from "../lib/map";
 import { useLayers } from "../lib/networks";
 import type { TrafficTarget } from "../lib/networks";
 import type { Airport, LiveFlight } from "../lib/queries";
@@ -10,21 +10,11 @@ import type { TrackerStatus } from "../lib/tracker";
 import type { Position } from "../lib/types";
 import { useMapInstance } from "./MapProvider";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
+import { useFlightPath3D } from "./FlightPath3D";
+import { useTilted } from "./useTilted";
 
 /** A font the OpenFreeMap glyph server has. */
 const LABEL_FONT = ["Noto Sans Regular"];
-
-/** Translucent altitude curtain under a flight path (3D view). */
-const CURTAIN_LAYER = (id: string) => ({
-  id,
-  type: "fill-extrusion" as const,
-  paint: {
-    "fill-extrusion-color": ALTITUDE_COLOR as never,
-    "fill-extrusion-height": ["get", "h"] as never,
-    "fill-extrusion-base": 0,
-    "fill-extrusion-opacity": 0.42,
-  },
-});
 
 const label = (f: LiveFlight) => f.callsign || f.flight_number || f.pilot?.username || "";
 
@@ -142,15 +132,14 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
     [path],
   );
   const flown = useMemo(() => altitudeSegments(trail), [trail]);
-  const curtain = useMemo(() => (terrain3d ? altitudeCurtain(trail) : EMPTY_FC), [trail, terrain3d]);
-  useGeoJsonLayer("own-curtain", curtain, [CURTAIN_LAYER("own-curtain")]);
+  useFlightPath3D("own-path-3d", trail, useTilted());
 
   // Chase cam: sit behind the aircraft, looking along its heading.
   useEffect(() => {
     if (!map || !follow || !sample) return;
     map.easeTo({
       center: [sample.longitude, sample.latitude],
-      elevation: terrain3d ? Math.max(0, sample.altitudeFt * 0.3048) : 0,
+      elevation: terrain3d ? Math.max(0, sample.altitudeFt * 0.3048 * altScale(9.5)) : 0,
       bearing: terrain3d ? sample.headingDeg : 0,
       pitch: terrain3d ? 72 : 0,
       zoom: terrain3d ? 9.5 : Math.max(map.getZoom(), 7),
@@ -293,11 +282,8 @@ export function TrackLayer({
 }) {
   const map = useMapInstance();
   const { terrain3d } = useLayers();
-  const curtain = useMemo(
-    () => (terrain3d ? altitudeCurtain(positions.map((p) => ({ lon: p.longitude, lat: p.latitude, alt: p.altitude_ft }))) : EMPTY_FC),
-    [positions, terrain3d],
-  );
-  useGeoJsonLayer("track-curtain", curtain, [CURTAIN_LAYER("track-curtain")]);
+  const path3d = useMemo(() => positions.map((p) => ({ lon: p.longitude, lat: p.latitude, alt: p.altitude_ft })), [positions]);
+  useFlightPath3D("track-path-3d", path3d, useTilted());
   const segments = useMemo(
     () => altitudeSegments(positions.map((p) => ({ lon: p.longitude, lat: p.latitude, alt: p.altitude_ft }))),
     [positions],
@@ -334,7 +320,7 @@ export function TrackLayer({
     if (!map || !chase || !p) return;
     map.easeTo({
       center: [p.longitude, p.latitude],
-      elevation: terrain3d ? Math.max(0, p.altitude_ft * 0.3048) : 0,
+      elevation: terrain3d ? Math.max(0, p.altitude_ft * 0.3048 * altScale(11)) : 0,
       bearing: terrain3d ? p.heading_deg ?? 0 : 0,
       pitch: terrain3d ? 72 : 0,
       zoom: terrain3d ? 11 : Math.max(map.getZoom(), 8),

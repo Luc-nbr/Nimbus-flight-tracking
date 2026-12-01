@@ -27,6 +27,9 @@ Accounts and data live in Supabase.
   exaggerated when zoomed out (up to 28×) so climb, cruise and descent read at
   a glance; close in they are true to scale. The **3D** button above the zoom
   controls switches back to the flat map.
+- **Airport diagrams**: zoom in on an airport for an airport chart: runways
+  with their numbers and dashed centre line, taxiways with yellow centre lines
+  and letters, aprons and gate numbers (from OpenStreetMap, on every map view).
 - **Screenshots**: add screenshots to a flight; they are pinned on the map
   where you took them (matched by time) and shown in a viewer. The desktop
   app also spots screenshots taken during your flight (Xbox Game Bar

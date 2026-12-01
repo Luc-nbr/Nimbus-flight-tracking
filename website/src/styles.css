@@ -4,8 +4,10 @@
 @import "@fontsource-variable/jetbrains-mono";
 
 /*
- * Kronos Flight website. Same graphite and orange as the app, with wide
- * Lexend Exa headings, Lexend text and JetBrains Mono figures.
+ * Kronos Flight website. Same graphite and blue as the app, with wide
+ * Lexend Exa headings, Lexend text and JetBrains Mono figures. Dark by
+ * default; [data-theme="light"] (set before paint from the visitor's choice
+ * or system setting, see the script in each page's <head>) switches to light.
  */
 :root {
   --bg: #0b0b0d;
@@ -21,7 +23,60 @@
   --amber: #f5b82e;
   --good: #4ade80;
   --sky: #38bdf8;
+  /* theme-following lines, fills and effects */
+  --hair: rgb(255 255 255 / 0.08);
+  --hair-strong: rgb(255 255 255 / 0.14);
+  --fill: rgb(255 255 255 / 0.04);
+  --fill-strong: rgb(255 255 255 / 0.08);
+  --glass-from: rgb(30 30 34 / 0.78);
+  --glass-to: rgb(20 20 23 / 0.72);
+  --glass-edge: rgb(255 255 255 / 0.09);
+  --grid-line: rgb(255 255 255 / 0.035);
+  --shadow: rgb(0 0 0 / 0.85);
+  --gauge-track: rgb(255 255 255 / 0.07);
+  --needle: #f4f4f5;
+  --phase-off: #6b6b72;
+  --marquee: rgb(255 255 255 / 0.45);
+  --ghost: rgb(255 255 255 / 0.05);
+  --window: #121215;
   color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #f5f7fb;
+  --bg-2: #edf1f7;
+  --card: #ffffff;
+  --card-2: #f8fafc;
+  --line: rgb(15 23 42 / 0.09);
+  --text: #0b1220;
+  --muted: #566176;
+  --accent: #2563eb;
+  --accent-strong: #3b82f6;
+  --amber: #b26a00;
+  --good: #15803d;
+  --sky: #0284c7;
+  --hair: rgb(15 23 42 / 0.09);
+  --hair-strong: rgb(15 23 42 / 0.16);
+  --fill: rgb(15 23 42 / 0.035);
+  --fill-strong: rgb(15 23 42 / 0.07);
+  --glass-from: rgb(255 255 255 / 0.94);
+  --glass-to: rgb(248 250 252 / 0.9);
+  --glass-edge: rgb(15 23 42 / 0.1);
+  --grid-line: rgb(15 23 42 / 0.05);
+  --shadow: rgb(15 23 42 / 0.2);
+  --gauge-track: rgb(15 23 42 / 0.08);
+  --needle: #0b1220;
+  --phase-off: #8a93a3;
+  --marquee: rgb(15 23 42 / 0.38);
+  --ghost: rgb(15 23 42 / 0.05);
+  --window: #ffffff;
+  color-scheme: light;
+}
+
+/* Show one of two images depending on the theme */
+:root[data-theme="light"] .only-dark,
+:root:not([data-theme="light"]) .only-light {
+  display: none;
 }
 
 @theme {
@@ -38,6 +93,10 @@
   --color-amber: var(--amber);
   --color-good: var(--good);
   --color-sky: var(--sky);
+  --color-hair: var(--hair);
+  --color-hair-strong: var(--hair-strong);
+  --color-fill: var(--fill);
+  --color-fill-strong: var(--fill-strong);
   --font-display: "Lexend Exa Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
@@ -76,16 +135,16 @@ body {
 
 /* Glass card used for the floating hero cards and mockups */
 .glass {
-  background: linear-gradient(180deg, rgb(30 30 34 / 0.78), rgb(20 20 23 / 0.72));
-  border: 1px solid rgb(255 255 255 / 0.09);
+  background: linear-gradient(180deg, var(--glass-from), var(--glass-to));
+  border: 1px solid var(--glass-edge);
   box-shadow:
     0 1px 0 rgb(255 255 255 / 0.06) inset,
-    0 24px 60px -20px rgb(0 0 0 / 0.7);
+    0 24px 60px -20px var(--shadow);
   backdrop-filter: blur(14px) saturate(1.2);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
 }
 
-/* Orange text with a soft sheen */
+/* Blue text with a soft sheen */
 .text-sheen {
   background: linear-gradient(100deg, #3b82f6 0%, #93c5fd 35%, #38bdf8 60%, #22d3ee 100%);
   background-size: 220% 100%;
@@ -94,12 +153,15 @@ body {
   color: transparent;
   animation: sheen 9s ease-in-out infinite;
 }
+:root[data-theme="light"] .text-sheen {
+  background-image: linear-gradient(100deg, #1d4ed8 0%, #2563eb 35%, #0284c7 60%, #0891b2 100%);
+}
 
 /* Thin grid behind the hero, fading out */
 .hero-grid {
   background-image:
-    linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
   background-size: 56px 56px;
   mask-image: radial-gradient(ellipse 70% 60% at 50% 35%, #000 30%, transparent 75%);
 }

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowIcon, DownloadIcon, GithubIcon } from "./icons";
+import { useTheme } from "./theme";
 import { APP_URL, DOWNLOAD_PAGE, REPO_URL } from "./site";
 
 /** The Kronos Flight mark: a cloud in blue to cyan with an aircraft cut out (same as the app, brand/logo-mark.svg). */
@@ -39,15 +40,15 @@ export function Brand() {
 
 export const btn = {
   primary:
-    "inline-flex items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 text-[15px] font-semibold text-on-accent shadow-[0_10px_30px_-10px_rgb(255_107_61/0.7)] transition hover:-translate-y-0.5 hover:bg-accent-strong active:translate-y-0",
+    "inline-flex items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 text-[15px] font-semibold text-on-accent shadow-[0_10px_30px_-10px_rgb(37_99_235/0.55)] transition hover:-translate-y-0.5 hover:bg-accent-strong active:translate-y-0",
   secondary:
-    "inline-flex items-center justify-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-5 py-3 text-[15px] font-semibold text-text transition hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.08] active:translate-y-0",
+    "inline-flex items-center justify-center gap-2 rounded-full border border-hair-strong bg-fill px-5 py-3 text-[15px] font-semibold text-text transition hover:-translate-y-0.5 hover:border-hair-strong hover:bg-fill-strong active:translate-y-0",
   small:
     "inline-flex items-center justify-center gap-1.5 rounded-full bg-accent px-4 py-2 text-[13px] font-semibold text-on-accent transition hover:bg-accent-strong",
 };
 
 const LINKS = [
-  ["Video", "/#video"],
+  ["Tour", "/#tour"],
   ["Features", "/#features"],
   ["Companion", "/#companion"],
   ["FAQ", "/#faq"],
@@ -79,15 +80,19 @@ export function Nav() {
           ))}
         </ul>
         <div className="ml-auto hidden items-center gap-2 md:flex">
-          <a href={APP_URL} className="rounded-full px-4 py-2 text-[14px] font-medium text-text transition hover:bg-white/[0.06]">
+          <ThemeToggle />
+          <a href={APP_URL} className="rounded-full px-4 py-2 text-[14px] font-medium text-text transition hover:bg-fill-strong">
             Sign in
           </a>
           <a href={DOWNLOAD_PAGE} className={btn.small}>
             <DownloadIcon width={16} height={16} /> Download
           </a>
         </div>
+        <span className="ml-auto md:hidden">
+          <ThemeToggle />
+        </span>
         <button
-          className="ml-auto grid h-10 w-10 place-items-center rounded-full text-text hover:bg-white/[0.06] md:hidden"
+          className="grid h-10 w-10 place-items-center rounded-full text-text hover:bg-fill-strong md:hidden"
           onClick={() => setOpen(!open)}
           aria-expanded={open}
           aria-label={open ? "Close menu" : "Open menu"}
@@ -102,7 +107,7 @@ export function Nav() {
           <ul className="space-y-1">
             {LINKS.map(([label, href]) => (
               <li key={href}>
-                <a href={href} onClick={() => setOpen(false)} className="block rounded-xl px-3 py-3 text-[16px] text-text hover:bg-white/[0.05]">
+                <a href={href} onClick={() => setOpen(false)} className="block rounded-xl px-3 py-3 text-[16px] text-text hover:bg-fill-strong">
                   {label}
                 </a>
               </li>
@@ -119,6 +124,51 @@ export function Nav() {
         </div>
       )}
     </header>
+  );
+}
+
+/** Sun / moon: switches between light and dark (the choice is remembered). */
+function ThemeToggle() {
+  const [, theme, set] = useTheme();
+  const light = theme === "light";
+  return (
+    <button
+      onClick={() => set(light ? "dark" : "light")}
+      className="grid h-10 w-10 place-items-center rounded-full text-muted transition hover:bg-fill-strong hover:text-text"
+      aria-label={light ? "Switch to the dark theme" : "Switch to the light theme"}
+      title={light ? "Dark theme" : "Light theme"}
+    >
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {light ? (
+          <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />
+        ) : (
+          <>
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" />
+          </>
+        )}
+      </svg>
+    </button>
+  );
+}
+
+/** System / light / dark, in the footer. */
+function ThemeChoiceControl() {
+  const [choice, , set] = useTheme();
+  return (
+    <div className="inline-flex rounded-full border border-hair p-0.5" role="radiogroup" aria-label="Theme">
+      {(["system", "light", "dark"] as const).map((c) => (
+        <button
+          key={c}
+          role="radio"
+          aria-checked={choice === c}
+          onClick={() => set(c)}
+          className={`rounded-full px-3 py-1 text-[12px] capitalize transition ${choice === c ? "bg-fill-strong text-text" : "text-muted hover:text-text"}`}
+        >
+          {c}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -162,9 +212,12 @@ export function Footer() {
           ["Source code", REPO_URL],
         ])}
       </div>
-      <div className="mx-auto max-w-7xl border-t border-line px-4 py-6 text-[12px] leading-relaxed text-muted sm:px-6">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 border-t border-line px-4 py-6 text-[12px] leading-relaxed text-muted sm:px-6">
+        <ThemeChoiceControl />
+        <span className="max-w-3xl">
         © {new Date().getFullYear()} Kronos Flight. Not affiliated with Microsoft, Asobo Studio or Laminar Research. Microsoft Flight Simulator and X-Plane are trademarks of their
         respective owners.
+        </span>
       </div>
     </footer>
   );

@@ -4,7 +4,8 @@ import { useReveal } from "../shared/reveal";
 import { detectOs, type Os } from "../shared/releases";
 import { Features } from "./Features";
 import { Hero } from "./Hero";
-import { SpotVideo, ThemeCompare } from "./Media";
+import { ThemeCompare } from "./Media";
+import { ScrollStory } from "./ScrollStory";
 import { Companion, DownloadCta, Faq, Free, Steps } from "./Sections";
 
 export function Home() {
@@ -14,7 +15,7 @@ export function Home() {
   return (
     <Page>
       <Hero />
-      <SpotVideo />
+      <ScrollStory />
       <Features />
       <Companion />
       <ThemeCompare />

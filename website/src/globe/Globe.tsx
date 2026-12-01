@@ -113,6 +113,11 @@ export function Globe({ className = "" }: { className?: string }) {
 
       // Atmosphere and the dark body of the globe
       const glow = ctx.createRadialGradient(c, c, R * 0.92, c, c, R * 1.32);
+      // Light theme: a pale globe with dark land dots and deeper blue routes.
+      const light = document.documentElement.dataset.theme === "light";
+      const C = light
+        ? { body0: "#f4f7fb", body1: "#dfe6f0", edge: "rgba(15,23,42,0.10)", dot: "#1e293b", dotA: 0.1, dotB: 0.55, route: "rgba(37,99,235,0.28)", trail: "37,99,235", head: "rgba(37,99,235,0.85)", core: "rgba(255,255,255,1)", port: "178,106,0" }
+        : { body0: "#1b1b20", body1: "#0d0d10", edge: "rgba(255,255,255,0.07)", dot: "#d9dbe2", dotA: 0.18, dotB: 0.72, route: "rgba(59,130,246,0.16)", trail: "125,185,255", head: "rgba(125,185,255,0.8)", core: "rgba(255,255,255,0.95)", port: "245,184,46" };
       glow.addColorStop(0, "rgba(59,130,246,0.20)");
       glow.addColorStop(0.35, "rgba(59,130,246,0.07)");
       glow.addColorStop(1, "rgba(59,130,246,0)");
@@ -121,13 +126,13 @@ export function Globe({ className = "" }: { className?: string }) {
       ctx.arc(c, c, R * 1.32, 0, Math.PI * 2);
       ctx.fill();
       const body = ctx.createRadialGradient(c - R * 0.35, c - R * 0.45, R * 0.1, c, c, R);
-      body.addColorStop(0, "#1b1b20");
-      body.addColorStop(1, "#0d0d10");
+      body.addColorStop(0, C.body0);
+      body.addColorStop(1, C.body1);
       ctx.fillStyle = body;
       ctx.beginPath();
       ctx.arc(c, c, R, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.07)";
+      ctx.strokeStyle = C.edge;
       ctx.lineWidth = 1 * dpr;
       ctx.stroke();
 
@@ -136,8 +141,8 @@ export function Globe({ className = "" }: { className?: string }) {
       for (const v of DOTS) {
         const [x, y, z] = rot(v);
         if (z <= 0.02) continue;
-        ctx.globalAlpha = 0.18 + 0.72 * z;
-        ctx.fillStyle = "#d9dbe2";
+        ctx.globalAlpha = C.dotA + C.dotB * z;
+        ctx.fillStyle = C.dot;
         ctx.fillRect(c + x * R - ds / 2, c - y * R - ds / 2, ds, ds);
       }
       ctx.globalAlpha = 1;
@@ -157,12 +162,12 @@ export function Globe({ className = "" }: { className?: string }) {
         const q = proj(v, 0);
         if (q.hidden || q.z < 0.05) continue;
         const pulse = (((clock * 0.6 + v[0] * 3) % 1) + 1) % 1;
-        ctx.strokeStyle = `rgba(245,184,46,${0.5 * (1 - pulse)})`;
+        ctx.strokeStyle = `rgba(${C.port},${0.5 * (1 - pulse)})`;
         ctx.lineWidth = 1.2 * dpr;
         ctx.beginPath();
         ctx.arc(q.x, q.y, (2 + pulse * 7) * dpr, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = "#f5b82e";
+        ctx.fillStyle = `rgb(${C.port})`;
         ctx.beginPath();
         ctx.arc(q.x, q.y, 1.8 * dpr, 0, Math.PI * 2);
         ctx.fill();
@@ -172,7 +177,7 @@ export function Globe({ className = "" }: { className?: string }) {
       for (const a of ARCS) {
         const pts = a.pts.map((s) => proj(s.p, s.alt));
         ctx.lineWidth = 1 * dpr;
-        ctx.strokeStyle = "rgba(59,130,246,0.16)";
+        ctx.strokeStyle = C.route;
         ctx.beginPath();
         let pen = false;
         for (const q of pts) {
@@ -195,7 +200,7 @@ export function Globe({ className = "" }: { className?: string }) {
           const p1 = pts[i + 1];
           if (p0.hidden || p1.hidden) continue;
           const f = (i - tail) / Math.max(1, head - tail);
-          ctx.strokeStyle = `rgba(125,185,255,${0.08 + 0.85 * f})`;
+          ctx.strokeStyle = `rgba(${C.trail},${0.08 + 0.85 * f})`;
           ctx.lineWidth = (0.8 + 1.6 * f) * dpr;
           ctx.beginPath();
           ctx.moveTo(p0.x, p0.y);
@@ -205,8 +210,8 @@ export function Globe({ className = "" }: { className?: string }) {
         const h = pts[head];
         if (!h.hidden) {
           const g = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 9 * dpr);
-          g.addColorStop(0, "rgba(255,255,255,0.95)");
-          g.addColorStop(0.25, "rgba(125,185,255,0.8)");
+          g.addColorStop(0, C.core);
+          g.addColorStop(0.25, C.head);
           g.addColorStop(1, "rgba(59,130,246,0)");
           ctx.fillStyle = g;
           ctx.beginPath();
@@ -267,8 +272,12 @@ export function Globe({ className = "" }: { className?: string }) {
 
     if (reduce) draw();
     else raf = requestAnimationFrame(frame);
+    // Theme switch: redraw at once (matters when the globe stands still).
+    const themeWatch = new MutationObserver(() => draw());
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => {
       cancelAnimationFrame(raf);
+      themeWatch.disconnect();
       ro.disconnect();
       io.disconnect();
       canvas.removeEventListener("pointerdown", down);

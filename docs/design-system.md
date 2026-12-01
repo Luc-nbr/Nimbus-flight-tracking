@@ -156,9 +156,23 @@ white transparency; text over banner photos stays white. Status text in the
 status bar is darkened on light (`--status-shade`). Switching theme also
 swaps a dark map for the light one and back; satellite and terrain stay.
 
-Website media: below the hero, the promo spot (`public/media/`, WebM first,
-MP4 fallback, poster image) plays muted when it scrolls into view and pauses
-when it leaves (not by itself with reduced motion). After the companion
-section, "Dark or light" compares the same flight in both themes with a
-draggable divider (arrow keys via a hidden range input) that sweeps once on
-its own.
+Website tour (`home/ScrollStory.tsx`): below the hero a pinned section
+(about 6 screens of scroll) plays the promo animation as you scroll; the
+scroll position is the timeline, so scrolling back plays it backwards. Four
+scenes: the app screen tilting in ("It logs itself"), the flight profile
+drawing with the aircraft, T/C, T/D and the status pill (SimBrief), the
+landing gauge and counter, and the team leaderboard. Step buttons (Track,
+Plan, Land, Compete) show progress and jump to a scene. The hero reacts too:
+text rises and fades, the globe grows and turns, the floating cards move at
+different speeds. With reduced motion nothing is pinned or moved: the scenes
+are stacked, finished. After the companion section, "Dark or light" compares
+the same flight in both themes with a draggable divider.
+
+Website themes: dark and light, following the visitor's system setting
+unless they pick one (sun/moon button in the menu; System / Light / Dark in
+the footer; `shared/theme.ts`, stored as `kronos.site-theme`). An inline
+script in each page's head sets `data-theme` before the first paint. Light
+values in `website/src/styles.css`; lines and fills use `border-hair`,
+`bg-fill` and friends, never fixed white transparency; app screenshots swap
+with `.only-dark` / `.only-light`; the globe redraws with a pale sphere and
+dark land dots.

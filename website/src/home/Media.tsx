@@ -3,52 +3,6 @@ import { Heading } from "../shared/Layout";
 import { reduced } from "./bits";
 
 /**
- * The promo spot: plays muted when it scrolls into view and pauses when it
- * leaves (not by itself with reduced motion), with the browser's controls.
- */
-export function SpotVideo() {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const v = ref.current;
-    if (!v || reduced() || !("IntersectionObserver" in window)) return;
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (e.isIntersecting) void v.play().catch(() => {});
-        else v.pause();
-      },
-      { threshold: 0.45 },
-    );
-    io.observe(v);
-    return () => io.disconnect();
-  }, []);
-
-  return (
-    <section id="video" className="relative mx-auto max-w-6xl px-4 pb-8 pt-20 sm:px-6 sm:pt-24">
-      <Heading eyebrow="See it fly" title="Kronos Flight in 26 seconds." center />
-      <div className="reveal relative mt-12" style={{ ["--delay" as string]: "120ms" }}>
-        <div className="pointer-events-none absolute -inset-10 -z-10 rounded-[48px] opacity-70 blur-3xl" style={{ background: "radial-gradient(ellipse at center, rgb(59 130 246 / 0.32), transparent 70%)" }} aria-hidden />
-        <div className="overflow-hidden rounded-[28px] border border-white/10 bg-black shadow-[0_50px_120px_-30px_rgb(0_0_0/0.9)]">
-          <video
-            ref={ref}
-            className="block aspect-video w-full"
-            poster="/media/spot-poster.webp"
-            muted
-            loop
-            playsInline
-            controls
-            preload="metadata"
-            aria-label="Promo video: Kronos Flight logs your flight, shows the route with top of climb and descent, measures your landing and compares you with friends."
-          >
-            <source src="/media/kronos-flight-spot.webm" type="video/webm" />
-            <source src="/media/kronos-flight-spot.mp4" type="video/mp4" />
-          </video>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/**
  * The same flight in the dark and the light theme: drag (or use the arrow
  * keys) to compare. Sweeps once by itself when it scrolls into view.
  */
@@ -98,7 +52,7 @@ export function ThemeCompare() {
       </Heading>
       <div
         ref={box}
-        className="reveal relative mt-12 aspect-[16/10] w-full cursor-ew-resize touch-pan-y select-none overflow-hidden rounded-[28px] border border-white/10 shadow-[0_50px_120px_-30px_rgb(0_0_0/0.9)]"
+        className="reveal relative mt-12 aspect-[16/10] w-full cursor-ew-resize touch-pan-y select-none overflow-hidden rounded-[28px] border border-hair-strong shadow-[0_50px_120px_-30px_var(--shadow)]"
         onPointerDown={(e) => {
           dragging.current = touched.current = true;
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -118,7 +72,7 @@ export function ThemeCompare() {
           loading="lazy"
         />
         <div className="pointer-events-none absolute inset-y-0 w-[2px] -translate-x-1/2 bg-white shadow-[0_0_20px_rgb(59_130_246/0.9)]" style={{ left: `${pos}%` }} aria-hidden>
-          <span className="absolute left-1/2 top-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-[#0b1220] shadow-[0_10px_30px_rgb(0_0_0/0.5)]">
+          <span className="absolute left-1/2 top-1/2 grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-[#0b1220] shadow-[0_10px_30px_var(--shadow)]">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <path d="m9 6-6 6 6 6M15 6l6 6-6 6" />
             </svg>

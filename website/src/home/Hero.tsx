@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Globe } from "../globe/Globe";
 import { btn } from "../shared/Layout";
 import { CheckIcon, osIcon } from "../shared/icons";
 import { OS_NAME, detectOs, type Os } from "../shared/releases";
 import { APP_URL, DOWNLOAD_PAGE } from "../shared/site";
-import { FriendCard, LandingCard, LiveCard } from "./bits";
+import { FriendCard, LandingCard, LiveCard, reduced } from "./bits";
 
 const SIMS = ["MSFS 2020", "MSFS 2024", "X-Plane 11", "X-Plane 12", "SimBrief", "VATSIM", "IVAO"];
 
@@ -13,6 +13,26 @@ export function Hero() {
   useEffect(() => setOs(detectOs()), []);
   const Icon = osIcon[os];
   const d = (ms: number) => ({ animationDelay: `${ms}ms` });
+  // Scroll depth: 0 at the top, 1 one screen further. Off with reduced motion.
+  const [q, setQ] = useState(0);
+  useEffect(() => {
+    if (reduced()) return;
+    let raf = 0;
+    const on = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        setQ(Math.min(1, Math.max(0, window.scrollY / window.innerHeight)));
+      });
+    };
+    on();
+    window.addEventListener("scroll", on, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", on);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+  const depth = (y: number, extra = ""): CSSProperties => ({ transform: `translate3d(0, ${q * y}px, 0) ${extra}`, willChange: "transform" });
 
   return (
     <section className="relative isolate overflow-hidden pt-28 sm:pt-32">
@@ -30,8 +50,8 @@ export function Hero() {
       />
 
       <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-6">
-        <div className="relative z-10 text-center lg:text-left">
-          <p className="rise inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[13px] text-muted" style={d(0)}>
+        <div className="relative z-10 text-center lg:text-left" style={{ ...depth(-90), opacity: 1 - q * 1.1 }}>
+          <p className="rise inline-flex items-center gap-2 rounded-full border border-hair-strong bg-fill px-3.5 py-1.5 text-[13px] text-muted" style={d(0)}>
             <span className="h-1.5 w-1.5 rounded-full bg-good" aria-hidden />
             Free for MSFS 2020 / 2024 and X-Plane 11 / 12
           </p>
@@ -62,10 +82,18 @@ export function Hero() {
         </div>
 
         <div className="rise relative mx-auto w-full max-w-[620px]" style={d(200)}>
-          <Globe />
-          <LiveCard className="float absolute left-[-2%] top-[6%] hidden sm:block" style={{ ["--dur" as string]: "8s" }} />
-          <LandingCard className="float absolute bottom-[12%] right-[-2%] hidden sm:block" style={{ ["--dur" as string]: "7s", ["--delay" as string]: "-2s" }} />
-          <FriendCard className="float absolute bottom-[0%] left-[6%] hidden md:flex" style={{ ["--dur" as string]: "9s", ["--delay" as string]: "-4s" }} />
+          <div style={depth(70, `scale(${1 + q * 0.18}) rotate(${q * -8}deg)`)}>
+            <Globe />
+          </div>
+          <div className="absolute left-[-2%] top-[6%] hidden sm:block" style={depth(-170)}>
+            <LiveCard className="float" style={{ ["--dur" as string]: "8s" }} />
+          </div>
+          <div className="absolute bottom-[12%] right-[-2%] hidden sm:block" style={depth(-60)}>
+            <LandingCard className="float" style={{ ["--dur" as string]: "7s", ["--delay" as string]: "-2s" }} />
+          </div>
+          <div className="absolute bottom-[0%] left-[6%] hidden md:block" style={depth(-240)}>
+            <FriendCard className="float" style={{ ["--dur" as string]: "9s", ["--delay" as string]: "-4s" }} />
+          </div>
         </div>
       </div>
 
@@ -75,7 +103,7 @@ export function Hero() {
         <div className="relative mt-5 overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_12%,#000_88%,transparent)]">
           <ul className="flex w-max gap-14" style={{ animation: "marquee 38s linear infinite" }} aria-label="Supported simulators and services">
             {[...SIMS, ...SIMS].map((s, i) => (
-              <li key={i} aria-hidden={i >= SIMS.length} className="display whitespace-nowrap text-[18px] font-medium text-white/45">
+              <li key={i} aria-hidden={i >= SIMS.length} className="display whitespace-nowrap text-[18px] font-medium text-[var(--marquee)]">
                 {s}
               </li>
             ))}

@@ -44,19 +44,21 @@ export function Companion() {
 
         <div className="reveal relative [perspective:1600px]" style={{ ["--delay" as string]: "120ms" }}>
           {/* Browser window */}
-          <div className="relative origin-left rounded-2xl border border-white/10 bg-[#121215] shadow-[0_40px_120px_-30px_rgb(0_0_0/0.9)] transition-transform duration-700 [transform:rotateY(-9deg)_rotateX(3deg)] hover:[transform:rotateY(-3deg)_rotateX(1deg)]">
-            <div className="flex items-center gap-2 border-b border-white/[0.06] px-4 py-3">
+          <div className="relative origin-left rounded-2xl border border-hair-strong bg-[var(--window)] shadow-[0_40px_120px_-30px_var(--shadow)] transition-transform duration-700 [transform:rotateY(-9deg)_rotateX(3deg)] hover:[transform:rotateY(-3deg)_rotateX(1deg)]">
+            <div className="flex items-center gap-2 border-b border-hair px-4 py-3">
               <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]" />
               <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
               <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
-              <span className="ml-3 flex-1 truncate rounded-md bg-white/[0.05] px-3 py-1 text-[12px] text-muted">kronosflight.nl/app/#/flights/kl1701</span>
+              <span className="ml-3 flex-1 truncate rounded-md bg-fill-strong px-3 py-1 text-[12px] text-muted">kronosflight.nl/app/#/flights/kl1701</span>
             </div>
-            <img src="/shots/flight-live.webp" alt="A live flight from Amsterdam to Madrid in the Kronos Flight web companion" className="block w-full rounded-b-2xl" loading="lazy" width={1440} height={900} />
+            <img src="/shots/flight-live.webp" alt="A live flight from Amsterdam to Madrid in the Kronos Flight web companion" className="only-dark block w-full rounded-b-2xl" loading="lazy" width={1440} height={900} />
+            <img src="/shots/flight-live-light.webp" alt="A live flight from Amsterdam to Madrid in the Kronos Flight web companion, light theme" className="only-light block w-full rounded-b-2xl" loading="lazy" width={1440} height={900} />
           </div>
           {/* Phone */}
-          <div className="float absolute -bottom-10 -right-2 hidden w-[200px] rounded-[30px] border border-white/15 bg-[#0c0c0e] p-2 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)] sm:block lg:-right-6" style={{ ["--dur" as string]: "8s" }}>
+          <div className="float absolute -bottom-10 -right-2 hidden w-[200px] rounded-[30px] border border-hair-strong bg-[var(--window)] p-2 shadow-[0_30px_80px_-20px_var(--shadow)] sm:block lg:-right-6" style={{ ["--dur" as string]: "8s" }}>
             <div className="overflow-hidden rounded-[22px]">
-              <img src="/shots/panel-live.webp" alt="The live flight panel on a phone" className="block w-full" loading="lazy" width={392} height={524} />
+              <img src="/shots/panel-live.webp" alt="The live flight panel on a phone" className="only-dark block w-full" loading="lazy" width={392} height={524} />
+              <img src="/shots/panel-live-light.webp" alt="The live flight panel on a phone, light theme" className="only-light block w-full" loading="lazy" width={392} height={524} />
             </div>
           </div>
           <div className="float glass absolute -left-3 top-[12%] hidden items-center gap-2 rounded-full px-4 py-2 text-[13px] md:flex" style={{ ["--dur" as string]: "7s", ["--delay" as string]: "-3s" }}>
@@ -80,7 +82,7 @@ export function Steps() {
       <ol className="mt-14 grid gap-4 md:grid-cols-3">
         {steps.map(([t, d], i) => (
           <li key={t} className="reveal relative overflow-hidden rounded-3xl border border-line bg-card p-7" style={{ ["--delay" as string]: `${i * 110}ms` }}>
-            <span className="display pointer-events-none absolute right-5 top-3 text-[88px] font-bold leading-none text-white/[0.05]" aria-hidden>
+            <span className="display pointer-events-none absolute right-5 top-3 text-[88px] font-bold leading-none text-[var(--ghost)]" aria-hidden>
               {i + 1}
             </span>
             <span className="display grid h-10 w-10 place-items-center rounded-full bg-accent text-[15px] font-semibold text-on-accent">{i + 1}</span>

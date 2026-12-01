@@ -6,7 +6,7 @@ import { CountUp, reduced } from "./bits";
 function Card({ title, children, visual, className = "", delay = 0 }: { title: string; children: ReactNode; visual: ReactNode; className?: string; delay?: number }) {
   return (
     <article
-      className={`reveal group relative flex flex-col overflow-hidden rounded-3xl border border-line bg-gradient-to-b from-card-2 to-card p-6 transition-colors hover:border-white/15 sm:p-7 ${className}`}
+      className={`reveal group relative flex flex-col overflow-hidden rounded-3xl border border-line bg-gradient-to-b from-card-2 to-card p-6 transition-colors hover:border-hair-strong sm:p-7 ${className}`}
       style={{ ["--delay" as string]: `${delay}ms` }}
     >
       <div className="relative min-h-[170px] flex-1">{visual}</div>
@@ -48,7 +48,7 @@ function PhaseRail() {
   const pct = step < 0 ? 0 : (step / (PHASES.length - 1)) * 100;
   return (
     <div ref={ref} className="flex h-full flex-col justify-center">
-      <div className="relative mx-2 h-[3px] rounded-full bg-white/10">
+      <div className="relative mx-2 h-[3px] rounded-full bg-hair-strong">
         <div className="absolute inset-y-0 left-0 rounded-full transition-[width] duration-700 ease-out" style={{ width: `${pct}%`, background: "linear-gradient(90deg,#f5b82e,#4ade80,#38bdf8,#a78bfa,#2dd4bf)" }} />
       </div>
       <ol className="mt-5 grid grid-cols-4 gap-2 sm:grid-cols-8">
@@ -60,9 +60,9 @@ function PhaseRail() {
               key={name}
               className="rounded-xl border px-2 py-2.5 text-center text-[11px] font-semibold transition-all duration-500"
               style={{
-                borderColor: on ? `${color}55` : "rgb(255 255 255 / 0.06)",
-                background: on ? `${color}1a` : "rgb(255 255 255 / 0.02)",
-                color: on ? color : "#6b6b72",
+                borderColor: on ? `${color}55` : "var(--hair)",
+                background: on ? `${color}1a` : "var(--fill)",
+                color: on ? color : "var(--phase-off)",
                 boxShadow: now ? `0 0 24px -4px ${color}` : "none",
                 transform: now ? "translateY(-3px)" : "none",
               }}
@@ -106,12 +106,12 @@ function Gauge() {
             <stop offset="1" stopColor="#ef4444" />
           </linearGradient>
         </defs>
-        <path d="M18 100a82 82 0 0 1 164 0" stroke="rgb(255 255 255 / 0.07)" strokeWidth="14" fill="none" strokeLinecap="round" />
+        <path d="M18 100a82 82 0 0 1 164 0" stroke="var(--gauge-track)" strokeWidth="14" fill="none" strokeLinecap="round" />
         <path d="M18 100a82 82 0 0 1 164 0" stroke="url(#g-scale)" strokeWidth="6" fill="none" strokeLinecap="round" opacity="0.9" />
         <g style={{ transform: `rotate(${angle}deg)`, transformOrigin: "100px 100px", transition: "transform 1.6s cubic-bezier(.25,1.4,.5,1)" }}>
-          <path d="M100 100 L100 30" stroke="#f4f4f5" strokeWidth="3" strokeLinecap="round" />
+          <path d="M100 100 L100 30" stroke="var(--needle)" strokeWidth="3" strokeLinecap="round" />
         </g>
-        <circle cx="100" cy="100" r="7" fill="#f4f4f5" />
+        <circle cx="100" cy="100" r="7" fill="var(--needle)" />
       </svg>
       <div className="-mt-1 flex items-baseline gap-1.5">
         <CountUp to={-142} className="figures text-[28px] font-semibold text-good" />
@@ -143,7 +143,7 @@ function RouteTyping() {
   return (
     <div ref={ref} className="flex h-full flex-col justify-center gap-3">
       <div className="flex items-center gap-2 text-[12px] text-muted">
-        <span className="rounded-md bg-white/[0.06] px-2 py-1 font-semibold text-text">SimBrief</span> Latest plan imported
+        <span className="rounded-md bg-fill-strong px-2 py-1 font-semibold text-text">SimBrief</span> Latest plan imported
       </div>
       <div className="figures min-h-[72px] rounded-xl border border-line bg-black/30 p-3 text-[12.5px] leading-relaxed text-text/90">
         {route.slice(0, n)}
@@ -173,7 +173,7 @@ function ShotStack() {
         {skies.map((bg, i) => (
           <div
             key={i}
-            className="absolute inset-0 overflow-hidden rounded-xl border border-white/15 shadow-[0_18px_40px_-16px_rgb(0_0_0/0.8)] transition-transform duration-500 ease-out"
+            className="absolute inset-0 overflow-hidden rounded-xl border border-hair-strong shadow-[0_18px_40px_-16px_var(--shadow)] transition-transform duration-500 ease-out"
             style={{
               background: bg,
               transform: `rotate(${(i - 1) * 7}deg) translate(${(i - 1) * 10}px, ${Math.abs(i - 1) * 6}px)`,
@@ -211,7 +211,7 @@ function Leaderboard() {
         </span>
         <span className="flex gap-1">
           {["Hours", "Distance", "Landing"].map((t, i) => (
-            <span key={t} className={`rounded-full px-2.5 py-1 ${i === 0 ? "bg-white/[0.08] text-text" : ""}`}>
+            <span key={t} className={`rounded-full px-2.5 py-1 ${i === 0 ? "bg-fill-strong text-text" : ""}`}>
               {t}
             </span>
           ))}
@@ -222,7 +222,7 @@ function Leaderboard() {
           <li key={name} className="grid grid-cols-[18px_120px_1fr_70px] items-center gap-3 text-[13px]">
             <span className="figures text-muted">{i + 1}</span>
             <span className={`truncate ${name === "You" ? "font-semibold text-text" : "text-text/85"}`}>{name}</span>
-            <span className="h-2 overflow-hidden rounded-full bg-white/[0.06]">
+            <span className="h-2 overflow-hidden rounded-full bg-fill-strong">
               <span
                 className="block h-full origin-left rounded-full transition-transform duration-[1400ms] ease-out"
                 style={{ width: `${pct}%`, background: color, transform: on ? "scaleX(1)" : "scaleX(0)", transitionDelay: `${i * 120}ms` }}
@@ -289,7 +289,7 @@ function TrafficMap() {
 
 function StatsVisual() {
   const stat = (label: string, node: ReactNode) => (
-    <div className="rounded-xl border border-line bg-white/[0.02] p-3">
+    <div className="rounded-xl border border-line bg-fill p-3">
       <div className="text-[11px] text-muted">{label}</div>
       <div className="mt-1 text-[18px] font-semibold">{node}</div>
     </div>

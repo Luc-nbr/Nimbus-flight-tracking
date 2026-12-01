@@ -54,7 +54,7 @@ export function Download() {
 
           <div className="rise glass mx-auto mt-10 max-w-2xl rounded-3xl p-6 text-left sm:p-8" style={{ animationDelay: "300ms" }}>
             <div className="flex items-center gap-4">
-              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/[0.06]">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-fill-strong">
                 <Icon width={24} height={24} />
               </span>
               <div className="min-w-0">
@@ -78,7 +78,7 @@ export function Download() {
               {mine.length ? (
                 mine.map((a, i) => <AssetButton key={a.name} a={a} primary={i === 0} />)
               ) : rel.status === "loading" ? (
-                <div className="h-12 w-full animate-pulse rounded-full bg-white/[0.06] sm:w-64" />
+                <div className="h-12 w-full animate-pulse rounded-full bg-fill-strong sm:w-64" />
               ) : (
                 <a href={RELEASES_URL} className={`${btn.primary} w-full sm:w-auto`}>
                   <DownloadIcon width={18} height={18} /> See all releases on GitHub
@@ -98,7 +98,7 @@ export function Download() {
             {OSES.filter((o) => o !== os).map((o) => {
               const I = osIcon[o];
               return (
-                <button key={o} onClick={() => (setOs(o), history.replaceState(null, "", `#${o}`))} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-text hover:border-white/25">
+                <button key={o} onClick={() => (setOs(o), history.replaceState(null, "", `#${o}`))} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-text hover:border-hair-strong">
                   <I width={15} height={15} /> {OS_NAME[o]}
                 </button>
               );
@@ -157,7 +157,7 @@ export function Download() {
               ))}
             </ol>
           </div>
-          <div className="flex flex-col justify-center gap-4 rounded-2xl bg-white/[0.03] p-6">
+          <div className="flex flex-col justify-center gap-4 rounded-2xl bg-fill p-6">
             <p className="text-[15px] text-muted">Already have the app? Follow your flight and browse your logbook from any browser.</p>
             <TextLink href={APP_URL}>Open the web companion</TextLink>
             <TextLink href={RELEASES_URL}>All releases and release notes</TextLink>

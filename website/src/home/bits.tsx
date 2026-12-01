@@ -58,7 +58,7 @@ export function LiveCard({ className = "", style }: { className?: string; style?
       <div className="text-[12px] text-muted">PH-BXA · Boeing 737-800</div>
       <div className="mt-3 grid grid-cols-[auto_1fr_auto] items-center gap-3">
         <span className="display text-[17px] font-semibold">AMS</span>
-        <div className="relative h-[2px] rounded-full bg-white/15">
+        <div className="relative h-[2px] rounded-full bg-hair-strong">
           <div className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: "62%", animation: "trip 18s ease-in-out infinite alternate" }} />
           <PlaneIcon className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 text-text" style={{ left: "62%", animation: "trip-plane 18s ease-in-out infinite alternate" }} />
         </div>
@@ -102,7 +102,7 @@ export function FriendCard({ className = "", style }: { className?: string; styl
           ["L", "#a78bfa"],
           ["J", "#f5b82e"],
         ].map(([l, c]) => (
-          <span key={l} className="display grid h-8 w-8 place-items-center rounded-full border-2 border-[#18181b] text-[12px] font-semibold text-bg" style={{ background: c }}>
+          <span key={l} className="display grid h-8 w-8 place-items-center rounded-full border-2 border-[var(--card)] text-[12px] font-semibold text-bg" style={{ background: c }}>
             {l}
           </span>
         ))}

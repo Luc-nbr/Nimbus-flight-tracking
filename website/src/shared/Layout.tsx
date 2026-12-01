@@ -47,6 +47,7 @@ export const btn = {
 };
 
 const LINKS = [
+  ["Video", "/#video"],
   ["Features", "/#features"],
   ["Companion", "/#companion"],
   ["FAQ", "/#faq"],

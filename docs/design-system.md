@@ -155,3 +155,10 @@ read on white). Hairlines use `border-hair` / `border-hair-strong` /
 white transparency; text over banner photos stays white. Status text in the
 status bar is darkened on light (`--status-shade`). Switching theme also
 swaps a dark map for the light one and back; satellite and terrain stay.
+
+Website media: below the hero, the promo spot (`public/media/`, WebM first,
+MP4 fallback, poster image) plays muted when it scrolls into view and pauses
+when it leaves (not by itself with reduced motion). After the companion
+section, "Dark or light" compares the same flight in both themes with a
+draggable divider (arrow keys via a hidden range input) that sweeps once on
+its own.

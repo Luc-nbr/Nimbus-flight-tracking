@@ -142,6 +142,7 @@ const FAQ = [
   ["Do I need SimBrief?", "No. Flights are tracked without a plan. With your SimBrief username, Kronos Flight adds the route, schedule and top of climb and descent, and tells you if you are early or late."],
   ["Does it work with VATSIM and IVAO?", "Yes. You can show VATSIM and IVAO traffic on the map, and your flights are tracked the same way when you fly online."],
   ["What is the web companion?", "The same app in your browser at kronosflight.nl/app. Sign in to follow a flight live from your phone or laptop, browse your logbook, or open a flight someone shared. Tracking itself needs the desktop app."],
+  ["Is there a light theme?", "Yes. In Settings → Appearance you choose dark, light or follow your computer, and any accent colour on the colour wheel."],
   ["Can other people see my flights?", "Only if you want. Your profile and each flight can be public or private, and you can delete your account and all its data at any time in Settings."],
   [
     "Windows says the app is unrecognised. Is it safe?",

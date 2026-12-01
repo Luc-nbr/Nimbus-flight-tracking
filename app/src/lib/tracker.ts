@@ -143,7 +143,9 @@ export const tracker = {
   stopDemo: () => (hasTracker ? invoke("stop_demo") : Promise.resolve()),
   fetchSimbrief: async (username: string): Promise<FlightPlan | null> => {
     if (hasTracker) return invoke<FlightPlan | null>("fetch_simbrief", { username });
-    const res = await fetch(`https://www.simbrief.com/api/xml.fetcher.php?username=${encodeURIComponent(username)}&json=v2`);
+    // A SimBrief Pilot ID is all digits; anything else is a (Navigraph) username.
+    const key = /^\d+$/.test(username) ? "userid" : "username";
+    const res = await fetch(`https://www.simbrief.com/api/xml.fetcher.php?${key}=${encodeURIComponent(username)}&json=v2`);
     if (!res.ok) return null;
     const o = await res.json();
     if (!o?.origin?.icao_code) return null;

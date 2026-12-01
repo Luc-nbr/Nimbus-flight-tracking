@@ -78,7 +78,7 @@ export function ThreeDController() {
   }, [map, terrain3d]);
 
   const btn = (on: boolean) =>
-    `absolute right-[10px] z-10 grid h-[29px] w-[29px] cursor-pointer place-items-center rounded-lg border text-[11px] font-medium ${
+    `icon-pop press absolute right-[10px] z-10 grid h-[29px] w-[29px] cursor-pointer place-items-center rounded-lg border text-[11px] font-medium ${
       on ? "border-accent bg-accent text-accent-ink" : "border-hair bg-panel text-text hover:border-accent"
     }`;
   const current = BASE_MAPS.find((b) => b.id === basemap) ?? BASE_MAPS[0];
@@ -97,7 +97,7 @@ export function ThreeDController() {
           <LayersIcon width={15} height={15} />
         </button>
         {open && (
-          <div role="menu" aria-label="Map view" className="absolute bottom-[112px] right-[46px] z-20 w-44 rounded-xl border border-hair bg-panel/95 p-1.5 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md">
+          <div role="menu" aria-label="Map view" className="pop-enter absolute bottom-[112px] right-[46px] z-20 w-44 rounded-xl border border-hair bg-panel/95 p-1.5 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md">
             {BASE_MAPS.map((b) => (
               <button
                 key={b.id}

@@ -32,8 +32,8 @@ export function Panel({
   const [open, setOpen] = useState(true);
   const over = Boolean(hero);
   const icon = over
-    ? "pointer-events-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm hover:bg-black/55 hover:text-white"
-    : "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text";
+    ? "icon-pop pointer-events-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm hover:bg-black/55 hover:text-white"
+    : "icon-pop flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text";
   const header = (
     <header className={`flex items-start gap-1 px-4 pb-3 pt-4 ${over ? "pointer-events-none absolute inset-x-0 top-0 z-20 [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]" : ""}`}>
       <div className="min-w-0 flex-1">
@@ -43,7 +43,9 @@ export function Panel({
       </div>
       {actions && <div className={`flex items-center gap-1 ${over ? "pointer-events-auto [&_a]:bg-black/35 [&_a]:text-white/85 [&_a]:backdrop-blur-sm" : ""}`}>{actions}</div>}
       <button onClick={() => setOpen((o) => !o)} className={icon} aria-label={open ? "Collapse" : "Expand"}>
-        <ChevronUp width={16} height={16} className={open ? "" : "rotate-180"} />
+        <span className={`grid transition-[rotate] duration-200 ease-out ${open ? "" : "rotate-180"}`}>
+          <ChevronUp width={16} height={16} />
+        </span>
       </button>
       {onClose && (
         <button onClick={onClose} className={icon} aria-label="Close">
@@ -54,7 +56,7 @@ export function Panel({
   );
   return (
     <section
-      className={`pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl border border-hair bg-panel/95 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md ${width} max-md:!w-full ${className}`}
+      className={`panel-enter pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl border border-hair bg-panel/95 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md ${width} max-md:!w-full ${className}`}
     >
       {over ? (
         // The banner's faded lower part runs under the first data (negative margin), so it fades into it.
@@ -65,7 +67,7 @@ export function Panel({
       ) : (
         header
       )}
-      {open && <div className={`scroll-thin relative z-10 min-h-0 flex-1 overflow-y-auto px-3 pb-3 ${over ? "pt-1" : ""}`}>{children}</div>}
+      {open && <div className={`body-enter scroll-thin relative z-10 min-h-0 flex-1 overflow-y-auto px-3 pb-3 ${over ? "pt-1" : ""}`}>{children}</div>}
     </section>
   );
 }

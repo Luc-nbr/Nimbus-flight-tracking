@@ -8,39 +8,12 @@ import { setLayer } from "../../lib/networks";
 import { resetPrefs } from "../../lib/prefs";
 import { COMPANION_URL, DOWNLOAD_URL, WEB_URL } from "../../lib/supabase";
 import { hasTracker, useTrackerStatus } from "../../lib/tracker";
+import { checkForUpdate, installUpdate, useUpdater } from "../../lib/updater";
+import { openWelcome } from "../../lib/onboarding";
 import { Group, Msg, Row, StatusPill } from "./controls";
 
 const REPO = "luc-nbr/nimbus-flight-tracking";
 const REPO_URL = `https://github.com/${REPO}`;
-
-/** a > b for dotted version numbers. */
-function newer(a: string, b: string) {
-  const pa = a.split(".").map(Number);
-  const pb = b.split(".").map(Number);
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) > (pb[i] ?? 0);
-  }
-  return false;
-}
-
-type Update = { state: "checking" } | { state: "none" } | { state: "error" } | { state: "current"; latest: string } | { state: "available"; latest: string };
-
-function useUpdateCheck(): [Update, () => void] {
-  const [u, setU] = useState<Update>({ state: "checking" });
-  const check = () => {
-    setU({ state: "checking" });
-    fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } })
-      .then(async (r) => {
-        if (r.status === 404) return setU({ state: "none" });
-        if (!r.ok) throw new Error(String(r.status));
-        const latest = String((await r.json()).tag_name ?? "").replace(/^v/, "");
-        setU(newer(latest, __APP_VERSION__) ? { state: "available", latest } : { state: "current", latest });
-      })
-      .catch(() => setU({ state: "error" }));
-  };
-  useEffect(check, []);
-  return [u, check];
-}
 
 const CREDITS: [string, string, string][] = [
   ["OurAirports", "Airports (public domain)", "https://ourairports.com"],
@@ -56,8 +29,12 @@ const CREDITS: [string, string, string][] = [
 ];
 
 export function AboutPane() {
-  const [update, recheck] = useUpdateCheck();
+  const { update } = useUpdater();
   const status = useTrackerStatus();
+  const flying = Boolean(status?.flight);
+  useEffect(() => {
+    if (update.state === "idle") void checkForUpdate();
+  }, []);
   const qc = useQueryClient();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -118,30 +95,62 @@ export function AboutPane() {
 
       <Group title="Updates">
         {hasTracker ? (
-          <Row
-            label={
-              update.state === "available"
-                ? `Version ${update.latest} is available`
-                : update.state === "current"
-                  ? "You have the latest version"
-                  : update.state === "none"
-                    ? "No releases published yet"
-                    : update.state === "error"
-                      ? "Could not check for updates"
-                      : "Checking for updates…"
-            }
-            hint={update.state === "available" ? "Download it from the website and install it over this version; your settings and sign-in stay." : undefined}
-          >
-            {update.state === "available" ? (
-              <Button onClick={() => openLink(DOWNLOAD_URL)}>Download</Button>
-            ) : update.state === "current" ? (
-              <StatusPill tone="good">Up to date</StatusPill>
-            ) : (
-              <Button variant="secondary" disabled={update.state === "checking"} onClick={recheck}>
-                Check again
-              </Button>
+          <>
+            <Row
+              label={
+                update.state === "available"
+                  ? `Version ${update.version} is available`
+                  : update.state === "installing"
+                    ? `Installing version ${update.version}${update.progress === null ? "…" : ` · ${Math.round(update.progress * 100)}%`}`
+                    : update.state === "current"
+                      ? "You have the latest version"
+                      : update.state === "error"
+                        ? "Could not check for updates"
+                        : "Checking for updates…"
+              }
+              hint={
+                update.state === "available"
+                  ? flying
+                    ? "You can install it after this flight. The app restarts to finish."
+                    : "The app restarts to finish. Your settings and sign-in stay."
+                  : update.state === "error"
+                    ? `${update.message} You can also download the latest version from the website.`
+                    : "Kronos Flight checks for new versions when it starts and every few hours."
+              }
+            >
+              {update.state === "available" ? (
+                <Button disabled={flying} onClick={() => void installUpdate()}>
+                  Install and restart
+                </Button>
+              ) : update.state === "current" ? (
+                <div className="flex items-center gap-2">
+                  <StatusPill tone="good">Up to date</StatusPill>
+                  <Button variant="ghost" onClick={() => void checkForUpdate()}>
+                    Check again
+                  </Button>
+                </div>
+              ) : update.state === "error" ? (
+                <div className="flex items-center gap-2">
+                  <Button variant="ghost" onClick={() => openLink(DOWNLOAD_URL)}>
+                    Website
+                  </Button>
+                  <Button variant="secondary" onClick={() => void checkForUpdate()}>
+                    Check again
+                  </Button>
+                </div>
+              ) : (
+                <Button variant="secondary" disabled>
+                  Checking…
+                </Button>
+              )}
+            </Row>
+            {update.state === "available" && update.notes && (
+              <div className="pb-3">
+                <div className="mb-1 text-[12px] font-medium text-muted">What's new</div>
+                <p className="whitespace-pre-line text-[12px] leading-relaxed text-text">{update.notes}</p>
+              </div>
             )}
-          </Row>
+          </>
         ) : (
           <Row label="The web companion is always up to date" hint="The desktop app, which records your flights, checks for new versions here.">
             <StatusPill tone="good">Up to date</StatusPill>
@@ -162,6 +171,11 @@ export function AboutPane() {
         <Row label="Diagnostic information" hint="Version, platform and simulator status, to add to a bug report. Nothing personal.">
           <Button variant="secondary" onClick={() => void copy()}>
             Copy
+          </Button>
+        </Row>
+        <Row label="Setup wizard" hint="Simulator, SimBrief, screenshots, units, time and theme, step by step.">
+          <Button variant="secondary" onClick={openWelcome}>
+            Run again
           </Button>
         </Row>
         <Row label="Reset preferences" hint="Units, time, accent colour and map layers on this device. Your account and flights are not touched.">

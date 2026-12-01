@@ -93,7 +93,7 @@ function Search() {
         className="h-7 w-full rounded-sm border border-line bg-panel-2 pl-8 pr-3 text-body placeholder:text-muted/80 focus:border-accent focus:outline-none"
       />
       {open && results.length > 0 && (
-        <ul className="absolute left-0 right-0 top-9 z-50 overflow-hidden rounded-sm border border-line bg-panel shadow-2xl">
+        <ul className="pop-enter absolute left-0 right-0 top-9 z-50 overflow-hidden rounded-sm border border-line bg-panel shadow-2xl">
           {results.map((r) => (
             <li key={`${r.kind}-${r.id}`}>
               <button onClick={() => go(r)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-panel-2">
@@ -114,7 +114,7 @@ function Search() {
 function WindowButtons() {
   if (!hasTracker) return null;
   const w = getCurrentWindow();
-  const cls = "grid h-10 w-11 place-items-center text-muted hover:bg-panel-2 hover:text-text";
+  const cls = "icon-pop grid h-10 w-11 place-items-center text-muted hover:bg-panel-2 hover:text-text";
   return (
     <div className="flex">
       <button className={cls} onClick={() => void w.minimize()} aria-label="Minimize">

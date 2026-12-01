@@ -19,12 +19,12 @@ function Item({ to, label, icon: Icon, end }: (typeof ITEMS)[number]) {
       end={end}
       title={label}
       className={({ isActive }) =>
-        `relative grid h-11 w-full place-items-center max-md:h-full max-md:flex-1 ${isActive ? "text-text" : "text-muted hover:text-text"}`
+        `icon-pop relative grid h-11 w-full place-items-center max-md:h-full max-md:flex-1 ${isActive ? "text-text" : "text-muted hover:text-text"}`
       }
     >
       {({ isActive }) => (
         <>
-          {isActive && <span className="absolute bottom-2 left-0 top-2 w-[3px] bg-accent max-md:bottom-auto max-md:left-3 max-md:right-3 max-md:top-0 max-md:h-[3px] max-md:w-auto" />}
+          {isActive && <span className="nav-indicator absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full bg-accent max-md:bottom-auto max-md:left-3 max-md:right-3 max-md:top-0 max-md:h-[3px] max-md:w-auto" />}
           <Icon />
         </>
       )}
@@ -55,7 +55,7 @@ export function Sidebar({ status }: { status: TrackerStatus | null }) {
           <NavLink
             to={`/pilots/${profile.username}`}
             title="Your profile"
-            className="display grid h-9 w-9 place-items-center rounded-full border border-line bg-panel-2 text-[15px] uppercase text-accent hover:border-accent max-md:hidden"
+            className="press display grid h-9 w-9 place-items-center rounded-full border border-line bg-panel-2 text-[15px] uppercase text-accent hover:border-accent max-md:hidden"
           >
             {profile.username.slice(0, 1)}
           </NavLink>

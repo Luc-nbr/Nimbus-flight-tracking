@@ -90,7 +90,7 @@ export function ScreenshotPrompt() {
   return (
     <section
       aria-label="New screenshots"
-      className="pointer-events-auto absolute left-1/2 top-3 z-30 w-[440px] max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-hair bg-panel/95 p-4 shadow-[0_16px_48px_rgb(0_0_0/0.55)] backdrop-blur-md"
+      className="pop-enter pointer-events-auto absolute left-1/2 top-3 z-30 w-[440px] max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-hair bg-panel/95 p-4 shadow-[0_16px_48px_rgb(0_0_0/0.55)] backdrop-blur-md"
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">

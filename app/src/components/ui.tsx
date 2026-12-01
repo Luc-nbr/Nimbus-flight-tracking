@@ -74,7 +74,7 @@ export function Button({
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`display inline-flex h-9 items-center justify-center gap-2 rounded-md px-4 text-[13px] disabled:pointer-events-none disabled:opacity-40 ${styles} ${className}`}
+      className={`press display inline-flex h-9 items-center justify-center gap-2 rounded-md px-4 text-[13px] disabled:pointer-events-none disabled:opacity-40 ${styles} ${className}`}
     >
       {children}
     </button>

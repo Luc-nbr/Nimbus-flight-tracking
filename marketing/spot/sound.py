@@ -5,6 +5,9 @@ code (no samples, no licences), timed to the scenes in spot.html.
 
 Then mux it into the video (see README.md). Needs numpy only.
 
+No held pad: chords are short hits that decay every bar, so nothing drones.
+The effects are kept clean and mostly tonal (bells, pops, soft swishes).
+
 Music: D major, 150 BPM, 8th notes of 0.2 s. Each scene starts its own grid at
 its cut, so the beat always lands on the cut. Chords: D (logo, globe), Bm (main
 screen), G (SimBrief profile), A (landing), G-A (friends), D (end card).
@@ -133,36 +136,6 @@ def tick(f=2600, dur=0.03):
     return np.sin(2 * np.pi * f * t) * env(len(t), 0.0005, 0.006)
 
 
-def whoosh(dur=0.8, peak=0.5, f0=300, f1=6000):
-    """Filtered noise that swells to `peak` (fraction of dur) and falls away."""
-    n = rng.standard_normal(int(dur * SR))
-    k = int(peak * len(n))
-    up = sweep_lp(n[:k], f0, f1)
-    down = sweep_lp(n[k:], f1, f0 * 0.6)
-    s = np.concatenate([up, down])
-    s = s - sweep_lp(s, 120, 120)
-    t = np.arange(len(s)) / len(s)
-    shape = np.where(t < peak, (t / peak) ** 2.2, ((1 - t) / (1 - peak)) ** 1.4)
-    return s * shape
-
-
-def riser(dur=1.1):
-    n = rng.standard_normal(int(dur * SR))
-    s = sweep_lp(n, 250, 9000)
-    t = tt(dur)
-    tone = np.sin(2 * np.pi * np.cumsum(220 * 4 ** (t / dur)) / SR) * 0.25
-    shape = (t / dur) ** 2.5
-    return (s + tone) * shape
-
-
-def boom(dur=1.6):
-    t = tt(dur)
-    f = 38 + 50 * np.exp(-t / 0.08)
-    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.55)
-    noise = fft_filter(rng.standard_normal(len(t)), hi=900) * np.exp(-t / 0.12) * 0.5
-    return np.tanh(1.3 * (s + noise))
-
-
 # ---------------------------------------------------------------- the score
 CH = {  # pad voicing (midi), bass root (midi)
     "D": ([54, 57, 61, 64, 66], 38),
@@ -182,29 +155,35 @@ def chord_at(t):
     return name
 
 
-# Pad: detuned saws per chord, cross-faded, low-passed once at the end.
-pad = np.zeros((2, N))
-for i, (t0, c) in enumerate(CHORDS):
-    t1 = CHORDS[i + 1][0] if i + 1 < len(CHORDS) else DUR
-    a, b = max(0, t0 - 0.25), min(DUR, t1 + 0.35)
-    t = tt(b - a)
-    seg = np.zeros((2, len(t)))
-    for m in CH[c][0]:
-        for d, side in ((-0.09, 0), (0.0, None), (0.08, 1)):
-            f = hz(m) * 2 ** (d / 12)
-            saw = 2 * ((f * t + rng.random()) % 1) - 1
-            if side is None:
-                seg += saw * 0.5
-            else:
-                seg[side] += saw
-    fade = np.minimum(1, np.minimum(t / 0.35, (b - a - t) / 0.35))
-    seg *= np.clip(fade, 0, 1)
-    ia = int(a * SR)
-    pad[:, ia : ia + len(t)] += seg[:, : N - ia]
-pad = np.array([fft_filter(ch, lo=90, hi=1900) for ch in pad])
-gt = np.arange(N) / SR
-pad_level = np.interp(gt, [0, 1.2, 3.3, 7.0, 15.4, 16.2, 21.6, 22.0, 23.0, 24.6, 26.0], [0, 1.3, 1.15, 0.65, 0.45, 0.65, 0.55, 1.0, 0.85, 0.5, 0])
-pad *= pad_level * (1 + 0.06 * np.sin(2 * np.pi * 0.23 * gt))
+# Keys: soft chord hits that decay, on each chord change and every bar
+# (1.6 s), instead of a held pad, so nothing drones between the notes.
+def keys_chord(notes, dur=1.5, soft=1.0):
+    t = tt(dur)
+    s = np.zeros(len(t))
+    for m in notes:
+        f = hz(m)
+        s += (np.sin(2 * np.pi * f * t) + 0.18 * np.sin(4 * np.pi * f * t)) * np.exp(-t / (0.55 * soft))
+    att = np.minimum(1, t / 0.012)
+    return s * att / len(notes)
+
+
+KEYS = [  # (start, end, level)
+    (0.15, 3.3, 0.8),
+    (3.3, 7.0, 0.7),
+    (7.0, 15.4, 0.45),
+    (16.2, 21.6, 0.45),
+]
+for k0, k1, g in KEYS:
+    t0 = k0
+    while t0 < k1 - 0.05:
+        v = CH[chord_at(t0 + 0.01)][0]
+        add(t0, keys_chord(v), g, pan=-0.15, verb=0.35)
+        add(t0 + 0.012, keys_chord([m + 12 for m in v[1:4]], 1.0), g * 0.35, pan=0.2, verb=0.35)
+        nxt = [c for c, _ in CHORDS if t0 + 0.05 < c < t0 + 1.6]
+        t0 = nxt[0] if nxt and nxt[0] < k1 else t0 + 1.6
+# Landing tension: one quiet chord, then the touchdown. End card: one long hit.
+add(15.4, keys_chord(CH["A"][0], 1.0, 0.8), 0.35, verb=0.4)
+add(22.0, keys_chord(CH["D"][0] + [74, 78], 3.6, 2.6), 0.9, verb=0.6)
 
 # Section grids: (start, end, kick every n 8ths or 0, hats, claps)
 SECTIONS = [
@@ -226,9 +205,9 @@ for s0, s1, kevery, hats, claps in SECTIONS:
             n = min(N - i, int(0.35 * SR))
             duck[i : i + n] = np.minimum(duck[i : i + n], 1 - 0.45 * np.exp(-np.arange(n) / SR / 0.1))
         if hats and k % 2 == 1:
-            add(t0, hat(), 0.12 if k % 4 == 3 else 0.08, pan=0.25)
+            add(t0, hat(), 0.07 if k % 4 == 3 else 0.045, pan=0.25)
         if claps and k % 4 == 2:
-            add(t0, clap(), 0.22, verb=0.4)
+            add(t0, clap(), 0.13, verb=0.2)
         k += 1
 
 # Bass: 8th pulses on the chord root while the drums play, sidechained.
@@ -245,21 +224,19 @@ for s0, s1, *_ in SECTIONS:
         bass[i : i + len(t)] += s[: N - i] * (1.0 if k % 2 == 0 else 0.7)
         k += 1
 # Held bass note under the landing tension, and the final chord.
-for t0, d, m in ((15.4, 0.8, 33), (22.0, 3.8, 26)):
+for t0, d, m in ((22.0, 2.2, 38),):
     t = tt(d)
-    s = np.sin(2 * np.pi * hz(m) * t) * np.minimum(1, t / 0.05) * np.exp(-t / (d * 0.6))
+    s = np.sin(2 * np.pi * hz(m) * t) * np.minimum(1, t / 0.02) * np.exp(-t / (d * 0.3))
     i = int(t0 * SR)
     bass[i : i + len(t)] += s[: N - i] * 0.9
 bass = np.tanh(1.5 * bass) * 0.3
 
-L += (pad[0] * 0.075 + bass) * duck
-R += (pad[1] * 0.075 + bass) * duck
-SEND_L += pad[0] * 0.03
-SEND_R += pad[1] * 0.03
+L += bass * duck
+R += bass * duck
 
 # Arpeggio: 8ths from the globe to the end card, with a dotted-8th echo.
 PATTERN = [0, 2, 4, 1, 3, 4, 2, 5]
-ARP = [(3.4, 7.0, 0.11), (7.0, 11.4, 0.09), (11.4, 15.4, 0.1), (16.2, 18.8, 0.1), (18.8, 21.8, 0.11), (22.4, 25.2, 0.06)]
+ARP = [(3.4, 7.0, 0.14), (7.0, 11.4, 0.09), (11.4, 15.4, 0.1), (16.2, 18.8, 0.1), (18.8, 21.8, 0.11), (22.4, 25.2, 0.06)]
 for s0, s1, g in ARP:
     k = 0
     while s0 + k * STEP < s1 - 1e-6:
@@ -276,77 +253,85 @@ for s0, s1, g in ARP:
         k += 1
 
 # ---------------------------------------------------------------- sound effects
-# 1. Logo: the aircraft flies in (Doppler), lands in the cloud, letters appear.
-jet = whoosh(1.25, peak=0.85, f0=400, f1=5200)
-t = tt(1.25)
-whine = np.sin(2 * np.pi * np.cumsum(2100 - 500 * (t / 1.25) ** 2) / SR) * (t / 1.25) ** 2 * 0.12
-jet = jet + whine
-pans = np.linspace(-0.85, 0, len(jet))
-for part in range(10):  # pan the fly-by from left to centre in slices
-    a, b = part * len(jet) // 10, (part + 1) * len(jet) // 10
-    add(0.3 + a / SR, jet[a:b] * np.hanning(b - a) ** 0.05, 0.32, pan=pans[(a + b) // 2], verb=0.3)
-add(1.42, boom(1.2), 0.35, verb=0.3)
-add(1.45, bell(86, 2.5), 0.12, pan=0.1, verb=0.8)
-add(1.45, bell(81, 2.5), 0.09, pan=-0.1, verb=0.8)
+# Kept clean: mostly tonal, little noise, short tails, modest reverb.
+
+
+def swish(dur=0.5, f0=500, f1=2400):
+    """Soft air movement: band-limited noise, gentle swell, no harsh top."""
+    n = fft_filter(rng.standard_normal(int(dur * SR)), lo=f0, hi=f1)
+    t = np.arange(len(n)) / len(n)
+    return n * np.sin(np.pi * t) ** 2.5
+
+
+def glide(f0, f1, dur, tau=None):
+    t = tt(dur)
+    f = f0 * (f1 / f0) ** (t / dur)
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR)
+    return s * (np.exp(-t / tau) if tau else np.sin(np.pi * t / dur) ** 2) * np.minimum(1, t / 0.004)
+
+
+def thump(f=60, dur=0.5):
+    t = tt(dur)
+    fr = f + f * 0.8 * np.exp(-t / 0.03)
+    return np.sin(2 * np.pi * np.cumsum(fr) / SR) * np.exp(-t / 0.14) * np.minimum(1, t / 0.002)
+
+
+# 1. Logo: the aircraft flies in from the left, a soft bell as it settles.
+add(0.35, swish(1.15, 400, 2200), 0.1, pan=-0.6, verb=0.15)
+add(0.45, glide(900, 1300, 1.0), 0.035, pan=-0.4, verb=0.2)
+add(1.45, bell(86, 2.0), 0.1, pan=0.1, verb=0.5)
+add(1.45, bell(81, 2.0), 0.07, pan=-0.1, verb=0.5)
 for i, c in enumerate("KRONOS FLIGHT"):
     if c != " ":
-        add(1.3 + i * 0.045, tick(3200 + 120 * (i % 5)), 0.06, pan=-0.6 + i * 0.1, verb=0.4)
-add(2.3, riser(1.0), 0.16, verb=0.3)
+        add(1.3 + i * 0.045, tick(3000 + 100 * (i % 5)), 0.025, pan=-0.6 + i * 0.1, verb=0.2)
 
-# Scene changes: a whoosh peaking on every cut, a soft low thump on it.
+# Scene changes: a short, soft swish into every cut.
 for c in CUTS[:-1]:
-    add(c - 0.42, whoosh(0.75, peak=0.56), 0.16, pan=0.2, verb=0.35)
-    add(c, kick(0.3), 0.18)
+    add(c - 0.3, swish(0.45, 600, 2600), 0.07, pan=0.15, verb=0.15)
 
-# 3. Main window rises.
-add(7.1, whoosh(1.4, peak=0.55, f0=150, f1=2200), 0.14, verb=0.3)
+# 3. Main window rises: a low upward glide.
+add(7.1, glide(220, 330, 0.9), 0.05, verb=0.2)
 
 # 4. SimBrief profile: T/C and T/D chimes, the time pill pops.
-add(12.5, bell(81, 1.8), 0.13, pan=-0.3, verb=0.7)
-add(13.6, bell(78, 1.8), 0.13, pan=0.3, verb=0.7)
-add(14.05, pop(), 0.22, verb=0.3)
-add(14.08, bell(90, 1.2), 0.05, verb=0.6)
+add(12.5, bell(81, 1.5), 0.1, pan=-0.3, verb=0.5)
+add(13.6, bell(78, 1.5), 0.1, pan=0.3, verb=0.5)
+add(14.05, pop(), 0.12, verb=0.15)
 
-# 5. Landing: tension, touchdown thump and tyre chirp, the counter, "smooth".
-add(15.4, riser(0.8), 0.1)
-add(16.2, boom(1.0), 0.4, verb=0.25)
-chirp = fft_filter(rng.standard_normal(int(0.12 * SR)), lo=1800, hi=4500) * env(int(0.12 * SR), 0.002, 0.03)
-add(16.22, chirp, 0.18, pan=-0.15)
-add(16.29, chirp * 0.6, 0.14, pan=0.15)
-tc, k = 16.15, 0
-while tc < 17.4:  # counter ticks that slow down as the number settles
-    add(tc, tick(2200), 0.05, pan=0.2)
+# 5. Landing: touchdown thump, a few counter ticks, "smooth" chime.
+add(16.2, thump(55, 0.6), 0.45)
+tc, k = 16.2, 0
+while tc < 17.3:  # the counter, slowing down as the number settles
+    add(tc, tick(2000), 0.02, pan=0.2)
     k += 1
-    tc += 0.035 + 0.012 * k
-add(17.35, bell(86, 2.0), 0.11, verb=0.8)
-add(17.35, bell(90, 2.0), 0.07, verb=0.8)
+    tc += 0.06 + 0.02 * k
+add(17.35, bell(86, 1.6), 0.09, verb=0.5)
+add(17.35, bell(90, 1.6), 0.05, verb=0.5)
 
-# 6. Friends: one pop per leaderboard row, a swell as the bars fill.
+# 6. Friends: one pop per leaderboard row.
 for i in range(4):
-    add(19.3 + i * 0.15, pop(700 + 90 * i, 380 + 50 * i), 0.14, pan=-0.3 + 0.2 * i, verb=0.3)
-add(19.6, whoosh(1.6, peak=0.7, f0=200, f1=3000), 0.08, verb=0.3)
+    add(19.3 + i * 0.15, pop(700 + 90 * i, 380 + 50 * i), 0.09, pan=-0.3 + 0.2 * i, verb=0.15)
 
-# 7. End card: riser into the drop, impact, shimmer, call to action.
-add(20.9, riser(1.1), 0.22, verb=0.3)
-add(22.0, boom(2.2), 0.6, verb=0.5)
-for m, g, p in ((74, 0.16, 0), (78, 0.12, -0.3), (81, 0.12, 0.3), (86, 0.08, 0)):
-    add(22.0, bell(m, 3.5), g, pan=p, verb=0.9)
-add(23.25, pop(1000, 500), 0.2, verb=0.4)
-add(23.28, bell(93, 1.6), 0.05, verb=0.8)
+# 7. End card: a short tonal lift into the hit, a low thump, call to action.
+add(21.2, glide(300, 1200, 0.8), 0.04, verb=0.3)
+add(22.0, thump(48, 1.0), 0.55)
+for m, g, p in ((78, 0.07, -0.3), (81, 0.07, 0.3), (86, 0.05, 0)):
+    add(22.0, bell(m, 2.5), g, pan=p, verb=0.6)
+add(23.25, pop(1000, 500), 0.12, verb=0.2)
 
 # ---------------------------------------------------------------- reverb + master
 ir_t = tt(2.4)
 irs = []
 for _ in range(2):
-    ir = rng.standard_normal(len(ir_t)) * np.exp(-ir_t / 0.5)
+    ir = rng.standard_normal(len(ir_t)) * np.exp(-ir_t / 0.32)
     ir = fft_filter(ir, lo=200, hi=6500)
     ir[: int(0.02 * SR)] = 0
     irs.append(ir / np.sqrt(np.sum(ir**2)))
 size = 1 << int(np.ceil(np.log2(N + len(ir_t))))
 for send, ir, out in ((SEND_L, irs[0], L), (SEND_R, irs[1], R)):
     wet = np.fft.irfft(np.fft.rfft(send, size) * np.fft.rfft(ir, size), size)[:N]
-    out += wet * 0.55
+    out += wet * 0.4
 
+gt = np.arange(N) / SR
 fade = np.interp(gt, [0, 0.02, 24.6, 26.0], [0, 1, 1, 0])
 mix = np.stack([L, R]) * fade
 mix = np.tanh(mix * 1.2) / 1.2

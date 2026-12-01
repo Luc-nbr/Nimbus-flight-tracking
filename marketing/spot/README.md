@@ -16,8 +16,10 @@ dotted globe. Fonts come from the repository's node_modules (run `npm install`).
 
 `sound.py` makes the soundtrack from code (numpy only, no samples or licences):
 original music in D major at 150 BPM plus sound effects timed to the scenes
-(the aircraft flying into the logo, a whoosh on every cut, T/C and T/D chimes,
-the touchdown, the leaderboard rows, the end card). If you change the timing in
+(the aircraft flying into the logo, a soft swish on every cut, T/C and T/D
+chimes, the touchdown, the leaderboard rows, the end card). There is no held
+pad: chords are short hits that decay every bar, and the effects stay clean
+and mostly tonal. If you change the timing in
 `spot.html`, change the times in `sound.py` too.
 
 ```bash

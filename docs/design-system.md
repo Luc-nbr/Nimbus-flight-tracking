@@ -2,7 +2,7 @@
 
 Graphite cards floating over a darkened satellite map, one orange accent for
 everything that means "route", "progress" or "selected", amber for flight
-numbers. Lexend Exa for headings and airport codes, Geist for text, Geist Mono for figures. Few boxes:
+numbers. Lexend Exa for headings and airport codes, Lexend for text, Geist Mono for figures. Few boxes:
 related lines share one tile, separated by hairlines. Tokens live in
 `app/src/styles.css`; places that cannot read CSS variables (MapLibre paint,
 canvas icons, Recharts) use the same values from `app/src/lib/palette.ts`.
@@ -28,7 +28,7 @@ Components only use the semantic names.
 | `--airport` | `#c58fb4` | aerodrome markers |
 
 Type: Lexend Exa (variable, wide) for titles, buttons and large airport codes
-(`.display`, `.code`); Geist (variable) for text; Geist Mono for numbers,
+(`.display`, `.code`); Lexend (variable) for text; Geist Mono for numbers,
 times (`.tabular`) and pills. Scale 11 / 13.5 / 15 / 20 / 28 px.
 Labels are small and sentence case ("Scheduled", "Amsterdam"), never tracked caps.
 Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
@@ -100,7 +100,7 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
 ## Website (kronosflight.nl)
 
 `website/` shares the app's graphite and orange but uses wider type: headings
-in **Lexend Exa**, text in **Manrope**, figures in **JetBrains Mono**. Hero: a
+in **Lexend Exa**, text in **Lexend**, figures in **JetBrains Mono**. Hero: a
 canvas globe of land dots (Natural Earth 110m, `scripts/land-dots.mjs`) with
 lifted great-circle routes and glowing aircraft, draggable, still under
 reduced motion; floating glass cards (live flight, landing rate, friend)

@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
-import "@fontsource-variable/geist";
+import "@fontsource-variable/lexend";
 import "@fontsource-variable/geist-mono";
 import "@fontsource-variable/lexend-exa";
 import "./styles.css";

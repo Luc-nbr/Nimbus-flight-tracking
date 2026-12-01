@@ -3,7 +3,7 @@
 /*
  * Kronos Flight design tokens. Graphite cards over a darkened satellite map, one
  * orange accent for routes, progress and selection, amber for flight numbers.
- * Lexend Exa for headings and airport codes, Geist for text, Geist Mono for figures.
+ * Lexend Exa for headings and airport codes, Lexend for text, Geist Mono for figures.
  * JS-side copies (map, charts) live in src/lib/palette.ts. See docs/design-system.md.
  */
 :root {
@@ -58,8 +58,8 @@
   --color-vatsim: var(--t-vatsim);
   --color-ivao: var(--t-ivao);
   --color-ai: var(--t-ai);
-  --font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Lexend Exa Variable", "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Lexend Exa Variable", "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
   --text-micro: var(--fs-micro);
   --text-body: var(--fs-body);

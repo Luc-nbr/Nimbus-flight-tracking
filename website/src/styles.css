@@ -1,11 +1,11 @@
 @import "tailwindcss";
 @import "@fontsource-variable/lexend-exa";
-@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/lexend";
 @import "@fontsource-variable/jetbrains-mono";
 
 /*
  * Kronos Flight website. Same graphite and orange as the app, with wide
- * Lexend Exa headings, Manrope text and JetBrains Mono figures.
+ * Lexend Exa headings, Lexend text and JetBrains Mono figures.
  */
 :root {
   --bg: #0b0b0d;
@@ -39,7 +39,7 @@
   --color-good: var(--good);
   --color-sky: var(--sky);
   --font-display: "Lexend Exa Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 }
 

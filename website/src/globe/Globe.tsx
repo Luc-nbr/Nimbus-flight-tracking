@@ -113,9 +113,9 @@ export function Globe({ className = "" }: { className?: string }) {
 
       // Atmosphere and the dark body of the globe
       const glow = ctx.createRadialGradient(c, c, R * 0.92, c, c, R * 1.32);
-      glow.addColorStop(0, "rgba(255,107,61,0.20)");
-      glow.addColorStop(0.35, "rgba(255,107,61,0.07)");
-      glow.addColorStop(1, "rgba(255,107,61,0)");
+      glow.addColorStop(0, "rgba(59,130,246,0.20)");
+      glow.addColorStop(0.35, "rgba(59,130,246,0.07)");
+      glow.addColorStop(1, "rgba(59,130,246,0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
       ctx.arc(c, c, R * 1.32, 0, Math.PI * 2);
@@ -172,7 +172,7 @@ export function Globe({ className = "" }: { className?: string }) {
       for (const a of ARCS) {
         const pts = a.pts.map((s) => proj(s.p, s.alt));
         ctx.lineWidth = 1 * dpr;
-        ctx.strokeStyle = "rgba(255,107,61,0.16)";
+        ctx.strokeStyle = "rgba(59,130,246,0.16)";
         ctx.beginPath();
         let pen = false;
         for (const q of pts) {
@@ -195,7 +195,7 @@ export function Globe({ className = "" }: { className?: string }) {
           const p1 = pts[i + 1];
           if (p0.hidden || p1.hidden) continue;
           const f = (i - tail) / Math.max(1, head - tail);
-          ctx.strokeStyle = `rgba(255,135,95,${0.08 + 0.85 * f})`;
+          ctx.strokeStyle = `rgba(125,185,255,${0.08 + 0.85 * f})`;
           ctx.lineWidth = (0.8 + 1.6 * f) * dpr;
           ctx.beginPath();
           ctx.moveTo(p0.x, p0.y);
@@ -206,8 +206,8 @@ export function Globe({ className = "" }: { className?: string }) {
         if (!h.hidden) {
           const g = ctx.createRadialGradient(h.x, h.y, 0, h.x, h.y, 9 * dpr);
           g.addColorStop(0, "rgba(255,255,255,0.95)");
-          g.addColorStop(0.25, "rgba(255,135,95,0.8)");
-          g.addColorStop(1, "rgba(255,107,61,0)");
+          g.addColorStop(0.25, "rgba(125,185,255,0.8)");
+          g.addColorStop(1, "rgba(59,130,246,0)");
           ctx.fillStyle = g;
           ctx.beginPath();
           ctx.arc(h.x, h.y, 9 * dpr, 0, Math.PI * 2);
@@ -218,7 +218,7 @@ export function Globe({ className = "" }: { className?: string }) {
       // Rim light
       const rim = ctx.createRadialGradient(c, c, R * 0.8, c, c, R);
       rim.addColorStop(0, "rgba(0,0,0,0)");
-      rim.addColorStop(1, "rgba(255,107,61,0.10)");
+      rim.addColorStop(1, "rgba(59,130,246,0.10)");
       ctx.fillStyle = rim;
       ctx.beginPath();
       ctx.arc(c, c, R, 0, Math.PI * 2);

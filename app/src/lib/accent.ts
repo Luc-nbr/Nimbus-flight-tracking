@@ -9,7 +9,7 @@ import { palette } from "./palette";
 const KEY = "nimbus.accent";
 export const DEFAULT_ACCENT = palette.accent;
 
-export const ACCENT_PRESETS = ["#ff6b3d", "#f5b82e", "#4ade80", "#22d3ee", "#3b82f6", "#a78bfa", "#ec4899", "#f4f4f5"];
+export const ACCENT_PRESETS = ["#3b82f6", "#22d3ee", "#4ade80", "#f5b82e", "#ff6b3d", "#a78bfa", "#ec4899", "#f4f4f5"];
 
 export type Rgb = [number, number, number];
 

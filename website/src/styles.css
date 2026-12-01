@@ -15,9 +15,9 @@
   --line: rgb(255 255 255 / 0.08);
   --text: #f4f4f5;
   --muted: #9a9aa0;
-  --accent: #ff6b3d;
-  --accent-strong: #ff875f;
-  --on-accent: #1a0c06;
+  --accent: #3b82f6;
+  --accent-strong: #60a5fa;
+  --on-accent: #ffffff;
   --amber: #f5b82e;
   --good: #4ade80;
   --sky: #38bdf8;
@@ -57,7 +57,7 @@ body {
   overflow-x: hidden;
 }
 ::selection {
-  background: rgb(255 107 61 / 0.35);
+  background: rgb(59 130 246 / 0.35);
 }
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -87,7 +87,7 @@ body {
 
 /* Orange text with a soft sheen */
 .text-sheen {
-  background: linear-gradient(100deg, #ff6b3d 0%, #ffb08f 35%, #ff6b3d 55%, #f5b82e 100%);
+  background: linear-gradient(100deg, #3b82f6 0%, #93c5fd 35%, #38bdf8 60%, #22d3ee 100%);
   background-size: 220% 100%;
   -webkit-background-clip: text;
   background-clip: text;

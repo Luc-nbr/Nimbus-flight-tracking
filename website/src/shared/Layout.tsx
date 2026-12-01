@@ -1,13 +1,27 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowIcon, DownloadIcon, GithubIcon } from "./icons";
 import { APP_URL, DOWNLOAD_PAGE, REPO_URL } from "./site";
 
+/** The Kronos Flight mark: a cloud in blue to cyan with an aircraft cut out (same as the app, brand/logo-mark.svg). */
 export function Logo({ className = "h-7 w-7" }: { className?: string }) {
+  const id = useId().replace(/:/g, "");
   return (
-    <svg viewBox="0 0 32 32" className={className} aria-hidden="true" fill="none">
-      <path d="M3 23.5h26" stroke="var(--accent)" strokeWidth="2.5" />
-      <path d="M8.5 18.5 16 8l7.5 10.5" stroke="var(--accent)" strokeWidth="2.5" strokeLinejoin="miter" />
-      <path d="M13 18.5h6" stroke="var(--text)" strokeWidth="2.5" opacity="0.55" />
+    <svg viewBox="8 9 48 48" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`kf-g-${id}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#60a5fa" />
+          <stop offset="1" stopColor="#22d3ee" />
+        </linearGradient>
+        <mask id={`kf-m-${id}`}>
+          <rect x="0" y="0" width="64" height="64" fill="#fff" />
+          <path
+            d="M21.5 11.2 14 9.2 9.6 2.5H7.8l2.4 6.3-5 .1-1.8-2.2H2l1.2 4.3L2 15.3h1.4l1.8-2.2 5 .1-2.4 6.3h1.8l4.4-6.7 7.5-2c.6-.2.6-1.4 0-1.6z"
+            transform="translate(21 25) scale(1.05) rotate(-18 12 9)"
+            fill="#000"
+          />
+        </mask>
+      </defs>
+      <path d="M20 47 A9 9 0 0 1 20.04 29 A12 12 0 0 1 43.75 25.58 A9.5 9.5 0 0 1 45 47 Z" fill={`url(#kf-g-${id})`} mask={`url(#kf-m-${id})`} />
     </svg>
   );
 }

@@ -33,7 +33,7 @@ export function normalizeHex(text: string): string | null {
  * Arrow keys on the wheel move the hue (left/right) and saturation (up/down).
  */
 export function ColorWheel({ value, onChange, size = 168 }: { value: string; onChange: (hex: string) => void; size?: number }) {
-  const [hsv, setHsv] = useState<Hsv>(() => rgbToHsv(hexToRgb(value) ?? [255, 107, 61]));
+  const [hsv, setHsv] = useState<Hsv>(() => rgbToHsv(hexToRgb(value) ?? [59, 130, 246]));
   const [text, setText] = useState(value.toUpperCase());
   const wheel = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
@@ -144,10 +144,10 @@ export function ColorWheel({ value, onChange, size = 168 }: { value: string; onC
               className="tabular w-full min-w-0 bg-transparent text-body uppercase text-text focus:outline-none focus-visible:outline-none"
               aria-label="Hex colour code"
               aria-invalid={!valid}
-              placeholder="#FF6B3D"
+              placeholder="#3B82F6"
             />
           </div>
-          {!valid && <span className="mt-1 block text-[11px] text-bad">Use six hex digits, like #FF6B3D.</span>}
+          {!valid && <span className="mt-1 block text-[11px] text-bad">Use six hex digits, like #3B82F6.</span>}
         </label>
       </div>
     </div>

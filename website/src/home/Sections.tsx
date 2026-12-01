@@ -14,7 +14,7 @@ export function Companion() {
     <section id="companion" className="relative overflow-hidden border-y border-line bg-bg-2 py-24 sm:py-32">
       <div
         className="pointer-events-none absolute left-1/2 top-1/2 -z-0 h-[700px] w-[1100px] -translate-x-1/2 -translate-y-1/2 opacity-40 blur-3xl"
-        style={{ background: "radial-gradient(ellipse, rgb(255 107 61 / 0.18), transparent 60%)" }}
+        style={{ background: "radial-gradient(ellipse, rgb(59 130 246 / 0.18), transparent 60%)" }}
         aria-hidden
       />
       <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 sm:px-6 lg:grid-cols-[0.9fr_1.1fr]">
@@ -115,7 +115,7 @@ export function Free() {
 export function DownloadCta({ os }: { os: Os }) {
   return (
     <section className="mx-auto max-w-7xl px-4 py-24 sm:px-6 sm:py-32">
-      <div className="reveal relative overflow-hidden rounded-[32px] border border-accent/25 px-6 py-16 text-center sm:px-14 sm:py-20" style={{ background: "radial-gradient(120% 140% at 50% 0%, rgb(255 107 61 / 0.22), rgb(22 22 24) 60%)" }}>
+      <div className="reveal relative overflow-hidden rounded-[32px] border border-accent/25 px-6 py-16 text-center sm:px-14 sm:py-20" style={{ background: "radial-gradient(120% 140% at 50% 0%, rgb(59 130 246 / 0.22), rgb(22 22 24) 60%)" }}>
         <h2 className="display text-[32px] font-semibold leading-tight sm:text-[48px]">Ready for your next flight?</h2>
         <p className="mx-auto mt-4 max-w-xl text-[17px] text-muted">Download Kronos Flight, sign in, and your next flight is logged by itself.</p>
         <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">

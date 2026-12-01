@@ -81,9 +81,9 @@ fn page(ok: bool) -> String {
     };
     format!(
         r##"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Kronos Flight</title>
-<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0b0d;color:#f4f4f5;font:16px/1.5 system-ui,sans-serif}}
+<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#070c18;color:#f4f4f5;font:16px/1.5 system-ui,sans-serif}}
 main{{text-align:center;padding:24px}}h1{{font-size:22px;margin:16px 0 6px}}p{{color:#9a9aa0;margin:0}}</style></head>
-<body><main><svg width="44" height="44" viewBox="0 0 32 32" fill="none"><path d="M3 23.5h26" stroke="#ff6b3d" stroke-width="2.5"/><path d="M8.5 18.5 16 8l7.5 10.5" stroke="#ff6b3d" stroke-width="2.5"/><path d="M13 18.5h6" stroke="#f4f4f5" stroke-width="2.5" opacity=".55"/></svg>
+<body><main><svg width="56" height="56" viewBox="8 9 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient><mask id="m"><rect width="64" height="64" fill="#fff"/><path d="M21.5 11.2 14 9.2 9.6 2.5H7.8l2.4 6.3-5 .1-1.8-2.2H2l1.2 4.3L2 15.3h1.4l1.8-2.2 5 .1-2.4 6.3h1.8l4.4-6.7 7.5-2c.6-.2.6-1.4 0-1.6z" transform="translate(21 25) scale(1.05) rotate(-18 12 9)" fill="#000"/></mask></defs><path d="M20 47 A9 9 0 0 1 20.04 29 A12 12 0 0 1 43.75 25.58 A9.5 9.5 0 0 1 45 47 Z" fill="url(#g)" mask="url(#m)"/></svg>
 <h1>{title}</h1><p>{text}</p></main></body></html>"##
     )
 }

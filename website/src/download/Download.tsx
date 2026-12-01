@@ -42,7 +42,7 @@ export function Download() {
     <Page>
       <section className="relative isolate overflow-hidden pb-10 pt-32 sm:pt-40">
         <div className="hero-grid pointer-events-none absolute inset-0 -z-10" aria-hidden />
-        <div className="pointer-events-none absolute left-1/2 top-0 -z-10 h-[520px] w-[900px] -translate-x-1/2 rounded-full opacity-60 blur-3xl" style={{ background: "radial-gradient(ellipse, rgb(255 107 61 / 0.22), transparent 65%)" }} aria-hidden />
+        <div className="pointer-events-none absolute left-1/2 top-0 -z-10 h-[520px] w-[900px] -translate-x-1/2 rounded-full opacity-60 blur-3xl" style={{ background: "radial-gradient(ellipse, rgb(59 130 246 / 0.22), transparent 65%)" }} aria-hidden />
         <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
           <p className="rise text-[13px] font-semibold uppercase tracking-[0.2em] text-accent">Download</p>
           <h1 className="rise display mt-4 text-[38px] font-semibold leading-[1.05] sm:text-[56px]" style={{ animationDelay: "100ms" }}>

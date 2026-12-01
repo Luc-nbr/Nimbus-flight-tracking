@@ -1,6 +1,6 @@
 # Kronos Flight design system
 
-Graphite cards floating over a darkened satellite map, one orange accent for
+Graphite cards floating over a darkened satellite map, one blue accent for
 everything that means "route", "progress" or "selected", amber for flight
 numbers. Lexend Exa for headings and airport codes, Lexend for text, Geist Mono for figures. Few boxes:
 related lines share one tile, separated by hairlines. Tokens live in
@@ -20,7 +20,7 @@ Components only use the semantic names.
 | `--border` / `--divider` | `#3a3a3e` / `#2a2a2d` | edges and separators (used sparingly) |
 | `--foreground` | `#f4f4f5` | text |
 | `--muted-foreground` | `#9a9aa0` | labels and secondary text (6.9:1 on card) |
-| `--accent` | `#ff6b3d` (pilot's choice) | route lines, progress, selected/live card border, primary button. Set per computer in Settings → Appearance (`lib/accent.ts` derives `--accent-strong` and the text colour on it, and recolours map layers and charts) |
+| `--accent` | `#3b82f6` (pilot's choice) | route lines, progress, selected/live card border, primary button. Set per computer in Settings → Appearance (`lib/accent.ts` derives `--accent-strong` and the text colour on it, and recolours map layers and charts) |
 | `--highlight` | `#f5b82e` | flight numbers in headers, the route badge between two airports |
 | `--good` | `#4ade80` | soft landings, early arrivals |
 | `--destructive` / `--caution` | `#ef4444` / `#f59e0b` | aborted flights, hard landings / warnings |
@@ -43,8 +43,8 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
 - **Pill** (`.pill`): aircraft type, registration, simulator.
 - **Flight card** (`components/FlightCard.tsx`): airline monogram and flight
   number, pills on the right; city over a large airport code (IATA when known)
-  on both ends; `RouteProgress` between them (orange flown, grey to go, the
-  aircraft at the boundary). Live flights carry the orange border.
+  on both ends; `RouteProgress` between them (accent flown, grey to go, the
+  aircraft at the boundary). Live flights carry the accent border.
 - **Flight detail** (`pages/FlightDetail.tsx`): amber flight number in the
   header; one route tile (codes, route line, cities, flown and remaining);
   departure and arrival time tiles; Details, Landing, Filed route and Timeline
@@ -86,20 +86,20 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
   as you zoom in and a large airport is always drawn bigger.
 - Status (simulator connected, pilots flying) is a rounded chip with a round
   dot; no square outlined boxes.
-- Flight track: solid orange; filed route: dashed light grey; the selected or
+- Flight track: solid accent; filed route: dashed light grey; the selected or
   own aircraft white, other Kronos Flight traffic light grey.
 
 ## Checklist before shipping UI
 
 - Text contrast ≥ 4.5:1; meaning never by colour alone (labels next to colours).
 - Visible focus on every control; icon-only buttons have `aria-label`.
-- One primary (orange) action per panel; destructive actions separated and confirmed.
+- One primary (accent) action per panel; destructive actions separated and confirmed.
 - Live data shows its age; stale traffic is dropped after 5 minutes.
 - Tabular (mono) figures for every number so values do not jump.
 
 ## Website (kronosflight.nl)
 
-`website/` shares the app's graphite and orange but uses wider type: headings
+`website/` shares the app's graphite and blue but uses wider type: headings
 in **Lexend Exa**, text in **Lexend**, figures in **JetBrains Mono**. Hero: a
 canvas globe of land dots (Natural Earth 110m, `scripts/land-dots.mjs`) with
 lifted great-circle routes and glowing aircraft, draggable, still under
@@ -133,3 +133,14 @@ Colour wheel (`components/ColorWheel.tsx`): a 168px disc, hue around it
 centre to the edge, darkened by the brightness slider below; a white-ringed
 marker shows the colour. Next to it a hex field (with a swatch; red border and
 hint while the code is invalid). Arrow keys move hue and saturation.
+
+## Logo and brand colour
+
+The mark (`brand/logo-mark.svg`, `components/Logo.tsx`) is a cloud of three
+circles on a flat base with an aircraft cut out of it, climbing to the right,
+filled with a blue-to-cyan gradient (`#60a5fa` → `#22d3ee`). It is a fixed
+brand colour, not the pilot's accent. App icon: the mark on a rounded navy
+tile (`#0d1a36` → `#060a14`), `brand/app-icon.svg`; the Tauri icons are
+generated from `brand/app-icon-1024.png` with `npx tauri icon`.
+The default accent is blue `#3b82f6` (strong `#60a5fa`, white text on it), in
+the app and on the website; pilots can still pick their own accent.

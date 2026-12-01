@@ -12,7 +12,7 @@ export const palette = {
   border: "#3a3a3e",
   text: "#f4f4f5",
   muted: "#9a9aa0",
-  accent: "#ff6b3d", // routes, progress, selection
+  accent: "#3b82f6", // routes, progress, selection (blue, like the logo)
   highlight: "#f5b82e", // flight numbers, the route badge
   good: "#4ade80",
   caution: "#f59e0b",

@@ -8,7 +8,7 @@ import { Group, Row, Toggle } from "./controls";
 
 export function AppearancePane() {
   const accent = useAccent();
-  const rgb = hexToRgb(accent) ?? [255, 107, 61];
+  const rgb = hexToRgb(accent) ?? [59, 130, 246];
   const { basemap } = useLayers();
   const p = usePrefs();
 

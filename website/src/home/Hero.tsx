@@ -20,7 +20,7 @@ export function Hero() {
       <div className="hero-grid pointer-events-none absolute inset-0 -z-10" aria-hidden />
       <div
         className="pointer-events-none absolute -right-40 -top-40 -z-10 h-[720px] w-[720px] rounded-full opacity-60 blur-3xl"
-        style={{ background: "radial-gradient(circle, rgb(255 107 61 / 0.28), transparent 65%)" }}
+        style={{ background: "radial-gradient(circle, rgb(59 130 246 / 0.28), transparent 65%)" }}
         aria-hidden
       />
       <div

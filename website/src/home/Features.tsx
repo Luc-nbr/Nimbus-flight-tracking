@@ -200,7 +200,7 @@ function Leaderboard() {
   const rows = [
     ["Lisa Jansen", "38h 30m", 100, "#a78bfa"],
     ["Sanne de Vries", "33h 05m", 86, "#38bdf8"],
-    ["You", "23h 40m", 61, "#ff6b3d"],
+    ["You", "23h 40m", 61, "#3b82f6"],
     ["Joris Bakker", "17h 20m", 45, "#f5b82e"],
   ] as const;
   return (

@@ -16,9 +16,9 @@
   --divider: #2a2a2d;
   --foreground: #f4f4f5;
   --muted-foreground: #9a9aa0; /* 6.9:1 on --card */
-  --accent: #ff6b3d;
-  --accent-strong: #ff875f;
-  --on-accent: #1a0c06;
+  --accent: #3b82f6;
+  --accent-strong: #60a5fa;
+  --on-accent: #ffffff;
   --highlight: #f5b82e;
   --good: #4ade80;
   --destructive: #ef4444;

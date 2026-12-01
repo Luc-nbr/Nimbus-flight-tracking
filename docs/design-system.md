@@ -115,3 +115,15 @@ pages).
 Below 768px the sidebar becomes a bottom tab bar, panels span the width as a
 sheet from 30% down (the map stays visible above), the title bar drops search
 and clock, and map fits keep routes in the visible top part.
+
+## Settings
+
+A wide panel (860px) with the sections on the left (label and a one-line
+hint, the chosen one on `panel-3`) and the section on the right; on a phone
+the sections become a scrolling row of pill tabs. Inside, settings are rows
+in grouped tiles (`Group` / `Row` in `pages/settings/controls.tsx`): label
+and hint on the left, the control on the right. Controls: a switch
+(`Toggle`, accent when on), a segmented choice (`Segmented`), status pills
+(`StatusPill`: good, muted, warn, accent). Third-party services are
+`ConnectionCard`s with a coloured monogram (not their logos), a status pill
+and their settings below a hairline.

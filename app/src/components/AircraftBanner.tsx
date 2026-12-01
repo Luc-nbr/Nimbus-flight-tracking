@@ -2,6 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { FlightMedia } from "../lib/media";
 import { useAircraftPhoto } from "../lib/photos";
 import { hasTracker } from "../lib/tracker";
+import { usePrefs } from "../lib/prefs";
 
 const openExternal = (url: string) => (hasTracker ? void openUrl(url) : window.open(url, "_blank", "noopener"));
 
@@ -32,7 +33,8 @@ export function useFlightBanner({
   pilot?: string | null;
 }): Banner | null {
   const own = screenshot?.url ? screenshot : null;
-  const { data: photo } = useAircraftPhoto(own ? null : registration);
+  const photosOn = usePrefs().aircraftPhotos;
+  const { data: photo } = useAircraftPhoto(own || !photosOn ? null : registration);
   if (own) {
     return {
       src: own.url!,

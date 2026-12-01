@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { PHASE_LABEL, SIM_LABEL, rateLanding } from "../lib/format";
 import type { FlightPhase } from "../lib/types";
+import { vsUnit, vsValue } from "../lib/units";
 
 /** Tile readout: quiet label over a mono value. */
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
@@ -26,8 +27,8 @@ export function LandingRate({ fpm, withLabel = false }: { fpm: number | null | u
   const r = rateLanding(fpm);
   return (
     <span className={`tabular ${TONE[r.tone]}`}>
-      {fpm}
-      <span className="ml-0.5 text-[0.8em] opacity-70">FPM</span>
+      {vsValue(fpm)}
+      <span className="ml-0.5 text-[0.8em] uppercase opacity-70">{vsUnit()}</span>
       {withLabel && <span className="label ml-1.5 !text-current opacity-80">{r.label}</span>}
     </span>
   );

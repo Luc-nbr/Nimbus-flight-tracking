@@ -23,6 +23,8 @@ import { useThumbnails } from "../components/ScreenshotPrompt";
 import { useQueryClient } from "@tanstack/react-query";
 import { hasTracker, tracker, useTrackerLog, useTrackerStatus, type TrackerStatus } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
+import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs } from "../lib/units";
+import { getPrefs } from "../lib/prefs";
 
 /** Home without a flight in progress: your own flights first, starting a flight below. */
 function HomePanel({ status }: { status: TrackerStatus | null }) {
@@ -201,7 +203,7 @@ function SimbriefImport() {
           {state.busy ? "Importing…" : "Import from SimBrief"}
         </button>
       ) : (
-        <Link to="/plan" className="shrink-0 text-accent hover:underline">
+        <Link to="/settings/connections" className="shrink-0 text-accent hover:underline">
           Set up SimBrief
         </Link>
       )}
@@ -331,11 +333,11 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
           </div>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="Altitude" value={`${formatNumber(x?.altitudeFt)} ft`} />
-          <Stat label="Ground speed" value={`${formatNumber(x?.groundSpeedKt)} kt`} />
-          <Stat label="V/S" value={`${formatNumber(x?.verticalSpeedFpm)}`} />
+          <Stat label="Altitude" value={`${fmtAlt(x?.altitudeFt)}`} />
+          <Stat label="Ground speed" value={`${fmtSpeed(x?.groundSpeedKt)}`} />
+          <Stat label="V/S" value={fmtVs(x?.verticalSpeedFpm)} />
           <Stat label="Heading" value={`${formatNumber(x?.headingDeg)}°`} />
-          <Stat label="Distance" value={`${formatNumber(s?.distanceNm)} nm`} />
+          <Stat label="Distance" value={`${fmtDist(s?.distanceNm)}`} />
           <Stat label="Time" value={formatDuration(elapsed)} />
         </div>
         {s?.landingRateFpm !== null && s?.landingRateFpm !== undefined && (
@@ -393,8 +395,8 @@ function TrafficPanel({ id, onClose }: { id: string; onClose: () => void }) {
           <PhasePill phase={f.phase} live />
         </div>
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="Altitude" value={`${formatNumber(f.altitude_ft)} ft`} />
-          <Stat label="GS" value={`${formatNumber(f.ground_speed_kt)} kt`} />
+          <Stat label="Altitude" value={`${fmtAlt(f.altitude_ft)}`} />
+          <Stat label="GS" value={`${fmtSpeed(f.ground_speed_kt)}`} />
           <Stat label="Aircraft" value={f.aircraft_icao ?? "?"} />
         </div>
         <Link to={`/flights/${f.id}`} className="block text-center text-body text-accent hover:underline">
@@ -413,8 +415,8 @@ function NetworkPanel({ t, onClose }: { t: TrafficTarget; onClose: () => void })
       <div className="space-y-3 p-4">
         {t.pilotName && <div className="text-body text-muted">{t.pilotName}</div>}
         <div className="grid grid-cols-3 gap-2">
-          <Stat label="Altitude" value={`${formatNumber(t.altitudeFt)} ft`} />
-          <Stat label="GS" value={`${formatNumber(t.groundSpeedKt)} kt`} />
+          <Stat label="Altitude" value={`${fmtAlt(t.altitudeFt)}`} />
+          <Stat label="GS" value={`${fmtSpeed(t.groundSpeedKt)}`} />
           <Stat label="Type" value={t.aircraft ?? "?"} />
         </div>
       </div>
@@ -429,7 +431,7 @@ function LogPanel() {
     <div className="pointer-events-auto w-[384px] rounded-xl border border-white/[0.06] bg-panel/90 px-3 py-2 text-[12px] text-muted backdrop-blur">
       {lines.map((l) => (
         <div key={`${l.time}-${l.message}`} className="truncate">
-          <span className="tabular mr-2 opacity-60">{new Date(l.time).toISOString().slice(11, 16)}Z</span>
+          <span className="tabular mr-2 opacity-60">{fmtClock(l.time)}</span>
           {l.message}
         </div>
       ))}
@@ -441,7 +443,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedNet, setSelectedNet] = useState<TrafficTarget | null>(null);
-  const [follow, setFollow] = useState(false);
+  const [follow, setFollow] = useState(() => getPrefs().chaseCam);
   const layers = useLayers();
   const live = useLiveTraffic();
   const vatsim = useNetworkTraffic("vatsim", layers.vatsim);
@@ -535,7 +537,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
         <div className="pointer-events-none absolute bottom-4 right-16 z-10 max-md:hidden rounded-xl border border-white/[0.06] bg-panel/90 px-3 py-2 text-[12px] backdrop-blur-md">
           <div className="text-muted">{status.aircraft?.title ?? "Aircraft"}</div>
           <div className="tabular">
-            {formatNumber(status.sample.altitudeFt)} ft · {formatNumber(status.sample.groundSpeedKt)} kt · {status.sample.onGround ? "on ground" : "airborne"}
+            {fmtAlt(status.sample.altitudeFt)} · {fmtSpeed(status.sample.groundSpeedKt)} · {status.sample.onGround ? "on ground" : "airborne"}
           </div>
         </div>
       )}

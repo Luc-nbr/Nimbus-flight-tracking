@@ -1,5 +1,6 @@
 import { SCHEDULE_COLOR, formatDiff, type ScheduleStatus } from "../lib/schedule";
 import type { FlightPhase } from "../lib/types";
+import { fmtDist } from "../lib/units";
 
 const PHASE_NAME: Record<FlightPhase, string> = {
   preflight: "Preflight",
@@ -17,7 +18,7 @@ const PHASE_NAME: Record<FlightPhase, string> = {
 const NEUTRAL = "#a1a1aa";
 const ABORTED = "#ef4444";
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-const nm = (v: number) => `${Math.round(v).toLocaleString()} nm`;
+const nm = (v: number) => fmtDist(v);
 const mins = (m: number) => {
   const r = Math.max(1, Math.round(m));
   return r >= 60 ? `${Math.floor(r / 60)}h ${String(r % 60).padStart(2, "0")}m` : `${r} min`;

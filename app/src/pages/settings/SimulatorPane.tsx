@@ -1,0 +1,139 @@
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { useEffect, useState } from "react";
+import { Button, Field, inputClass } from "../../components/ui";
+import { DOWNLOAD_URL } from "../../lib/supabase";
+import { hasTracker, tracker, useTrackerStatus, type ScreenshotFolder, type TrackerSettings } from "../../lib/tracker";
+import { Group, Msg, Row, StatusPill, Toggle, useTrackerSettings } from "./controls";
+
+function Connection() {
+  const status = useTrackerStatus();
+  const sim = status?.sim;
+  return (
+    <Row
+      label={sim ? `Connected to ${status?.simDescription ?? sim}` : "Waiting for a simulator"}
+      hint={sim ? status?.aircraft?.title ?? "No aircraft loaded yet." : "Start MSFS 2020 / 2024 or X-Plane 11 / 12; Kronos Flight finds it by itself."}
+    >
+      {sim ? <StatusPill tone="good">Connected</StatusPill> : <StatusPill tone="muted">Not connected</StatusPill>}
+    </Row>
+  );
+}
+
+function ConnectionSettings() {
+  const [stored] = useTrackerSettings();
+  const [s, setS] = useState<TrackerSettings | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => setS(stored), [stored]);
+  if (!s) return null;
+  const update = (patch: Partial<TrackerSettings>) => {
+    setS({ ...s, ...patch });
+    setMsg(null);
+  };
+  const save = async () => {
+    const fresh = await tracker.getSettings();
+    if (!fresh) return;
+    await tracker.saveSettings({ ...fresh, sim: s.sim, xplaneHost: s.xplaneHost.trim() || "127.0.0.1", xplanePort: s.xplanePort, msfsHost: s.msfsHost.trim(), msfsPort: s.msfsPort });
+    setMsg({ ok: true, text: "Saved. Kronos Flight reconnects with these settings." });
+  };
+  return (
+    <div className="space-y-3 py-3">
+      <Field label="Track flights from">
+        <select value={s.sim} onChange={(e) => update({ sim: e.target.value as TrackerSettings["sim"] })} className={inputClass}>
+          <option value="auto">Automatic (MSFS and X-Plane)</option>
+          <option value="msfs">Microsoft Flight Simulator only</option>
+          <option value="xplane">X-Plane only</option>
+          <option value="off">Off (do not track)</option>
+        </select>
+      </Field>
+      <div className="grid grid-cols-[1fr_110px] gap-3">
+        <Field label="X-Plane address" hint="127.0.0.1 when X-Plane runs on this PC.">
+          <input value={s.xplaneHost} onChange={(e) => update({ xplaneHost: e.target.value })} className={inputClass} />
+        </Field>
+        <Field label="UDP port">
+          <input type="number" value={s.xplanePort} onChange={(e) => update({ xplanePort: Number(e.target.value) })} className={inputClass} />
+        </Field>
+      </div>
+      <div className="grid grid-cols-[1fr_110px] gap-3">
+        <Field label="MSFS on another PC (optional)" hint="Empty = MSFS on this PC. Otherwise the address of a SimConnect TCP server.">
+          <input value={s.msfsHost} onChange={(e) => update({ msfsHost: e.target.value })} className={inputClass} placeholder="192.168.1.20" />
+        </Field>
+        <Field label="Port">
+          <input type="number" value={s.msfsPort} onChange={(e) => update({ msfsPort: Number(e.target.value) })} className={inputClass} />
+        </Field>
+      </div>
+      <div className="flex items-center gap-3">
+        <Button onClick={() => void save()}>Save connection</Button>
+        <Msg msg={msg} />
+      </div>
+    </div>
+  );
+}
+
+function Screenshots() {
+  const [s, save] = useTrackerSettings();
+  const [folders, setFolders] = useState<ScreenshotFolder[]>([]);
+  const refresh = async () => setFolders(await tracker.screenshotFolders());
+  useEffect(() => {
+    void refresh();
+  }, [s]);
+  if (!s) return null;
+  const addFolder = async () => {
+    const picked = await openDialog({ directory: true, multiple: false, title: "Folder with simulator screenshots" });
+    if (typeof picked !== "string" || s.screenshotFolders.includes(picked)) return;
+    await save({ screenshotFolders: [...s.screenshotFolders, picked] });
+  };
+  return (
+    <Group title="Screenshots" description="Screenshots you take during a flight can be added to it, pinned where you took them. Nothing is uploaded without asking.">
+      <Row label="Offer screenshots taken during a flight">
+        <Toggle checked={s.screenshotDetection} onChange={(v) => void save({ screenshotDetection: v })} label="Offer screenshots taken during a flight" />
+      </Row>
+      {s.screenshotDetection && (
+        <div className="space-y-2 py-3">
+          <ul className="text-[12px]">
+            {folders.length === 0 && <li className="py-2 text-muted">No screenshot folders found on this PC yet. Add the folder your simulator saves to.</li>}
+            {folders.map((f) => (
+              <li key={f.path} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-white/[0.06]">
+                <span className="selectable min-w-0 truncate" title={f.path}>
+                  {f.path}
+                </span>
+                {f.custom ? (
+                  <button onClick={() => void save({ screenshotFolders: s.screenshotFolders.filter((p) => p !== f.path) })} className="shrink-0 rounded-full px-2 py-0.5 text-muted hover:bg-panel-3 hover:text-text">
+                    Remove
+                  </button>
+                ) : (
+                  <span className="shrink-0 text-muted">found automatically</span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <Button variant="secondary" onClick={() => void addFolder()}>
+            Add folder…
+          </Button>
+        </div>
+      )}
+    </Group>
+  );
+}
+
+export function SimulatorPane() {
+  if (!hasTracker) {
+    return (
+      <Group title="Simulator">
+        <div className="space-y-3 py-3 text-body text-muted">
+          <p>Flights are recorded by the Kronos Flight desktop app on the PC you fly on. Its simulator and screenshot settings are there.</p>
+          <a href={DOWNLOAD_URL} className="display inline-flex h-9 items-center rounded-md bg-accent px-4 text-[13px] text-accent-ink hover:bg-accent-strong">
+            Download the desktop app
+          </a>
+        </div>
+      </Group>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      <Group title="Simulator connection">
+        <Connection />
+        <ConnectionSettings />
+      </Group>
+      <Screenshots />
+    </div>
+  );
+}

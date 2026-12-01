@@ -1,4 +1,5 @@
 import type { Flight, FlightPhase } from "./types";
+import { fmtClock } from "./units";
 
 export const PHASE_LABEL: Record<FlightPhase, string> = {
   preflight: "Preflight",
@@ -48,9 +49,9 @@ export function formatDate(iso: string | null | undefined): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
+/** A clock time in the pilot's choice of UTC ("14:32Z") or local time ("16:32"). */
 export function formatTimeUtc(iso: string | null | undefined): string {
-  if (!iso) return "-";
-  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + "Z";
+  return fmtClock(iso);
 }
 
 export function timeAgo(iso: string): string {

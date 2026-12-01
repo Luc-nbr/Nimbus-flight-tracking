@@ -49,6 +49,8 @@ export interface FlightPlan {
   schedOut: number | null;
   schedIn: number | null;
   path: [number, number][];
+  /** Unix ms when the plan was made (desktop app). */
+  generatedAt?: number;
   /** Initial cruise altitude. */
   cruiseAltitudeFt: number | null;
   /** Top of climb and top of descent, as distance from the origin along the route. */

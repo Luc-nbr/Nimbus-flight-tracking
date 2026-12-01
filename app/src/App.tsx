@@ -19,11 +19,14 @@ import { Stats } from "./pages/Stats";
 import { TeamDetail, Teams } from "./pages/Teams";
 import { Sidebar } from "./shell/Sidebar";
 import { TitleBar } from "./shell/TitleBar";
+import { usePrefs } from "./lib/prefs";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } } });
 
 function Shell() {
   const { session, loading } = useAuth();
+  usePrefs(); // units, time zone: formatters read the current preferences
+
   const status = useTrackerStatus();
   return (
     <div className="flex h-full flex-col">
@@ -50,6 +53,7 @@ function Shell() {
                 <Route path="/teams" element={<Teams />} />
                 <Route path="/teams/:id" element={<TeamDetail />} />
                 <Route path="/settings" element={<Settings />} />
+                <Route path="/settings/:section" element={<Settings />} />
                 <Route path="*" element={<MapHome status={status} />} />
               </Routes>
             ) : null}

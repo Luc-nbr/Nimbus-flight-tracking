@@ -33,6 +33,7 @@ import { MediaGallery } from "../components/MediaGallery";
 import { useFlightMedia } from "../lib/media";
 import { MediaLayer, TrackLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
+import { altValue, fmtAlt, fmtDist, fmtSpeed, fmtVs, fmtWeight, speedValue } from "../lib/units";
 
 const EVENT_LABEL: Record<string, string> = {
   flight_started: "Flight started",
@@ -101,9 +102,9 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
         </label>
         <div className="tabular flex gap-4 text-micro text-muted">
           <span>T+{tPlus(cursorT)}</span>
-          <span className="text-text">{formatNumber(p.altitude_ft)} ft</span>
-          <span>{formatNumber(p.ground_speed_kt)} kt</span>
-          <span>{formatNumber(p.vertical_speed_fpm)} fpm</span>
+          <span className="text-text">{fmtAlt(p.altitude_ft)}</span>
+          <span>{fmtSpeed(p.ground_speed_kt)}</span>
+          <span>{fmtVs(p.vertical_speed_fpm)}</span>
           {p.phase && <span>{PHASE_LABEL[p.phase]}</span>}
         </div>
       </div>
@@ -118,8 +119,8 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
             </defs>
             <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" vertical={false} />
             <XAxis dataKey="t" type="number" domain={["dataMin", "dataMax"]} tickFormatter={tPlus} stroke={palette.muted} fontSize={10} />
-            <YAxis yAxisId="alt" stroke={palette.muted} fontSize={10} width={34} tickFormatter={(v: number) => `${Math.round(v / 1000)}k`} />
-            <YAxis yAxisId="gs" orientation="right" stroke={palette.muted} fontSize={10} width={30} />
+            <YAxis yAxisId="alt" stroke={palette.muted} fontSize={10} width={34} tickFormatter={(v: number) => `${Math.round(altValue(v) / 1000)}k`} />
+            <YAxis yAxisId="gs" orientation="right" stroke={palette.muted} fontSize={10} width={30} tickFormatter={(v: number) => String(Math.round(speedValue(v)))} />
             <Tooltip
               contentStyle={{ background: palette.tile, border: `1px solid ${palette.divider}`, borderRadius: 10, fontSize: 12 }}
               labelFormatter={(v) => `T+${tPlus(Number(v))}`}
@@ -251,8 +252,8 @@ export function FlightDetail() {
     const text = [
       `${number} ${f.departure_icao ?? "????"} → ${arrIdent ?? "????"}`,
       [f.aircraft_icao, f.registration].filter(Boolean).join(" "),
-      `${formatNumber(f.distance_nm)} nm, ${formatDuration(flightMinutes(f))}`,
-      f.landing_rate_fpm != null ? `landing ${f.landing_rate_fpm} fpm` : live ? PHASE_LABEL[f.phase] : null,
+      `${fmtDist(f.distance_nm)}, ${formatDuration(flightMinutes(f))}`,
+      f.landing_rate_fpm != null ? `landing ${fmtVs(f.landing_rate_fpm)}` : live ? PHASE_LABEL[f.phase] : null,
       `Kronos Flight · ${SIM_LABEL[f.sim] ?? f.sim}`,
     ]
       .filter(Boolean)
@@ -334,11 +335,11 @@ export function FlightDetail() {
               </div>
               <div className="tabular mt-3 flex justify-between gap-3 border-t border-white/[0.06] pt-3 text-[12px] text-muted">
                 <span>
-                  {formatNumber(f.distance_nm)} nm · {formatDuration(flightMinutes(f))}
+                  {fmtDist(f.distance_nm)} · {formatDuration(flightMinutes(f))}
                 </span>
                 {live && remainingNm != null ? (
                   <span>
-                    {formatNumber(remainingNm)} nm{remainingMin != null ? ` · ${formatDuration(remainingMin)}` : ""} to go
+                    {fmtDist(remainingNm)}{remainingMin != null ? ` · ${formatDuration(remainingMin)}` : ""} to go
                   </span>
                 ) : null}
               </div>
@@ -367,16 +368,16 @@ export function FlightDetail() {
                 {line("Simulator", SIM_LABEL[f.sim] ?? f.sim, false)}
                 {live ? (
                   <>
-                    {line("Ground speed", `${formatNumber(f.ground_speed_kt)} kt`)}
-                    {line("Altitude", `${formatNumber(f.altitude_ft)} ft`)}
+                    {line("Ground speed", `${fmtSpeed(f.ground_speed_kt)}`)}
+                    {line("Altitude", `${fmtAlt(f.altitude_ft)}`)}
                   </>
                 ) : (
                   <>
                     {line("Air time", formatDuration(minutesBetween(f.takeoff_at, f.landing_at)))}
-                    {line("Max altitude", `${formatNumber(f.max_altitude_ft)} ft`)}
+                    {line("Max altitude", `${fmtAlt(f.max_altitude_ft)}`)}
                   </>
                 )}
-                {f.fuel_used_kg !== null && line("Fuel used", `${formatNumber(f.fuel_used_kg)} kg`)}
+                {f.fuel_used_kg !== null && line("Fuel used", `${fmtWeight(f.fuel_used_kg)}`)}
               </div>
             </div>
 
@@ -390,7 +391,7 @@ export function FlightDetail() {
                   {[
                     ["Rate", <LandingRate key="r" fpm={f.landing_rate_fpm} />],
                     ["G-force", `${f.landing_g ?? "-"} G`],
-                    ["Speed", `${formatNumber(f.landing_speed_kt)} kt`],
+                    ["Speed", `${fmtSpeed(f.landing_speed_kt)}`],
                     ["Pitch", `${f.landing_pitch_deg ?? "-"}°`],
                     ["Bank", `${f.landing_bank_deg ?? "-"}°`],
                     ["Bounces", f.bounces],
@@ -408,7 +409,7 @@ export function FlightDetail() {
               <div>
                 <div className="mb-2 flex items-baseline justify-between px-1 text-body">
                   <span className="font-medium">Filed route</span>
-                  <span className="tabular text-[12px] text-muted">{formatNumber(f.planned_distance_nm)} nm</span>
+                  <span className="tabular text-[12px] text-muted">{fmtDist(f.planned_distance_nm)}</span>
                 </div>
                 <div className="tile selectable px-4 py-3 font-mono text-[12px] leading-relaxed text-text">{f.planned_route}</div>
               </div>

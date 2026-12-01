@@ -179,7 +179,7 @@ npm run build
   For MSFS on another PC, enable SimConnect over TCP there and enter its
   address under Settings → Simulator.
 - **X-Plane**: nothing to configure; Kronos Flight talks to UDP port 49000.
-- **SimBrief**: add your SimBrief username under Plan. "Use for my next
+- **SimBrief**: add your SimBrief username under Settings → Connections (or on the Plan page). "Use for my next
   flight" imports your latest plan and keeps it for the next flight; during a
   flight, "Attach to current flight" (or "Import from SimBrief" in the live
   panel) puts it on the flight in progress. Without an import, the latest plan
@@ -190,6 +190,30 @@ npm run build
   delayed or late against the scheduled arrival.
 - **SayIntentions.AI**: if it runs, its AI traffic appears in the "Sim AI"
   layer, labelled as SayIntentions.
+
+## Settings
+
+Settings has six sections (`/settings/<section>`; tabs on a phone):
+
+- **Account**: pilot name, display name, home airport, bio, public profile;
+  email, password, sign out, delete account.
+- **Preferences** (remembered on this device): units for altitude (ft/m),
+  distance (nm/km/mi), speed (kt/km/h/mph), vertical speed and landing rate
+  (ft/min, m/s) and weight (kg/lb); times in UTC or local time; follow my
+  aircraft by default; which traffic layers show; 3D terrain; new flights
+  public or private. Data is stored in aviation units and converted for
+  display (`lib/units.ts`).
+- **Appearance**: accent colour, map style, reduce motion.
+- **Connections**: SimBrief (username, test, automatic attach), Navigraph
+  (plans through SimBrief; Navigraph sign-in itself needs a Navigraph
+  developer key and is not available yet), SayIntentions.AI (detection
+  status and its traffic), VATSIM CID and IVAO VID (shown on the profile,
+  linked to the networks' statistics, plus their traffic layers),
+  Planespotters.net photos on/off.
+- **Simulator** (desktop app): connection status, which simulator, X-Plane
+  and remote MSFS addresses, screenshot detection and folders.
+- **About**: version, update check against the latest GitHub release, links,
+  diagnostic info to copy, reset preferences, data sources and credits.
 
 ## 4. Website, web companion and accounts
 

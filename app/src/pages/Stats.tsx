@@ -7,7 +7,7 @@ import { StatsGrid } from "../components/StatsGrid";
 import { Button, Empty, LandingRate } from "../components/ui";
 import { useAccent } from "../lib/accent";
 import { useAuth } from "../lib/auth";
-import { MOON_DISTANCE_NM, SIM_LABEL, flightMinutes, formatDuration, formatNumber, rateLanding } from "../lib/format";
+import { MOON_DISTANCE_NM, SIM_LABEL, flightMinutes, formatDuration, rateLanding } from "../lib/format";
 import { chartTooltip, palette } from "../lib/palette";
 import { airportRank } from "../lib/ranks";
 import { useAirports, usePilotFlights, usePilotStats } from "../lib/queries";
@@ -15,6 +15,7 @@ import { tracker } from "../lib/tracker";
 import type { FlightWithPilot } from "../lib/types";
 import { RoutesLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
+import { fmtAlt, fmtDist } from "../lib/units";
 
 const tooltip = chartTooltip;
 
@@ -239,7 +240,7 @@ export function Stats() {
                   <Fun value={`${(fun.nm / EARTH_NM).toFixed(fun.nm / EARTH_NM < 1 ? 2 : 1)}×`} label="around the world at the equator" />
                   <Fun value={`${(fun.nm / MOON_DISTANCE_NM).toFixed(3)}×`} label="the way to the moon" />
                   <Fun value={`${(fun.minutes / 1440).toFixed(1)} d`} label="in the air, block to block" />
-                  <Fun value={`${formatNumber(fun.avgNm)} nm`} label={`average flight, ${formatDuration(fun.avgMin)}`} />
+                  <Fun value={`${fmtDist(fun.avgNm)}`} label={`average flight, ${formatDuration(fun.avgMin)}`} />
                   <Fun value={fun.longest} label={`longest streak of days in a row with a flight${fun.current ? ` (now ${fun.current})` : ""}`} />
                   <Fun value={countries.length} label={countries.length === 1 ? "country visited" : "countries visited"} />
                 </div>
@@ -247,9 +248,9 @@ export function Stats() {
 
               <Section title="Records">
                 <div className="tile px-4 py-1">
-                  <Record label="Longest flight" value={`${formatNumber(records.longest?.distance_nm)} nm`} flight={records.longest} />
+                  <Record label="Longest flight" value={`${fmtDist(records.longest?.distance_nm)}`} flight={records.longest} />
                   <Record label="Longest block time" value={formatDuration(records.longestTime ? flightMinutes(records.longestTime) : null)} flight={records.longestTime} />
-                  <Record label="Highest cruise" value={`${formatNumber(records.highest?.max_altitude_ft)} ft`} flight={records.highest} />
+                  <Record label="Highest cruise" value={`${fmtAlt(records.highest?.max_altitude_ft)}`} flight={records.highest} />
                   <Record label="Softest landing" value={<LandingRate fpm={records.softest?.landing_rate_fpm} />} flight={records.softest} />
                   <Record label="Hardest landing" value={<LandingRate fpm={records.hardest?.landing_rate_fpm} />} flight={records.hardest} />
                 </div>

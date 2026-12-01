@@ -19,6 +19,8 @@ export interface Profile {
   avatar_url: string | null;
   home_airport: string | null;
   simbrief_username: string | null;
+  vatsim_cid?: string | null;
+  ivao_vid?: string | null;
   is_public: boolean;
   created_at: string;
 }

@@ -3,15 +3,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Button, Empty, Field, Spinner, Stat, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { formatNumber } from "../lib/format";
 import { useAirports } from "../lib/queries";
 import { supabase } from "../lib/supabase";
 import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type PlanImport } from "../lib/tracker";
 import { RoutesLayer, TrackLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
+import { fmtClock, fmtDist } from "../lib/units";
 
 const NEW_PLAN_URL = "https://dispatch.simbrief.com/options/new";
-const hhmm = (unix: number | null) => (unix ? new Date(unix * 1000).toISOString().slice(11, 16) + "Z" : "-");
+const hhmm = (unix: number | null) => (unix ? fmtClock(unix * 1000) : "-");
 
 export function Plan() {
   const { profile, refreshProfile } = useAuth();
@@ -101,7 +101,7 @@ export function Plan() {
                     <div className="truncate text-micro text-muted">{airports?.get(plan.origin)?.municipality}</div>
                     <div className="tabular text-micro">{hhmm(plan.schedOut)}</div>
                   </div>
-                  <div className="text-micro text-muted">{formatNumber(plan.distanceNm)} nm</div>
+                  <div className="text-micro text-muted">{fmtDist(plan.distanceNm)}</div>
                   <div>
                     <div className="display text-h2">{plan.destination}</div>
                     <div className="truncate text-micro text-muted">{airports?.get(plan.destination)?.municipality}</div>
@@ -113,8 +113,8 @@ export function Plan() {
                   <Stat label="Aircraft" value={plan.aircraftIcao ?? "-"} />
                   <Stat label="Reg" value={plan.registration ?? "-"} />
                   <Stat label="Cruise" value={plan.cruiseAltitudeFt ? `FL${Math.round(plan.cruiseAltitudeFt / 100)}` : "-"} />
-                  <Stat label="Top of climb" value={plan.tocNm != null ? `${formatNumber(plan.tocNm)} nm` : "-"} />
-                  <Stat label="Top of descent" value={plan.todNm != null ? `${formatNumber(plan.todNm)} nm` : "-"} />
+                  <Stat label="Top of climb" value={plan.tocNm != null ? `${fmtDist(plan.tocNm)}` : "-"} />
+                  <Stat label="Top of descent" value={plan.todNm != null ? `${fmtDist(plan.todNm)}` : "-"} />
                 </div>
                 {plan.route && (
                   <div className="rounded-sm bg-panel-2 p-3">

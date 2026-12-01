@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Empty, Spinner } from "../components/ui";
 import { statusLabel, statusTone, useAirportBoard, type BoardFlight } from "../lib/board";
-import { formatDuration, formatNumber, formatTimeUtc, timeAgo } from "../lib/format";
+import { formatDuration, formatTimeUtc, timeAgo } from "../lib/format";
 import { carriersByRoutes, useAirportRoutes, type AirportRoute } from "../lib/routes";
 import { AIRPORT_RANKS, airportRank, useMyAirportFlights } from "../lib/ranks";
 import { useAuth } from "../lib/auth";
@@ -11,6 +11,7 @@ import { useNetworkTraffic } from "../lib/networks";
 import { useAirports, useLiveTraffic, type Airport } from "../lib/queries";
 import { AirportFocus, RoutesLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
+import { fmtDist } from "../lib/units";
 
 type Tab = "routes" | "departures" | "arrivals" | "online" | "yesterday";
 type Section = "mine" | "scheduled" | "online";
@@ -105,7 +106,7 @@ function RouteRow({ r, dest }: { r: AirportRoute; dest: Airport | undefined }) {
       </div>
       <div className="text-right">
         <div className="tabular text-body">{formatDuration(r.minutes)}</div>
-        <div className="tabular text-micro text-muted">{r.km != null ? `${formatNumber(r.km / 1.852)} nm` : ""}</div>
+        <div className="tabular text-micro text-muted">{r.km != null ? `${fmtDist(r.km / 1.852)}` : ""}</div>
       </div>
     </>
   );

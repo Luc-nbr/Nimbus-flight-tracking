@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { formatDuration, formatNumber } from "../lib/format";
+import { formatDuration } from "../lib/format";
 import { useLeaderboard, type LeaderRow, type Period } from "../lib/social";
 import { Empty, LandingRate, Spinner } from "./ui";
+import { fmtDist, vsValue } from "../lib/units";
 
 type Metric = "hours" | "distance" | "flights" | "landing";
 
@@ -83,13 +84,13 @@ export function Leaderboard({ scope, teamId = null, me }: { scope: "friends" | "
                 {metric === "hours" ? (
                   formatDuration(r.flight_minutes)
                 ) : metric === "distance" ? (
-                  `${formatNumber(r.distance_nm)} nm`
+                  `${fmtDist(r.distance_nm)}`
                 ) : metric === "flights" ? (
                   r.flights
                 ) : (
                   <span className="flex items-baseline gap-2">
                     <LandingRate fpm={r.avg_landing_rate_fpm} />
-                    <span className="text-[11px] text-muted">best {r.best_landing_rate_fpm}</span>
+                    <span className="text-[11px] text-muted">best {r.best_landing_rate_fpm != null ? vsValue(r.best_landing_rate_fpm) : "-"}</span>
                   </span>
                 )}
               </span>

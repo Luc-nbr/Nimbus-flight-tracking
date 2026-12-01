@@ -11,6 +11,7 @@ import { supabase } from "../lib/supabase";
 import { RoutesLayer } from "../map/layers";
 import { friendState, useFriendships, useSocialActions } from "../lib/social";
 import { Panel, PanelStack } from "../shell/Panel";
+import { openLink } from "../lib/links";
 
 /** Add friend / Requested / Accept / Friends, depending on where the two pilots stand. */
 function FriendButton({ other }: { other: string }) {
@@ -99,13 +100,19 @@ export function Pilot() {
         <Panel eyebrow="Pilot" title={pilot.display_name || pilot.username} subtitle={`@${pilot.username} · flying since ${formatDate(pilot.created_at)}`} className="min-h-0">
           <div className="space-y-4 p-4">
             {pilot.bio && <p className="selectable text-body leading-relaxed">{pilot.bio}</p>}
+            {(pilot.vatsim_cid || pilot.ivao_vid) && (
+              <div className="flex flex-wrap gap-2">
+                {pilot.vatsim_cid && <NetworkBadge name="VATSIM" id={pilot.vatsim_cid} url={`https://stats.vatsim.net/stats/${pilot.vatsim_cid}`} color="#38bdf8" />}
+                {pilot.ivao_vid && <NetworkBadge name="IVAO" id={pilot.ivao_vid} url={`https://www.ivao.aero/Member.aspx?Id=${pilot.ivao_vid}`} color="#a78bfa" />}
+              </div>
+            )}
             <div className="flex items-center justify-between text-micro text-muted">
               <span>
                 <b className="text-text">{counts?.followers ?? 0}</b> {counts?.followers === 1 ? "follower" : "followers"} · <b className="text-text">{counts?.following ?? 0}</b> following
                 {pilot.home_airport && ` · based at ${pilot.home_airport}`}
               </span>
               {me ? (
-                <Link to="/settings" className="text-accent hover:underline">
+                <Link to="/settings/account" className="text-accent hover:underline">
                   Edit profile
                 </Link>
               ) : (
@@ -129,5 +136,20 @@ export function Pilot() {
         </Panel>
       </PanelStack>
     </>
+  );
+}
+
+/** The pilot's online-network ID, linking to their statistics there. */
+function NetworkBadge({ name, id, url, color }: { name: string; id: string; url: string; color: string }) {
+  return (
+    <button
+      onClick={() => openLink(url)}
+      className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-panel-2 px-2.5 py-1 text-[12px] hover:border-white/20"
+      title={`${name} statistics`}
+    >
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} aria-hidden />
+      <span className="font-medium">{name}</span>
+      <span className="tabular text-muted">{id}</span>
+    </button>
   );
 }

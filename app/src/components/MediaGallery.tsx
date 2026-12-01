@@ -2,10 +2,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { deleteScreenshot, setFlightBanner, uploadScreenshot, useFlightMedia, type FlightMedia } from "../lib/media";
-import { formatNumber, formatTimeUtc } from "../lib/format";
+import { formatTimeUtc } from "../lib/format";
 import type { Position } from "../lib/types";
 import { CloseIcon } from "./icons";
 import { Button, SectionTitle } from "./ui";
+import { fmtAlt } from "../lib/units";
 
 /** Screenshots of a flight: upload (owner), thumbnail grid and a keyboard-friendly lightbox. */
 export function MediaGallery({
@@ -161,7 +162,7 @@ function Lightbox({
         <span className="label">
           {index + 1} / {media.length}
           {m.taken_at && ` · ${formatTimeUtc(m.taken_at)}`}
-          {m.altitude_ft !== null && ` · ${formatNumber(m.altitude_ft)} ft`}
+          {m.altitude_ft !== null && ` · ${fmtAlt(m.altitude_ft)}`}
         </span>
         <div className="flex items-center gap-2">
           {isOwner &&

@@ -6,6 +6,7 @@ import { Logo, Wordmark } from "../components/Logo";
 import { useAuth } from "../lib/auth";
 import { supabase } from "../lib/supabase";
 import { hasTracker, type TrackerStatus } from "../lib/tracker";
+import { getPrefs } from "../lib/prefs";
 
 type Result = { kind: "airport" | "pilot" | "flight"; id: string; title: string; sub: string };
 
@@ -15,7 +16,9 @@ function useUtcClock() {
     const t = setInterval(() => setNow(new Date()), 10_000);
     return () => clearInterval(t);
   }, []);
-  return `${String(now.getUTCHours()).padStart(2, "0")}:${String(now.getUTCMinutes()).padStart(2, "0")}`;
+  const utc = getPrefs().time === "utc";
+  const [h, m] = utc ? [now.getUTCHours(), now.getUTCMinutes()] : [now.getHours(), now.getMinutes()];
+  return { text: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`, utc };
 }
 
 function Search() {
@@ -155,8 +158,8 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
           </span>
         )}
         <span className="tabular text-lead text-text max-md:hidden">
-          {clock}
-          <span className="text-accent">Z</span>
+          {clock.text}
+          {clock.utc && <span className="text-accent">Z</span>}
         </span>
         {profile && (
           <Link

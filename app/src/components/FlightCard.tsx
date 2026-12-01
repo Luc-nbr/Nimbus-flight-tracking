@@ -5,10 +5,10 @@ import type { FlightWithPilot } from "../lib/types";
 import { Flag } from "./Flag";
 import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "./FlightBits";
 import { LandingRate, PhasePill } from "./ui";
+import { fmtDayTime } from "../lib/units";
 
-const SHORT_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
-/** "26 Nov, 22:29Z": compact enough for the card footer. */
-const shortStamp = (iso: string | null) => (iso ? `${SHORT_DATE.format(new Date(iso))}Z` : "");
+/** "26 Nov, 22:29Z" (or local time): compact enough for the card footer. */
+const shortStamp = (iso: string | null) => (iso ? fmtDayTime(iso) : "");
 
 /** How far along its route a flight is, 0..1. */
 export function flightProgress(f: Pick<FlightWithPilot, "status" | "distance_nm" | "planned_distance_nm">): number {

@@ -3,14 +3,12 @@ import { FlightCard } from "../components/FlightCard";
 import { SearchIcon, SortIcon } from "../components/icons";
 import { Empty, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { MOON_DISTANCE_NM, formatNumber } from "../lib/format";
+import { MOON_DISTANCE_NM } from "../lib/format";
 import { useAirports, usePilotFlights } from "../lib/queries";
 import { RoutesLayer, type RoutePair } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
+import { fmtDistShort } from "../lib/units";
 
-function shortNm(nm: number) {
-  return nm >= 1000 ? `${(nm / 1000).toFixed(1)}k` : formatNumber(nm);
-}
 
 export function Flights() {
   const { session } = useAuth();
@@ -51,7 +49,7 @@ export function Flights() {
           subtitle={
             completed.length ? (
               <>
-                You have flown {completed.length} {completed.length === 1 ? "flight" : "flights"} and {shortNm(totalNm)} nm.
+                You have flown {completed.length} {completed.length === 1 ? "flight" : "flights"} and {fmtDistShort(totalNm)}.
                 <br />
                 That is {(totalNm / MOON_DISTANCE_NM).toFixed(totalNm / MOON_DISTANCE_NM < 0.1 ? 3 : 1)} trips to the moon.
               </>

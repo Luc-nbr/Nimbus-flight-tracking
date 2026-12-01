@@ -1,0 +1,93 @@
+import { useSyncExternalStore } from "react";
+
+/**
+ * Display preferences, remembered on this device (like the accent colour and
+ * the map layers). Changing one re-renders the app, so formatters that read
+ * getPrefs() pick it up everywhere.
+ */
+export interface Prefs {
+  altitude: "ft" | "m";
+  distance: "nm" | "km" | "mi";
+  speed: "kt" | "kmh" | "mph";
+  weight: "kg" | "lb";
+  /** Vertical speed and landing rate. */
+  vspeed: "fpm" | "ms";
+  /** Clock and times: UTC (Zulu) or this device's time zone. */
+  time: "utc" | "local";
+  /** Follow the aircraft with the camera when a flight is in progress. */
+  chaseCam: boolean;
+  /** Fetch aircraft photos from Planespotters.net for flights without a banner. */
+  aircraftPhotos: boolean;
+  /** Fewer animations (also follows the system setting). */
+  reduceMotion: boolean;
+  /** Attach the latest SimBrief plan automatically when a flight starts from its departure. */
+  simbriefAutoAttach: boolean;
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  altitude: "ft",
+  distance: "nm",
+  speed: "kt",
+  weight: "kg",
+  vspeed: "fpm",
+  time: "utc",
+  chaseCam: false,
+  aircraftPhotos: true,
+  reduceMotion: false,
+  simbriefAutoAttach: true,
+};
+
+const KEY = "kronos.prefs";
+
+function load(): Prefs {
+  try {
+    return { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>) };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+let prefs = load();
+const subs = new Set<() => void>();
+
+function applyDom() {
+  document.documentElement.classList.toggle("reduce-motion", prefs.reduceMotion);
+}
+applyDom();
+
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(prefs));
+  } catch {
+    /* storage unavailable: keep in memory */
+  }
+  applyDom();
+  subs.forEach((f) => f());
+}
+
+export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {
+  prefs = { ...prefs, [key]: value };
+  save();
+}
+
+export function setPrefs(next: Partial<Prefs>) {
+  prefs = { ...prefs, ...next };
+  save();
+}
+
+export function resetPrefs() {
+  prefs = DEFAULT_PREFS;
+  save();
+}
+
+export const getPrefs = () => prefs;
+
+export function usePrefs(): Prefs {
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => prefs,
+  );
+}

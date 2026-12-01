@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "./supabase";
 import { tracker } from "./tracker";
 import type { Profile } from "./types";
+import { usePrefs } from "./prefs";
 
 interface AuthValue {
   session: Session | null;
@@ -58,7 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   // Keep the tracker's SimBrief user in sync with the profile.
-  const simbrief = profileQuery.data?.simbrief_username ?? null;
+  const autoAttach = usePrefs().simbriefAutoAttach;
+  const simbrief = autoAttach ? (profileQuery.data?.simbrief_username ?? null) : null;
   useEffect(() => {
     if (!profileQuery.data) return;
     void tracker.getSettings().then((s) => {

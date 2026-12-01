@@ -10,9 +10,12 @@ interface AuthValue {
   loading: boolean;
   profile: Profile | null;
   refreshProfile: () => void;
+  /** Signed in from a reset-password link: ask for a new password. */
+  recovering: boolean;
+  endRecovery: () => void;
 }
 
-const AuthContext = createContext<AuthValue>({ session: null, loading: true, profile: null, refreshProfile: () => {} });
+const AuthContext = createContext<AuthValue>({ session: null, loading: true, profile: null, refreshProfile: () => {}, recovering: false, endRecovery: () => {} });
 
 /**
  * Owns the Supabase session. Every new access token (sign-in, automatic
@@ -21,6 +24,7 @@ const AuthContext = createContext<AuthValue>({ session: null, loading: true, pro
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [recovering, setRecovering] = useState(false);
   const qc = useQueryClient();
 
   useEffect(() => {
@@ -34,8 +38,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
     void supabase.auth.getSession().then(({ data }) => apply(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
       apply(s);
+      if (event === "PASSWORD_RECOVERY") setRecovering(true);
       if (!s) qc.clear();
     });
     return () => data.subscription.unsubscribe();
@@ -63,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ session, loading, profile: profileQuery.data ?? null, refreshProfile: () => void profileQuery.refetch() }}
+      value={{ session, loading, profile: profileQuery.data ?? null, refreshProfile: () => void profileQuery.refetch(), recovering, endRecovery: () => setRecovering(false) }}
     >
       {children}
     </AuthContext.Provider>

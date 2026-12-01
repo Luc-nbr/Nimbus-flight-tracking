@@ -1,4 +1,4 @@
-import { Popup } from "maplibre-gl";
+import { Popup, type Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { accentColor } from "../lib/accent";
 import { palette } from "../lib/palette";
@@ -29,6 +29,16 @@ const CURTAIN_LAYER = (id: string) => ({
 const label = (f: LiveFlight) => f.callsign || f.flight_number || f.pilot?.username || "";
 
 /** Other pilots, moved along their heading between updates so they glide smoothly. */
+/**
+ * Map padding that keeps a route clear of the panels: beside the panel on a
+ * desktop, above the bottom sheet (the lower 70%) on a phone.
+ */
+function fitPadding(map: MapLibreMap, desktop: { top: number; bottom: number; left: number; right: number }) {
+  const el = map.getContainer();
+  if (el.clientWidth >= 768) return desktop;
+  return { top: 24, left: 24, right: 24, bottom: Math.round(el.clientHeight * 0.7) + 16 };
+}
+
 export function TrafficLayer({
   flights,
   selectedId,
@@ -264,7 +274,7 @@ export function RoutesLayer({
   useEffect(() => {
     if (!map || !bounds || !fit || fitted.current) return;
     fitted.current = true;
-    map.fitBounds(bounds, { padding: { top: 60, bottom: 60, left: 460, right: 60 }, maxZoom: 6, duration: 800 });
+    map.fitBounds(bounds, { padding: fitPadding(map, { top: 60, bottom: 60, left: 460, right: 60 }), maxZoom: 6, duration: 800 });
   }, [map, bounds, fit]);
   return null;
 }
@@ -336,7 +346,7 @@ export function TrackLayer({
   useEffect(() => {
     if (!map || !positions.length) return;
     const b = boundsOf([...positions.map((x) => [x.longitude, x.latitude] as [number, number]), ...(planned ?? [])]);
-    if (b) map.fitBounds(b, { padding: { top: 60, bottom: 300, left: 480, right: 60 }, maxZoom: 10, duration: 800 });
+    if (b) map.fitBounds(b, { padding: fitPadding(map, { top: 60, bottom: 300, left: 480, right: 60 }), maxZoom: 10, duration: 800 });
     // fit once per flight
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, key]);

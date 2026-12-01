@@ -136,21 +136,25 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
       <Link to="/" className="flex items-center gap-2" title={connected ? status?.simDescription ?? "" : "No simulator connected"}>
         <Logo className="h-6 w-6" />
         <Wordmark />
-        <span className={`ml-1 flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] ${connected ? "bg-good/15 text-good" : "bg-panel-3 text-muted"}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-good" : "bg-muted/60"}`} aria-hidden />
-          {connected ? "Sim connected" : "No sim"}
-        </span>
+        {hasTracker ? (
+          <span className={`ml-1 flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] ${connected ? "bg-good/15 text-good" : "bg-panel-3 text-muted"}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-good" : "bg-muted/60"}`} aria-hidden />
+            {connected ? "Sim connected" : "No sim"}
+          </span>
+        ) : (
+          <span className="ml-1 rounded-full bg-panel-3 px-2.5 py-0.5 text-[11px] text-muted">Web</span>
+        )}
       </Link>
-      <div data-tauri-drag-region className="flex flex-1 justify-center">
+      <div data-tauri-drag-region className="flex flex-1 justify-center max-md:hidden">
         <Search />
       </div>
-      <div className="flex items-center gap-3 text-body">
+      <div className="flex items-center gap-3 text-body max-md:ml-auto max-md:pr-3">
         {status && status.pendingUploads > 3 && (
           <span className="text-micro text-warn" title="Waiting to upload">
             ↑ {status.pendingUploads}
           </span>
         )}
-        <span className="tabular text-lead text-text">
+        <span className="tabular text-lead text-text max-md:hidden">
           {clock}
           <span className="text-accent">Z</span>
         </span>

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Route, Routes } from "react-router";
 import { ScreenshotPrompt } from "./components/ScreenshotPrompt";
+import { PasswordRecoveryDialog } from "./components/Account";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { useTrackerStatus } from "./lib/tracker";
 import { MapProvider } from "./map/MapProvider";
@@ -27,12 +28,13 @@ function Shell() {
   return (
     <div className="flex h-full flex-col">
       <TitleBar status={status} />
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 max-md:flex-col-reverse">
         <Sidebar status={status} />
         <main className="relative min-w-0 flex-1 overflow-hidden">
           <MapProvider>
             <ThreeDController />
             {session && <ScreenshotPrompt />}
+            {session && <PasswordRecoveryDialog />}
             {!loading && !session ? (
               <AuthScreen />
             ) : session ? (

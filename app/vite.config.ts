@@ -7,6 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://v2.tauri.app/start/frontend/vite/
 export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
+  // "/" in the desktop app; "/app/" when built as the web companion on the website.
+  base: process.env.WEB_BASE ?? "/",
   // Keep Rust errors visible and use the fixed port Tauri expects.
   clearScreen: false,
   server: {

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Logo } from "../components/Logo";
 import { Button, Field, inputClass } from "../components/ui";
-import { configured, supabase } from "../lib/supabase";
+import { COMPANION_URL, DOWNLOAD_URL, configured, supabase } from "../lib/supabase";
+import { hasTracker } from "../lib/tracker";
 
 /** Sign in / sign up, shown over the (blurred) world map. */
 export function AuthScreen() {
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [username, setUsername] = useState("");
@@ -18,6 +19,12 @@ export function AuthScreen() {
     setError(null);
     setBusy(true);
     try {
+      if (mode === "forgot") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: COMPANION_URL });
+        if (error) return setError(error.message);
+        setMessage(`If ${email.trim()} has an account, a link to choose a new password is on its way.`);
+        return;
+      }
       if (mode === "login") {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) setError(error.message === "Invalid login credentials" ? "Wrong email or password." : error.message);
@@ -28,7 +35,7 @@ export function AuthScreen() {
       if (password.length < 8) return setError("Use a password of at least 8 characters.");
       const { data: free } = await supabase.rpc("username_available", { name });
       if (free === false) return setError(`The name "${name}" is taken.`);
-      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { username: name } } });
+      const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { data: { username: name }, emailRedirectTo: COMPANION_URL } });
       if (error) return setError(error.message);
       if (!data.session) setMessage(`We sent a confirmation link to ${email}. Open it, then sign in here.`);
     } finally {
@@ -41,7 +48,7 @@ export function AuthScreen() {
       <div className="w-full max-w-sm rounded-sm border border-line bg-panel p-6 shadow-2xl">
         <div className="mb-5 text-center">
           <Logo className="mx-auto h-11 w-11" />
-          <h1 className="mt-3 text-h3 font-semibold">{mode === "login" ? "Welcome back, captain" : "Create your pilot account"}</h1>
+          <h1 className="mt-3 text-h3 font-semibold">{mode === "login" ? "Welcome back, captain" : mode === "signup" ? "Create your pilot account" : "Reset your password"}</h1>
           <p className="mt-1 text-body text-muted">Free flight tracking for MSFS and X-Plane. No premium tier.</p>
         </div>
         {!configured ? (
@@ -65,7 +72,17 @@ export function AuthScreen() {
             <Field label="Email">
               <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} autoComplete="email" required />
             </Field>
-            <Field label="Password">
+            {mode !== "forgot" && (
+            <Field
+              label="Password"
+              hint={
+                mode === "login" ? (
+                  <button type="button" onClick={() => (setError(null), setMode("forgot"))} className="text-accent hover:underline">
+                    Forgot your password?
+                  </button>
+                ) : undefined
+              }
+            >
               <input
                 type="password"
                 value={password}
@@ -75,16 +92,25 @@ export function AuthScreen() {
                 required
               />
             </Field>
+            )}
             {error && <p className="rounded-sm bg-bad/10 px-3 py-2 text-body text-bad">{error}</p>}
             <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? "One moment…" : mode === "login" ? "Sign in" : "Create free account"}
+              {busy ? "One moment…" : mode === "login" ? "Sign in" : mode === "signup" ? "Create free account" : "Send reset link"}
             </Button>
             <p className="text-center text-body text-muted">
-              {mode === "login" ? "New to Kronos Flight? " : "Already have an account? "}
+              {mode === "login" ? "New to Kronos Flight? " : mode === "signup" ? "Already have an account? " : "Remembered it? "}
               <button type="button" onClick={() => (setError(null), setMode(mode === "login" ? "signup" : "login"))} className="text-accent hover:underline">
                 {mode === "login" ? "Create an account" : "Sign in"}
               </button>
             </p>
+            {!hasTracker && (
+              <p className="text-center text-[12px] text-muted">
+                Tracking flights needs the desktop app.{" "}
+                <a href={DOWNLOAD_URL} className="text-accent hover:underline">
+                  Download Kronos Flight
+                </a>
+              </p>
+            )}
           </form>
         )}
       </div>

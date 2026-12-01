@@ -5,6 +5,7 @@ import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, ResponsiveCont
 import { flightProgress } from "../components/FlightCard";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { FlightStatusBar } from "../components/FlightStatusBar";
+import { COMPANION_URL } from "../lib/supabase";
 import { scheduleStatus, toMs } from "../lib/schedule";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
@@ -72,7 +73,7 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
   const markers = events.filter((e) => ["takeoff", "touchdown", "go_around", "bounce"].includes(e.type));
 
   return (
-    <div className="pointer-events-auto absolute bottom-4 left-[412px] right-14 z-10 rounded-2xl border border-white/[0.06] bg-panel/95 p-3 shadow-[0_16px_48px_rgb(0_0_0/0.55)] backdrop-blur-md">
+    <div className="pointer-events-auto absolute bottom-4 left-[412px] right-14 z-10 max-md:hidden rounded-2xl border border-white/[0.06] bg-panel/95 p-3 shadow-[0_16px_48px_rgb(0_0_0/0.55)] backdrop-blur-md">
       <div className="flex flex-wrap items-center gap-3">
         <Button
           onClick={() => {
@@ -256,12 +257,14 @@ export function FlightDetail() {
     ]
       .filter(Boolean)
       .join(" · ");
+    // Public flights get a link to the web companion.
+    const shared = f.is_public ? `${text}\n${COMPANION_URL}#/flights/${f.id}` : text;
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(shared);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("Copy this flight:", text);
+      window.prompt("Copy this flight:", shared);
     }
   };
 

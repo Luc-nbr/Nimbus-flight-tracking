@@ -63,7 +63,10 @@ Design decisions are documented in [docs/design-system.md](docs/design-system.md
 | --- | --- |
 | `crates/nimbus-core` | Rust tracking engine: flight recorder, MSFS SimConnect client, X-Plane UDP, demo replay, SimBrief, SayIntentions detection, Supabase upload queue, `nimbus-headless` CLI |
 | `app/src-tauri` | Tauri 2 shell: commands and events between the UI and the tracker |
-| `app/src` | React UI (Vite, Tailwind v4, MapLibre, Recharts) |
+| `app/src` | React UI (Vite, Tailwind v4, MapLibre, Recharts); also the web companion |
+| `website` | kronosflight.nl: landing page, download page, privacy page (Vite, React, Tailwind v4) |
+| `scripts/build-web.mjs` | Builds the website with the web companion under `/app/` |
+| `.github/workflows` | `website.yml` publishes the site on GitHub Pages; `release.yml` builds the installers on a version tag |
 | `supabase/migrations` | Database schema, row level security, storage bucket, cron jobs |
 | `supabase/functions/airport-board` | Edge function for real-world airport boards (cached) |
 | `supabase/tests` | Row level security checks |
@@ -187,6 +190,42 @@ npm run build
   delayed or late against the scheduled arrival.
 - **SayIntentions.AI**: if it runs, its AI traffic appears in the "Sim AI"
   layer, labelled as SayIntentions.
+
+## 4. Website, web companion and accounts
+
+kronosflight.nl is the `website/` folder plus the app built for the browser
+under `/app/` (the **web companion**): sign in from any browser or phone to
+follow a flight live, browse the logbook, or open a flight someone shared.
+Tracking itself needs the desktop app. On a phone the companion uses a bottom
+tab bar and a sheet under the map.
+
+Accounts are Supabase Auth (email and password). The app and the web
+companion offer sign up, sign in, **forgot password** (the email link opens
+the web companion, which asks for a new password), changing email and
+password, and **deleting the account** (Settings → Account; screenshots are
+removed through the Storage API, then `delete_my_account()` removes the user
+and everything that cascades from it).
+
+```bash
+npm run web          # website dev server (http://localhost:5173)
+VITE_SUPABASE_URL=… VITE_SUPABASE_ANON_KEY=… npm run build:web   # → website/dist
+```
+
+**Publishing (GitHub Pages):** in the repository settings, Pages → Source:
+GitHub Actions and Custom domain: `kronosflight.nl`. At the domain registrar,
+point `kronosflight.nl` at GitHub Pages (A records 185.199.108.153,
+185.199.109.153, 185.199.110.153, 185.199.111.153) and `www` (CNAME) at
+`luc-nbr.github.io`. Every push to `main` that touches the site or the app UI
+redeploys it. Any static host works too: upload `website/dist`.
+
+**Downloads:** push a version tag (`git tag v0.1.0 && git push origin v0.1.0`).
+`release.yml` builds Windows (.exe, .msi), macOS (universal .dmg) and Linux
+(AppImage, .deb, .rpm) installers into a GitHub release; the download page
+reads the latest release from the GitHub API and offers the right file.
+
+**Supabase Auth settings:** Site URL `https://kronosflight.nl/app/`, redirect
+URLs `https://kronosflight.nl/**`. The built-in email service sends only a few
+emails per hour; set up custom SMTP (Authentication → Emails) before launch.
 
 ## Development and tests
 

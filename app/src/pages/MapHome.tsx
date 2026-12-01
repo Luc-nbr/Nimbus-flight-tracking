@@ -9,6 +9,7 @@ import { FlightCard } from "../components/FlightCard";
 import { RouteProgress, cityOf, countryOf, shortCode } from "../components/FlightBits";
 import { Button, Empty, LandingRate, PhasePill, Spinner, Stat } from "../components/ui";
 import { useAuth } from "../lib/auth";
+import { DOWNLOAD_URL } from "../lib/supabase";
 import { formatDuration, formatNumber, pilotName } from "../lib/format";
 import { LayerBar } from "../components/LayerBar";
 import { useLayers, useNetworkTraffic, type TrafficTarget } from "../lib/networks";
@@ -37,12 +38,29 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
     [recent],
   );
   const total = flights?.length ?? 0;
+  // On the web: your flight in progress (tracked by the desktop app on your PC).
+  const flying = !hasTracker ? (flights ?? []).find((f) => f.status === "active") : undefined;
 
   return (
     <>
       <RoutesLayer routes={routes} airports={airports} highlight={hover} fit={false} />
       <Panel eyebrow="Home" title="Your flights" subtitle={total ? `${total} ${total === 1 ? "flight" : "flights"} in your logbook` : undefined} className="min-h-0">
         <div className="space-y-2">
+          {flying && (
+            <Link to={`/flights/${flying.id}`} className="tile flex items-center gap-3 px-4 py-3 ring-1 ring-accent/40 hover:bg-panel-3">
+              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
+                <span className="absolute inset-0 rounded-full bg-accent opacity-60 motion-safe:animate-ping" />
+                <span className="relative h-2.5 w-2.5 rounded-full bg-accent" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-body font-medium">You are flying now</span>
+                <span className="block truncate text-[12px] text-muted">
+                  {[flying.flight_number || flying.callsign, `${flying.departure_icao ?? "····"} → ${flying.planned_arrival_icao ?? "…"}`].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+              <span className="shrink-0 text-[12px] text-accent">Follow live →</span>
+            </Link>
+          )}
           {isLoading ? (
             <Spinner />
           ) : recent.length === 0 ? (
@@ -79,6 +97,16 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
                 </>
               )}
             </div>
+            {!hasTracker ? (
+              <div className="flex gap-2">
+                <a href={DOWNLOAD_URL} className="display inline-flex h-9 flex-1 items-center justify-center rounded-md bg-accent px-4 text-[13px] text-accent-ink hover:bg-accent-strong">
+                  Download the desktop app
+                </a>
+                <Button variant="secondary" onClick={() => navigate("/plan")}>
+                  Plan a flight
+                </Button>
+              </div>
+            ) : (
             <div className="flex gap-2">
               <Button className="flex-1" onClick={() => navigate("/plan")}>
                 Plan a flight
@@ -94,6 +122,7 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
                 ))}
               </select>
             </div>
+            )}
           </div>
         </div>
       </Panel>
@@ -487,7 +516,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
         {status?.flight ? <CurrentFlightPanel status={status} follow={follow} setFollow={setFollow} /> : <HomePanel status={status} />}
         {selected && selected !== ownId && <TrafficPanel id={selected} onClose={() => setSelected(null)} />}
         {selectedNet && <NetworkPanel t={selectedNet} onClose={() => setSelectedNet(null)} />}
-        <div className="mt-auto space-y-2">
+        <div className="mt-auto space-y-2 max-md:hidden">
           <LogPanel />
           <div
             className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/[0.06] bg-panel/90 px-3 py-1 text-[12px] backdrop-blur-md"
@@ -505,7 +534,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
         </div>
       </PanelStack>
       {status?.sample && !status.flight && (
-        <div className="pointer-events-none absolute bottom-4 right-16 z-10 rounded-xl border border-white/[0.06] bg-panel/90 px-3 py-2 text-[12px] backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-4 right-16 z-10 max-md:hidden rounded-xl border border-white/[0.06] bg-panel/90 px-3 py-2 text-[12px] backdrop-blur-md">
           <div className="text-muted">{status.aircraft?.title ?? "Aircraft"}</div>
           <div className="tabular">
             {formatNumber(status.sample.altitudeFt)} ft · {formatNumber(status.sample.groundSpeedKt)} kt · {status.sample.onGround ? "on ground" : "airborne"}

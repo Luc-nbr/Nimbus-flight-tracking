@@ -54,7 +54,7 @@ export function Panel({
   );
   return (
     <section
-      className={`pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-panel/95 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md ${width} ${className}`}
+      className={`pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-panel/95 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md ${width} max-md:!w-full ${className}`}
     >
       {over ? (
         // The banner's faded lower part runs under the first data (negative margin), so it fades into it.
@@ -70,7 +70,14 @@ export function Panel({
   );
 }
 
-/** Positions panels in the top-left corner of the chart. */
+/**
+ * Positions panels in the top-left corner of the chart. On a phone they span
+ * the width as a sheet, leaving the top of the map visible.
+ */
 export function PanelStack({ children }: { children: ReactNode }) {
-  return <div className="pointer-events-none absolute bottom-4 left-4 top-4 z-10 flex flex-col gap-3">{children}</div>;
+  return (
+    <div className="pointer-events-none absolute bottom-4 left-4 top-4 z-10 flex flex-col gap-3 max-md:bottom-2 max-md:left-2 max-md:right-2 max-md:top-[30%] max-md:gap-2">
+      {children}
+    </div>
+  );
 }

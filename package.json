@@ -3,16 +3,19 @@
   "private": true,
   "description": "Kronos Flight - free flight tracking for flight simulators",
   "workspaces": [
-    "app"
+    "app",
+    "website"
   ],
   "scripts": {
     "dev": "npm run tauri dev -w app",
     "build": "npm run tauri build -w app",
     "ui": "npm run dev -w app",
-    "test": "cargo test --workspace && npm run typecheck -w app",
+    "test": "cargo test --workspace && npm run typecheck -w app && npm run typecheck -w website",
     "db:start": "supabase start",
     "db:reset": "supabase db reset",
-    "db:seed-airports": "node scripts/seed-airports.mjs"
+    "db:seed-airports": "node scripts/seed-airports.mjs",
+    "web": "npm run dev -w website",
+    "build:web": "node scripts/build-web.mjs"
   },
   "devDependencies": {
     "@supabase/supabase-js": "^2.120.0",

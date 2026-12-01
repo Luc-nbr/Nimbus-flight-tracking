@@ -95,3 +95,22 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
 - One primary (orange) action per panel; destructive actions separated and confirmed.
 - Live data shows its age; stale traffic is dropped after 5 minutes.
 - Tabular (mono) figures for every number so values do not jump.
+
+## Website (kronosflight.nl)
+
+`website/` shares the app's graphite and orange but uses wider type: headings
+in **Unbounded**, text in **Manrope**, figures in **JetBrains Mono**. Hero: a
+canvas globe of land dots (Natural Earth 110m, `scripts/land-dots.mjs`) with
+lifted great-circle routes and glowing aircraft, draggable, still under
+reduced motion; floating glass cards (live flight, landing rate, friend)
+around it. Sections reveal on scroll (`.reveal` → `.in`), feature cards have
+small live demos (phase rail, landing gauge, SimBrief route typing,
+screenshots, traffic drifting along paths, leaderboard bars). Product shots use
+the dark vector basemap only (no satellite imagery or route data on public
+pages).
+
+## Phones (web companion)
+
+Below 768px the sidebar becomes a bottom tab bar, panels span the width as a
+sheet from 30% down (the map stays visible above), the title bar drops search
+and clock, and map fits keep routes in the visible top part.

@@ -1,0 +1,57 @@
+# Builds kronosflight.nl (website + web companion under /app/) and publishes it
+# on GitHub Pages. Repository settings: Pages → Source: GitHub Actions, and
+# Custom domain: kronosflight.nl.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "app/src/**"
+      - "app/index.html"
+      - "app/public/**"
+      - "app/vite.config.ts"
+      - "scripts/build-web.mjs"
+      - "package-lock.json"
+      - ".github/workflows/website.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-web.mjs
+        env:
+          # Public by design (they ship inside every app build); override with repository variables.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://gpjmgwuxqkygsxktwdxy.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_O9CJN35RDBkzB0m4QKle0g_I32VJ0jd' }}
+          VITE_WEB_URL: ${{ vars.VITE_WEB_URL || 'https://kronosflight.nl' }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

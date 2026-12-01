@@ -7,6 +7,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, hexToRgb, rgbToHex, setAccent, useAccent, type Rgb } from "../lib/accent";
 import { hasTracker, tracker, type ScreenshotFolder, type TrackerSettings } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
+import { AccountSection } from "../components/Account";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -286,7 +287,6 @@ function ScreenshotForm() {
 }
 
 export function Settings() {
-  const { session } = useAuth();
   return (
     <PanelStack>
       <Panel eyebrow="Configuration" title="Settings" width="w-[460px]" className="min-h-0">
@@ -295,12 +295,7 @@ export function Settings() {
         <TrackerForm />
         <ScreenshotForm />
         <Section title="Account">
-          <p className="text-body">
-            Signed in as <span className="selectable font-medium">{session?.user.email}</span>
-          </p>
-          <Button variant="secondary" onClick={() => void supabase.auth.signOut()}>
-            Sign out
-          </Button>
+          <AccountSection />
         </Section>
       </Panel>
     </PanelStack>

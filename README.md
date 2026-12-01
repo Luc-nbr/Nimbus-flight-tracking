@@ -230,7 +230,17 @@ follow a flight live, browse the logbook, or open a flight someone shared.
 Tracking itself needs the desktop app. On a phone the companion uses a bottom
 tab bar and a sheet under the map.
 
-Accounts are Supabase Auth (email and password). The app and the web
+Accounts are Supabase Auth: email and password, **Google** or **Discord**.
+In the browser the provider page redirects back to the web companion; the
+desktop app opens it in the system browser and receives the code on
+`http://127.0.0.1:53682/auth/callback` (a one-shot local listener,
+`src-tauri/src/oauth.rs`, PKCE). New Google/Discord pilots get a pilot name,
+display name and avatar from the provider and confirm the name once.
+To switch the providers on: create an OAuth client at Google Cloud
+(APIs & Services → Credentials → OAuth client ID, type Web application) and
+an application at the Discord Developer Portal (OAuth2), both with the
+redirect URI `https://<project>.supabase.co/auth/v1/callback`, then enter
+their client ID and secret in Supabase → Authentication → Sign In / Providers. The app and the web
 companion offer sign up, sign in, **forgot password** (the email link opens
 the web companion, which asks for a new password), changing email and
 password, and **deleting the account** (Settings → Account; screenshots are

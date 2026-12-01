@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../lib/auth";
 import { COMPANION_URL, supabase } from "../lib/supabase";
 import { Button, Field, inputClass } from "./ui";
@@ -56,6 +57,8 @@ export function PasswordRecoveryDialog() {
 export function AccountSection() {
   const { session, profile } = useAuth();
   const [open, setOpen] = useState<"email" | "password" | "delete" | null>(null);
+  // Accounts made with Google or Discord have no password until they set one.
+  const hasPassword = (session?.user.identities ?? []).some((i) => i.provider === "email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -107,9 +110,10 @@ export function AccountSection() {
       <p className="text-body">
         Signed in as <span className="selectable font-medium">{session?.user.email}</span>
       </p>
+      <SignInMethods />
       <div className="flex flex-wrap gap-x-4 gap-y-1">
         {link("email", "Change email")}
-        {link("password", "Change password")}
+        {link("password", hasPassword ? "Change password" : "Set a password")}
         {link("delete", "Delete account")}
       </div>
       {open === "email" && (
@@ -148,6 +152,78 @@ export function AccountSection() {
       <Button variant="secondary" onClick={() => void supabase.auth.signOut()}>
         Sign out
       </Button>
+    </div>
+  );
+}
+
+/**
+ * First sign-in with Google or Discord: the profile got a pilot name from the
+ * provider; let the pilot keep or change it once.
+ */
+export function PilotNameDialog() {
+  const { profile, refreshProfile } = useAuth();
+  const qc = useQueryClient();
+  const [name, setName] = useState("");
+  const [msg, setMsg] = useState<Msg>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (profile?.needs_setup) setName(profile.username);
+  }, [profile?.needs_setup, profile?.username]);
+  if (!profile?.needs_setup) return null;
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const wanted = name.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(wanted)) return setMsg({ ok: false, text: "Pilot names are 3-24 characters: letters, numbers and _." });
+    setBusy(true);
+    if (wanted !== profile.username) {
+      const { data: free } = await supabase.rpc("username_available", { name: wanted });
+      if (free === false) {
+        setBusy(false);
+        return setMsg({ ok: false, text: `The name "${wanted}" is taken.` });
+      }
+    }
+    const { error } = await supabase.from("profiles").update({ username: wanted, needs_setup: false }).eq("id", profile.id);
+    setBusy(false);
+    if (error) return setMsg({ ok: false, text: error.code === "23505" ? `The name "${wanted}" is taken.` : error.message });
+    refreshProfile();
+    void qc.invalidateQueries({ queryKey: ["pilot"] });
+  };
+
+  return (
+    <div className="absolute inset-0 z-50 grid place-items-center bg-bg/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Choose your pilot name">
+      <form onSubmit={(e) => void save(e)} className="w-full max-w-sm space-y-3 rounded-2xl border border-line bg-panel p-6 shadow-2xl">
+        {profile.avatar_url && <img src={profile.avatar_url} alt="" className="h-12 w-12 rounded-full object-cover" referrerPolicy="no-referrer" />}
+        <h2 className="text-h3 font-semibold">Welcome{profile.display_name ? `, ${profile.display_name}` : ""}</h2>
+        <p className="text-body text-muted">Choose your pilot name. Other pilots see it on the live map, in the community and on your profile. You can change it later in Settings.</p>
+        <Field label="Pilot name" hint="3-24 characters: letters, numbers and _.">
+          <input value={name} onChange={(e) => (setName(e.target.value), setMsg(null))} className={inputClass} autoFocus autoComplete="username" />
+        </Field>
+        <Note msg={msg} />
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy ? "Saving…" : "Continue"}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+const PROVIDER_LABEL: Record<string, string> = { email: "Email and password", google: "Google", discord: "Discord" };
+
+/** How this account can sign in (email/password, Google, Discord). */
+export function SignInMethods() {
+  const { session } = useAuth();
+  const ids = session?.user.identities ?? [];
+  const providers = Array.from(new Set(ids.map((i) => i.provider)));
+  if (!providers.length) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[12px]">
+      <span className="text-muted">Sign in with</span>
+      {providers.map((p) => (
+        <span key={p} className="rounded-full bg-panel-3 px-2.5 py-0.5 text-text">
+          {PROVIDER_LABEL[p] ?? p}
+        </span>
+      ))}
     </div>
   );
 }

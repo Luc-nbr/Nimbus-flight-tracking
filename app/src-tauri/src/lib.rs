@@ -2,6 +2,8 @@
 //! (Supabase) and hands the session to the tracker; the tracker streams its
 //! status back as events.
 
+mod oauth;
+
 use std::path::PathBuf;
 
 use nimbus_core::screenshots;
@@ -95,6 +97,18 @@ async fn import_simbrief(state: State<'_, AppState>, username: String) -> Result
     Ok(SimbriefImport { plan: Some(plan), result })
 }
 
+/// Google / Discord sign-in: listen on 127.0.0.1 for the browser's redirect.
+#[tauri::command]
+async fn oauth_start(state: State<'_, oauth::OAuthLoopback>) -> Result<u16, String> {
+    oauth::start(&state).await
+}
+
+/// Wait for the redirect; returns its query string (code or error).
+#[tauri::command]
+async fn oauth_finish(state: State<'_, oauth::OAuthLoopback>) -> Result<String, String> {
+    oauth::finish(&state).await
+}
+
 fn reqwest_client() -> nimbus_core::reqwest::Client {
     nimbus_core::reqwest::Client::builder()
         .user_agent(concat!("nimbus/", env!("CARGO_PKG_VERSION")))
@@ -152,6 +166,7 @@ async fn save_text_file(app: tauri::AppHandle, default_name: String, contents: S
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .manage(oauth::OAuthLoopback::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -197,6 +212,8 @@ pub fn run() {
             save_text_file,
             fetch_simbrief,
             import_simbrief,
+            oauth_start,
+            oauth_finish,
             screenshot_folders,
             find_screenshots,
             read_screenshot

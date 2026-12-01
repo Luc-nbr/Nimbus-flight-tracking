@@ -21,6 +21,8 @@ export interface Profile {
   simbrief_username: string | null;
   vatsim_cid?: string | null;
   ivao_vid?: string | null;
+  /** New account from Google / Discord: the pilot still confirms their pilot name. */
+  needs_setup?: boolean;
   is_public: boolean;
   created_at: string;
 }

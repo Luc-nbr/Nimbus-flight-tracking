@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Route, Routes } from "react-router";
 import { ScreenshotPrompt } from "./components/ScreenshotPrompt";
-import { PasswordRecoveryDialog } from "./components/Account";
+import { PasswordRecoveryDialog, PilotNameDialog } from "./components/Account";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { useTrackerStatus } from "./lib/tracker";
 import { MapProvider } from "./map/MapProvider";
@@ -38,6 +38,7 @@ function Shell() {
             <ThreeDController />
             {session && <ScreenshotPrompt />}
             {session && <PasswordRecoveryDialog />}
+            {session && <PilotNameDialog />}
             {!loading && !session ? (
               <AuthScreen />
             ) : session ? (

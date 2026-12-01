@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Heading } from "../shared/Layout";
 import { reduced } from "./bits";
+import { asset } from "../shared/site";
 
 /**
  * The same flight in the dark and the light theme: drag (or use the arrow
@@ -62,9 +63,9 @@ export function ThemeCompare() {
         onPointerUp={() => (dragging.current = false)}
         onPointerCancel={() => (dragging.current = false)}
       >
-        <img src="/shots/theme-dark.webp" alt="Kronos Flight in the dark theme" className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
+        <img src={asset("shots/theme-dark.webp")} alt="Kronos Flight in the dark theme" className="absolute inset-0 h-full w-full object-cover" draggable={false} loading="lazy" />
         <img
-          src="/shots/theme-light.webp"
+          src={asset("shots/theme-light.webp")}
           alt="Kronos Flight in the light theme"
           className="absolute inset-0 h-full w-full object-cover"
           style={{ clipPath: `inset(0 0 0 ${pos}%)` }}

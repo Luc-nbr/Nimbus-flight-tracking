@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { ArrowIcon, DownloadIcon, GithubIcon } from "./icons";
 import { useTheme } from "./theme";
-import { APP_URL, DOWNLOAD_PAGE, REPO_URL } from "./site";
+import { APP_URL, DOWNLOAD_PAGE, REPO_URL, page } from "./site";
 
 /** The Kronos Flight mark: a cloud in blue to cyan with an aircraft cut out (same as the app, brand/logo-mark.svg). */
 export function Logo({ className = "h-7 w-7" }: { className?: string }) {
@@ -29,7 +29,7 @@ export function Logo({ className = "h-7 w-7" }: { className?: string }) {
 
 export function Brand() {
   return (
-    <a href="/" className="flex items-center gap-2.5" aria-label="Kronos Flight home">
+    <a href={page("home")} className="flex items-center gap-2.5" aria-label="Kronos Flight home">
       <Logo />
       <span className="display whitespace-nowrap text-[14px] font-semibold uppercase tracking-[0.08em]">
         Kronos<span className="ml-[0.4em] font-normal text-muted">Flight</span>
@@ -48,10 +48,10 @@ export const btn = {
 };
 
 const LINKS = [
-  ["Tour", "/#tour"],
-  ["Features", "/#features"],
-  ["Companion", "/#companion"],
-  ["FAQ", "/#faq"],
+  ["Tour", page("home", "#tour")],
+  ["Features", page("home", "#features")],
+  ["Companion", page("home", "#companion")],
+  ["FAQ", page("home", "#faq")],
   ["Download", DOWNLOAD_PAGE],
 ] as const;
 
@@ -198,8 +198,8 @@ export function Footer() {
           </a>
         </div>
         {col("Product", [
-          ["Features", "/#features"],
-          ["Web companion", "/#companion"],
+          ["Features", page("home", "#features")],
+          ["Web companion", page("home", "#companion")],
           ["Download", DOWNLOAD_PAGE],
         ])}
         {col("Account", [
@@ -207,8 +207,8 @@ export function Footer() {
           ["Create an account", APP_URL],
         ])}
         {col("About", [
-          ["FAQ", "/#faq"],
-          ["Privacy", "/privacy/"],
+          ["FAQ", page("home", "#faq")],
+          ["Privacy", page("privacy")],
           ["Source code", REPO_URL],
         ])}
       </div>

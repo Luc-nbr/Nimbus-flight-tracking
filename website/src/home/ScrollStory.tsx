@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { reduced } from "./bits";
+import { asset } from "../shared/site";
 
 /**
  * The promo animation as part of the page: a pinned stage that plays four
@@ -90,8 +91,8 @@ function AppScreen({ u }: { u: number }) {
           <span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]" />
           <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
         </div>
-        <img src="/shots/flight-live.webp" alt="Kronos Flight with a live flight from Amsterdam to Madrid" className="only-dark block w-full" width={1440} height={900} />
-        <img src="/shots/flight-live-light.webp" alt="Kronos Flight with a live flight from Amsterdam to Madrid, light theme" className="only-light block w-full" width={1440} height={900} />
+        <img src={asset("shots/flight-live.webp")} alt="Kronos Flight with a live flight from Amsterdam to Madrid" className="only-dark block w-full" width={1440} height={900} />
+        <img src={asset("shots/flight-live-light.webp")} alt="Kronos Flight with a live flight from Amsterdam to Madrid, light theme" className="only-light block w-full" width={1440} height={900} />
       </div>
       <div
         className="glass absolute -right-2 top-[18%] hidden items-center gap-2 rounded-full px-4 py-2 text-[14px] sm:flex"

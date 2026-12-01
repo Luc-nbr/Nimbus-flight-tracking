@@ -1,7 +1,7 @@
 import { Heading, TextLink, btn } from "../shared/Layout";
 import { CheckIcon, osIcon } from "../shared/icons";
 import { OS_NAME, type Os } from "../shared/releases";
-import { APP_URL, DOWNLOAD_PAGE, REPO_URL } from "../shared/site";
+import { APP_URL, DOWNLOAD_PAGE, REPO_URL, asset } from "../shared/site";
 
 export function Companion() {
   const points = [
@@ -51,14 +51,14 @@ export function Companion() {
               <span className="h-2.5 w-2.5 rounded-full bg-[#28c840]" />
               <span className="ml-3 flex-1 truncate rounded-md bg-fill-strong px-3 py-1 text-[12px] text-muted">kronosflight.nl/app/#/flights/kl1701</span>
             </div>
-            <img src="/shots/flight-live.webp" alt="A live flight from Amsterdam to Madrid in the Kronos Flight web companion" className="only-dark block w-full rounded-b-2xl" loading="lazy" width={1440} height={900} />
-            <img src="/shots/flight-live-light.webp" alt="A live flight from Amsterdam to Madrid in the Kronos Flight web companion, light theme" className="only-light block w-full rounded-b-2xl" loading="lazy" width={1440} height={900} />
+            <img src={asset("shots/flight-live.webp")} alt="A live flight from Amsterdam to Madrid in the Kronos Flight web companion" className="only-dark block w-full rounded-b-2xl" loading="lazy" width={1440} height={900} />
+            <img src={asset("shots/flight-live-light.webp")} alt="A live flight from Amsterdam to Madrid in the Kronos Flight web companion, light theme" className="only-light block w-full rounded-b-2xl" loading="lazy" width={1440} height={900} />
           </div>
           {/* Phone */}
           <div className="float absolute -bottom-10 -right-2 hidden w-[200px] rounded-[30px] border border-hair-strong bg-[var(--window)] p-2 shadow-[0_30px_80px_-20px_var(--shadow)] sm:block lg:-right-6" style={{ ["--dur" as string]: "8s" }}>
             <div className="overflow-hidden rounded-[22px]">
-              <img src="/shots/panel-live.webp" alt="The live flight panel on a phone" className="only-dark block w-full" loading="lazy" width={392} height={524} />
-              <img src="/shots/panel-live-light.webp" alt="The live flight panel on a phone, light theme" className="only-light block w-full" loading="lazy" width={392} height={524} />
+              <img src={asset("shots/panel-live.webp")} alt="The live flight panel on a phone" className="only-dark block w-full" loading="lazy" width={392} height={524} />
+              <img src={asset("shots/panel-live-light.webp")} alt="The live flight panel on a phone, light theme" className="only-light block w-full" loading="lazy" width={392} height={524} />
             </div>
           </div>
           <div className="float glass absolute -left-3 top-[12%] hidden items-center gap-2 rounded-full px-4 py-2 text-[13px] md:flex" style={{ ["--dur" as string]: "7s", ["--delay" as string]: "-3s" }}>

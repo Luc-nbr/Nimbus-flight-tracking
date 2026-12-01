@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8" />
+<title>Kronos Flight spot (satire)</title>
+<style>
+  @font-face { font-family: "Lexend Exa"; src: url("../../node_modules/@fontsource-variable/lexend-exa/files/lexend-exa-latin-wght-normal.woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Lexend"; src: url("../../node_modules/@fontsource-variable/lexend/files/lexend-latin-wght-normal.woff2"); font-weight: 100 900; }
+  @font-face { font-family: "JB Mono"; src: url("../../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2"); font-weight: 100 800; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: #050910; color: #f1f5f9; font-family: Lexend, sans-serif; -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: radial-gradient(120% 90% at 50% 0%, #0d1a36 0%, #070c18 55%, #04070d 100%); }
+  .abs { position: absolute; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(140px); will-change: transform; }
+  .grid { position: absolute; inset: 0; background-image: linear-gradient(rgb(148 197 255 / 0.04) 1px, transparent 1px), linear-gradient(90deg, rgb(148 197 255 / 0.04) 1px, transparent 1px); background-size: 72px 72px; mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 20%, transparent 75%); }
+  .scene { position: absolute; inset: 0; opacity: 0; }
+  .display { font-family: "Lexend Exa"; font-weight: 650; letter-spacing: -0.045em; }
+  .grad { background: linear-gradient(95deg, #60a5fa 0%, #38bdf8 55%, #a5f3fc 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .eyebrow { font-size: 22px; letter-spacing: 0.22em; text-transform: uppercase; color: #7dd3fc; font-weight: 500; }
+  .mono { font-family: "JB Mono"; font-variant-numeric: tabular-nums; }
+  .card { background: linear-gradient(180deg, rgb(22 30 48 / 0.92), rgb(13 18 30 / 0.92)); border: 1px solid rgb(148 197 255 / 0.16); border-radius: 26px; box-shadow: 0 40px 100px -30px rgb(0 0 0 / 0.9); }
+  .word { display: inline-block; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="blob" id="b1" style="width:900px;height:900px;background:rgb(37 99 235 / 0.35)"></div>
+  <div class="blob" id="b2" style="width:700px;height:700px;background:rgb(14 165 233 / 0.22)"></div>
+  <div class="grid"></div>
+
+  <!-- 1. Logo reveal -->
+  <div class="scene" id="s1">
+    <svg id="logo1" class="abs" width="300" height="300" viewBox="8 9 48 48" style="left:810px;top:270px">
+      <defs>
+        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+        <mask id="lm"><rect width="64" height="64" fill="#fff"/><path id="lplane" d="M21.5 11.2 14 9.2 9.6 2.5H7.8l2.4 6.3-5 .1-1.8-2.2H2l1.2 4.3L2 15.3h1.4l1.8-2.2 5 .1-2.4 6.3h1.8l4.4-6.7 7.5-2c.6-.2.6-1.4 0-1.6z" fill="#000"/></mask>
+      </defs>
+      <path d="M20 47 A9 9 0 0 1 20.04 29 A12 12 0 0 1 43.75 25.58 A9.5 9.5 0 0 1 45 47 Z" fill="url(#lg)" mask="url(#lm)"/>
+    </svg>
+    <div id="name1" class="abs display" style="left:0;right:0;top:610px;text-align:center;font-size:66px;letter-spacing:0.14em;font-weight:600"></div>
+  </div>
+
+  <!-- 2. Headline + globe -->
+  <div class="scene" id="s2">
+    <canvas id="globe" class="abs" width="1300" height="1300" style="left:900px;top:-110px;width:1300px;height:1300px"></canvas>
+    <div class="abs" style="left:150px;top:310px;width:1200px">
+      <div class="display" style="font-size:108px;line-height:1.04;white-space:nowrap"><span id="h2a" class="word">Every flight.</span><br/><span id="h2b" class="word grad">Logged for you.</span></div>
+      <div id="h2c" style="margin-top:36px;font-size:34px;font-weight:300;color:#9fb1cc">Free flight tracking for MSFS and X-Plane.</div>
+    </div>
+  </div>
+
+  <!-- 3. Main screen -->
+  <div class="scene" id="s3" style="perspective:2200px">
+    <div class="abs" style="left:0;right:0;top:70px;text-align:center">
+      <div id="s3e" class="eyebrow">Runs next to your simulator</div>
+      <div id="s3h" class="display" style="margin-top:16px;font-size:72px">Start your sim. <span class="grad">It logs itself.</span></div>
+    </div>
+    <div id="win" class="abs" style="left:310px;top:300px;width:1300px;border-radius:22px;overflow:hidden;border:1px solid rgb(148 197 255 / 0.25);box-shadow:0 60px 140px -30px rgb(0 0 0 / 0.95), 0 0 160px -30px rgb(59 130 246 / 0.55);transform-origin:50% 0%">
+      <div style="height:34px;display:flex;align-items:center;gap:8px;padding:0 16px;background:#0d121d;border-bottom:1px solid rgb(255 255 255 / 0.06)"><i style="width:11px;height:11px;border-radius:50%;background:#2a3344"></i><i style="width:11px;height:11px;border-radius:50%;background:#2a3344"></i><i style="width:11px;height:11px;border-radius:50%;background:#2a3344"></i></div>
+      <img src="main.png" style="display:block;width:100%" />
+    </div>
+  </div>
+
+  <!-- 4. SimBrief / flight profile -->
+  <div class="scene" id="s4">
+    <div class="abs" style="left:150px;top:300px;width:620px">
+      <div id="s4e" class="eyebrow">SimBrief import</div>
+      <div id="s4h" class="display" style="margin-top:20px;font-size:76px;line-height:1.04">Your plan,<br/><span class="grad">on the line.</span></div>
+      <div id="s4s" style="margin-top:28px;font-size:30px;font-weight:300;color:#9fb1cc;line-height:1.45">Route, top of climb and descent, and whether you are early or late.</div>
+    </div>
+    <svg class="abs" width="1000" height="560" viewBox="0 0 1000 560" style="left:840px;top:250px;overflow:visible">
+      <defs>
+        <linearGradient id="pg" x1="0" x2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="0.5" stop-color="#93c5fd"/><stop offset="1" stop-color="#3b82f6"/></linearGradient>
+        <linearGradient id="pf" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3b82f6" stop-opacity="0.22"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></linearGradient>
+        <filter id="gl"><feGaussianBlur stdDeviation="8"/></filter>
+        <clipPath id="reveal"><rect id="revealRect" x="0" y="0" width="0" height="560"/></clipPath>
+      </defs>
+      <line x1="0" y1="430" x2="1000" y2="430" stroke="rgb(148 197 255 / 0.15)" stroke-width="2"/>
+      <g clip-path="url(#reveal)"><path d="M0 430 C 110 430 150 120 290 120 L 700 120 C 840 120 880 430 1000 430 L 1000 560 L 0 560 Z" fill="url(#pf)"/></g>
+      <path id="profGlow" d="M0 430 C 110 430 150 120 290 120 L 700 120 C 840 120 880 430 1000 430" fill="none" stroke="#3b82f6" stroke-width="14" stroke-opacity="0.4" filter="url(#gl)"/>
+      <path id="prof" d="M0 430 C 110 430 150 120 290 120 L 700 120 C 840 120 880 430 1000 430" fill="none" stroke="url(#pg)" stroke-width="5" stroke-linecap="round"/>
+      <g id="tc" opacity="0"><line x1="290" y1="92" x2="290" y2="148" stroke="#bfdbfe" stroke-width="3"/><text x="290" y="72" text-anchor="middle" font-family="JB Mono" font-size="26" fill="#bfdbfe">T/C · 118 nm</text></g>
+      <g id="td" opacity="0"><line x1="700" y1="92" x2="700" y2="148" stroke="#bfdbfe" stroke-width="3"/><text x="700" y="72" text-anchor="middle" font-family="JB Mono" font-size="26" fill="#bfdbfe">T/D · 668 nm</text></g>
+      <g id="plane"><circle r="34" fill="#38bdf8" fill-opacity="0.25" filter="url(#gl)"/><path transform="translate(-20 -20) scale(1.7)" fill="#e0f2fe" d="M21.5 11.2 14 9.2 9.6 2.5H7.8l2.4 6.3-5 .1-1.8-2.2H2l1.2 4.3L2 15.3h1.4l1.8-2.2 5 .1-2.4 6.3h1.8l4.4-6.7 7.5-2c.6-.2.6-1.4 0-1.6z"/></g>
+      <text x="0" y="478" font-family="Lexend Exa" font-weight="600" font-size="30" fill="#e2e8f0">AMS</text>
+      <text x="1000" y="478" text-anchor="end" font-family="Lexend Exa" font-weight="600" font-size="30" fill="#e2e8f0">MAD</text>
+    </svg>
+    <div id="pill" class="abs" style="left:1050px;top:820px;width:580px;height:62px;border-radius:999px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;font-size:24px;background:rgb(74 222 128 / 0.13);box-shadow:inset 0 0 0 1.5px rgb(74 222 128 / 0.3)">
+      <span style="display:flex;align-items:center;gap:12px;color:#4ade80;font-weight:600"><i style="width:10px;height:10px;border-radius:50%;background:#4ade80"></i>On time <span style="font-weight:400;opacity:.8">−2 min</span></span>
+      <span style="color:#cbd5e1">T/D in 24 min</span>
+    </div>
+  </div>
+
+  <!-- 5. Landing -->
+  <div class="scene" id="s5">
+    <div class="abs" style="left:150px;top:320px;width:820px">
+      <div id="s5e" class="eyebrow">Landing analysis</div>
+      <div id="s5h" class="display" style="margin-top:20px;font-size:72px;line-height:1.06;white-space:nowrap">Every landing,<br/><span class="grad">measured.</span></div>
+      <div id="s5s" style="margin-top:28px;font-size:30px;font-weight:300;color:#9fb1cc;line-height:1.45;max-width:720px">Rate, G-force and bounces, straight from the sim.</div>
+    </div>
+    <div id="gaugeCard" class="card abs" style="left:1040px;top:230px;width:760px;height:620px;padding:50px 60px;text-align:center">
+      <svg width="640" height="360" viewBox="0 0 200 112">
+        <defs><linearGradient id="gs" x1="0" x2="1"><stop offset="0" stop-color="#4ade80"/><stop offset="0.55" stop-color="#f5b82e"/><stop offset="1" stop-color="#ef4444"/></linearGradient></defs>
+        <path d="M18 100a82 82 0 0 1 164 0" stroke="rgb(255 255 255 / 0.07)" stroke-width="14" fill="none" stroke-linecap="round"/>
+        <path d="M18 100a82 82 0 0 1 164 0" stroke="url(#gs)" stroke-width="6" fill="none" stroke-linecap="round"/>
+        <g id="needle" style="transform-origin:100px 100px"><path d="M100 100 L100 28" stroke="#f1f5f9" stroke-width="3.2" stroke-linecap="round"/></g>
+        <circle cx="100" cy="100" r="7" fill="#f1f5f9"/>
+      </svg>
+      <div style="margin-top:6px;display:flex;align-items:baseline;justify-content:center;gap:14px">
+        <span id="fpm" class="mono" style="font-size:96px;font-weight:600;color:#4ade80;letter-spacing:-0.03em">0</span>
+        <span class="mono" style="font-size:30px;color:#94a3b8">fpm</span>
+      </div>
+      <div id="smooth" style="margin-top:4px;font-size:28px;color:#cbd5e1">Smooth · 1.12 G · no bounce</div>
+    </div>
+  </div>
+
+  <!-- 6. Friends and teams -->
+  <div class="scene" id="s6">
+    <div class="abs" style="left:150px;top:320px;width:860px">
+      <div id="s6e" class="eyebrow">Friends and teams</div>
+      <div id="s6h" class="display" style="margin-top:20px;font-size:66px;line-height:1.08;white-space:nowrap">Fly together,<br/><span class="grad">compare everything.</span></div>
+      <div id="s6s" style="margin-top:28px;font-size:28px;font-weight:300;color:#9fb1cc;line-height:1.45;max-width:760px">Leaderboards for hours, distance and the smoothest landing. VATSIM and IVAO on the live map.</div>
+    </div>
+    <div id="board" class="card abs" style="left:1080px;top:270px;width:700px;padding:44px 46px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:24px;color:#94a3b8"><span><b style="color:#f1f5f9;font-weight:600">Dutch Heavies</b> · this week</span><span>Hours</span></div>
+      <div id="rows" style="margin-top:30px;display:flex;flex-direction:column;gap:26px"></div>
+    </div>
+  </div>
+
+  <!-- 7. End card -->
+  <div class="scene" id="s7">
+    <svg id="logo7" class="abs" width="200" height="200" viewBox="8 9 48 48" style="left:860px;top:200px">
+      <defs><linearGradient id="lg7" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#60a5fa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+      <mask id="lm7"><rect width="64" height="64" fill="#fff"/><path d="M21.5 11.2 14 9.2 9.6 2.5H7.8l2.4 6.3-5 .1-1.8-2.2H2l1.2 4.3L2 15.3h1.4l1.8-2.2 5 .1-2.4 6.3h1.8l4.4-6.7 7.5-2c.6-.2.6-1.4 0-1.6z" transform="translate(21 25) scale(1.05) rotate(-18 12 9)" fill="#000"/></mask></defs>
+      <path d="M20 47 A9 9 0 0 1 20.04 29 A12 12 0 0 1 43.75 25.58 A9.5 9.5 0 0 1 45 47 Z" fill="url(#lg7)" mask="url(#lm7)"/>
+    </svg>
+    <div class="abs" style="left:0;right:0;top:440px;text-align:center">
+      <div id="s7n" class="display" style="font-size:96px">Kronos <span class="grad">Flight</span></div>
+      <div id="s7t" style="margin-top:22px;font-size:34px;font-weight:300;color:#9fb1cc">Free flight tracking for MSFS and X-Plane.</div>
+      <div id="s7c" style="margin:54px auto 0;display:inline-block;padding:24px 56px;border-radius:999px;background:linear-gradient(95deg,#3b82f6,#0ea5e9);font-family:'Lexend Exa';font-weight:650;font-size:38px;letter-spacing:-0.02em;box-shadow:0 20px 60px -16px rgb(59 130 246 / 0.9)">kronosflight.nl</div>
+      <div id="s7m" style="margin-top:28px;font-size:24px;color:#7f8ea8">Free · no premium tier · Windows, macOS, Linux</div>
+    </div>
+  </div>
+
+  <!-- G. Eregasten -->
+  <div class="scene" id="sg">
+    <div class="abs" style="left:0;right:0;top:120px;text-align:center">
+      <div id="sge" class="eyebrow">Eregasten · allereerste test</div>
+      <div id="sgh" class="display" style="margin-top:18px;font-size:76px">Met speciale <span class="grad">dank aan</span></div>
+    </div>
+    <div id="passes" class="abs" style="left:0;right:0;top:400px;display:flex;justify-content:center;gap:48px"></div>
+  </div>
+
+  <!-- Q. Punchline -->
+  <div class="scene" id="sq" style="background:#020306">
+    <div id="qflash" class="abs" style="inset:0;background:radial-gradient(60% 60% at 50% 50%, rgb(239 68 68 / 0.55), transparent 70%)"></div>
+    <div id="qtext" class="abs display" style="left:0;right:0;top:370px;text-align:center;font-size:168px;font-weight:800;letter-spacing:-0.05em;line-height:1">
+      <span id="q1" class="word">FUCK</span>&nbsp;<span id="q2" class="word" style="background:linear-gradient(95deg,#f87171,#ef4444 50%,#fb923c);-webkit-background-clip:text;background-clip:text;color:transparent">VOLANTA!</span>
+    </div>
+    <div id="qsub" class="abs" style="left:0;right:0;top:640px;text-align:center;font-size:30px;font-weight:300;color:#9fb1cc">— Kronos Flight</div>
+    <div id="qdisc" class="abs" style="left:0;right:0;bottom:48px;text-align:center;font-size:20px;letter-spacing:0.18em;text-transform:uppercase;color:#5b6a82">Satire · alleen voor vrienden</div>
+  </div>
+</div>
+
+<script src="land-dots.js"></script>
+<script>
+  const DUR = 26;
+  const $ = (id) => document.getElementById(id);
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const E = {
+    out: (x) => 1 - Math.pow(1 - x, 3),
+    inOut: (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+    back: (x) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
+    expo: (x) => (x === 1 ? 1 : 1 - Math.pow(2, -10 * x)),
+  };
+  const p = (t, a, b, e = E.out) => e(clamp((t - a) / (b - a)));
+  const vis = (t, a, b, fi = 0.5, fo = 0.5) => Math.min(clamp((t - a) / fi), clamp((b - t) / fo));
+  const set = (el, o, tr = "", extra = {}) => { el.style.opacity = o; el.style.transform = tr; Object.assign(el.style, extra); };
+  // text entering: rises and unblurs
+  const rise = (el, t, a, d = 0.7, dist = 40) => { const k = p(t, a, a + d); el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * dist}px)`; el.style.filter = `blur(${(1 - k) * 8}px)`; };
+
+  // name letters
+  const NAME = "KRONOS FLIGHT";
+  $("name1").innerHTML = NAME.split("").map((c, i) => `<span class="word" id="n${i}" style="${i >= 7 ? "color:#8ea3c4;font-weight:400" : ""}">${c === " " ? "&nbsp;" : c}</span>`).join("");
+
+  // leaderboard rows
+  const ROWS = [["Lisa Jansen", "38h 30m", 1, "#a78bfa"], ["Sanne de Vries", "33h 05m", 0.86, "#38bdf8"], ["You", "23h 40m", 0.61, "#3b82f6"], ["Joris Bakker", "17h 20m", 0.45, "#f5b82e"]];
+  $("rows").innerHTML = ROWS.map(([n, v, , c], i) => `<div id="r${i}" style="display:grid;grid-template-columns:36px 210px 1fr 120px;align-items:center;gap:18px;font-size:26px">
+    <span class="mono" style="color:#94a3b8">${i + 1}</span><span style="${n === "You" ? "font-weight:600" : "color:#cbd5e1"}">${n}</span>
+    <span style="height:14px;border-radius:99px;background:rgb(255 255 255 / 0.07);overflow:hidden"><span id="bar${i}" style="display:block;height:100%;border-radius:99px;background:${c};width:0"></span></span>
+    <span class="mono" style="text-align:right;color:#94a3b8">${v}</span></div>`).join("");
+
+  // globe
+  const RAD = Math.PI / 180;
+  const toV = ([lon, lat]) => [Math.cos(lat * RAD) * Math.sin(lon * RAD), Math.sin(lat * RAD), Math.cos(lat * RAD) * Math.cos(lon * RAD)];
+  const DOTS = window.LAND.map(toV);
+  const ARCS = [[[4.76, 52.31], [-73.78, 40.64]], [[-0.46, 51.47], [55.36, 25.25]], [[4.76, 52.31], [-3.57, 40.47]], [[8.57, 50.03], [28.24, -26.13]], [[2.55, 49.01], [-46.47, -23.43]], [[-79.63, 43.68], [-0.46, 51.47]]].map(([a, b]) => {
+    const va = toV(a), vb = toV(b), w = Math.acos(va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2]), s = Math.sin(w);
+    return Array.from({ length: 81 }, (_, i) => { const t = i / 80, k1 = Math.sin((1 - t) * w) / s, k2 = Math.sin(t * w) / s; return { v: [va[0] * k1 + vb[0] * k2, va[1] * k1 + vb[1] * k2, va[2] * k1 + vb[2] * k2], alt: (0.05 + 0.22 * w / Math.PI) * Math.sin(Math.PI * t) }; });
+  });
+  const gctx = $("globe").getContext("2d");
+  function drawGlobe(t) {
+    const S = 1300, R = S * 0.4, c = S / 2, yaw = (-20 + t * 9) * RAD, pitch = 20 * RAD;
+    const rot = ([x, y, z]) => { const x1 = x * Math.cos(yaw) + z * Math.sin(yaw), z1 = -x * Math.sin(yaw) + z * Math.cos(yaw); return [x1, y * Math.cos(pitch) - z1 * Math.sin(pitch), y * Math.sin(pitch) + z1 * Math.cos(pitch)]; };
+    gctx.clearRect(0, 0, S, S);
+    const g = gctx.createRadialGradient(c, c, R * 0.9, c, c, R * 1.3); g.addColorStop(0, "rgba(59,130,246,0.28)"); g.addColorStop(1, "rgba(59,130,246,0)");
+    gctx.fillStyle = g; gctx.beginPath(); gctx.arc(c, c, R * 1.3, 0, 7); gctx.fill();
+    gctx.fillStyle = "#0a1120"; gctx.beginPath(); gctx.arc(c, c, R, 0, 7); gctx.fill();
+    for (const d of DOTS) { const [x, y, z] = rot(d); if (z <= 0.02) continue; gctx.globalAlpha = 0.15 + 0.75 * z; gctx.fillStyle = "#cfe1ff"; gctx.fillRect(c + x * R - 1.7, c - y * R - 1.7, 3.4, 3.4); }
+    gctx.globalAlpha = 1;
+    ARCS.forEach((pts, i) => {
+      const prog = clamp((t - 3.4 - i * 0.25) / 1.6);
+      const n = Math.floor(prog * 80);
+      const q = pts.map(({ v, alt }) => { const [x, y, z] = rot(v); const k = 1 + alt; return [c + x * R * k, c - y * R * k, z < 0 && (x * x + y * y) * k * k < 1]; });
+      gctx.lineWidth = 3; gctx.strokeStyle = "rgba(96,165,250,0.85)"; gctx.beginPath(); let pen = false;
+      for (let j = 0; j <= n; j++) { const [x, y, h] = q[j]; if (h) { pen = false; continue; } pen ? gctx.lineTo(x, y) : gctx.moveTo(x, y); pen = true; }
+      gctx.stroke();
+      if (n > 0 && n < 80 && !q[n][2]) { const [x, y] = q[n]; const gl = gctx.createRadialGradient(x, y, 0, x, y, 20); gl.addColorStop(0, "rgba(255,255,255,1)"); gl.addColorStop(0.3, "rgba(125,211,252,0.9)"); gl.addColorStop(1, "rgba(56,189,248,0)"); gctx.fillStyle = gl; gctx.beginPath(); gctx.arc(x, y, 20, 0, 7); gctx.fill(); }
+    });
+  }
+
+  const prof = $("prof"), profGlow = $("profGlow"), LEN = prof.getTotalLength();
+  prof.style.strokeDasharray = profGlow.style.strokeDasharray = LEN;
+
+  window.render = (t) => {
+    // background drift
+    $("b1").style.transform = `translate(${-200 + Math.sin(t * 0.25) * 260}px, ${-260 + Math.cos(t * 0.2) * 120}px)`;
+    $("b2").style.transform = `translate(${1300 + Math.cos(t * 0.22) * 220}px, ${560 + Math.sin(t * 0.3) * 140}px)`;
+
+    // 1. logo
+    const s1 = vis(t, 0, 3.5, 0.01, 0.5); $("s1").style.opacity = s1;
+    const lk = p(t, 0.1, 1.1, E.back);
+    $("logo1").style.transform = `scale(${0.4 + 0.6 * lk}) translateY(${(1 - lk) * 40}px)`;
+    $("logo1").style.opacity = p(t, 0.1, 0.6);
+    const pk = p(t, 0.4, 1.5, E.expo); // aircraft flies into the cloud
+    $("lplane").setAttribute("transform", `translate(${21 - 34 * (1 - pk)} ${25 + 18 * (1 - pk)}) scale(1.05) rotate(-18 12 9)`);
+    for (let i = 0; i < NAME.length; i++) { const el = $("n" + i); const k = p(t, 1.3 + i * 0.045, 1.9 + i * 0.045); el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * 30}px)`; el.style.filter = `blur(${(1 - k) * 6}px)`; }
+    if (t > 2.4) { const z = p(t, 2.4, 3.5, E.inOut); $("s1").style.transform = `scale(${1 + z * 0.12})`; $("s1").style.filter = `blur(${z * 8}px)`; }
+
+    // 2. headline + globe
+    const s2 = vis(t, 3.1, 7.2, 0.5, 0.6); $("s2").style.opacity = s2;
+    if (s2 > 0) drawGlobe(t);
+    rise($("h2a"), t, 3.3, 0.8, 60); rise($("h2b"), t, 3.65, 0.8, 60); rise($("h2c"), t, 4.2, 0.8, 30);
+    $("globe").style.transform = `translateX(${(1 - p(t, 3.1, 4.4)) * 160}px)`;
+
+    // 3. main screen
+    const s3 = vis(t, 6.8, 11.6, 0.5, 0.6); $("s3").style.opacity = s3;
+    rise($("s3e"), t, 7.0, 0.7, 24); rise($("s3h"), t, 7.2, 0.8, 40);
+    const wk = p(t, 7.1, 8.6, E.out);
+    const push = p(t, 8.6, 11.6, E.inOut);
+    $("win").style.transform = `translateY(${(1 - wk) * 320}px) rotateX(${(1 - wk) * 28}deg) scale(${0.92 + 0.08 * wk + push * 0.05})`;
+    $("win").style.opacity = p(t, 7.1, 7.7);
+
+    // 4. SimBrief profile
+    const s4 = vis(t, 11.2, 15.6, 0.5, 0.6); $("s4").style.opacity = s4;
+    rise($("s4e"), t, 11.4, 0.7, 24); rise($("s4h"), t, 11.6, 0.8, 40); rise($("s4s"), t, 12.0, 0.8, 30);
+    const dk = p(t, 11.7, 14.2, E.inOut);
+    prof.style.strokeDashoffset = profGlow.style.strokeDashoffset = LEN * (1 - dk);
+    $("revealRect").setAttribute("width", 1000 * dk);
+    const pt = prof.getPointAtLength(Math.max(1, LEN * dk));
+    const pt2 = prof.getPointAtLength(Math.max(0, LEN * dk - 4));
+    const ang = Math.atan2(pt.y - pt2.y, pt.x - pt2.x) * 180 / Math.PI;
+    $("plane").setAttribute("transform", `translate(${pt.x} ${pt.y}) rotate(${ang})`);
+    $("plane").style.opacity = dk > 0.01 && dk < 0.995 ? 1 : dk >= 0.995 ? 0 : 0;
+    const tcK = p(t, 12.45, 12.9, E.back), tdK = p(t, 13.55, 14.0, E.back);
+    $("tc").setAttribute("opacity", tcK); $("tc").setAttribute("transform", `translate(0 ${(1 - tcK) * 20})`);
+    $("td").setAttribute("opacity", tdK); $("td").setAttribute("transform", `translate(0 ${(1 - tdK) * 20})`);
+    const pl = p(t, 14.0, 14.7, E.back); $("pill").style.opacity = p(t, 14.0, 14.4); $("pill").style.transform = `translateY(${(1 - pl) * 50}px) scale(${0.9 + 0.1 * pl})`;
+
+    // 5. landing
+    const s5 = vis(t, 15.2, 19.0, 0.5, 0.6); $("s5").style.opacity = s5;
+    rise($("s5e"), t, 15.4, 0.7, 24); rise($("s5h"), t, 15.6, 0.8, 40); rise($("s5s"), t, 16.0, 0.8, 30);
+    const gc = p(t, 15.4, 16.2, E.out); $("gaugeCard").style.opacity = gc; $("gaugeCard").style.transform = `translateY(${(1 - gc) * 60}px) scale(${0.95 + 0.05 * gc})`;
+    const nk = p(t, 16.1, 17.6, E.back); $("needle").style.transform = `rotate(${-90 + 38 * nk}deg)`;
+    const ck = p(t, 16.1, 17.4, E.out); $("fpm").textContent = ck === 0 ? "0" : "−" + Math.round(142 * ck);
+    rise($("smooth"), t, 17.3, 0.6, 16);
+
+    // 6. friends
+    const s6 = vis(t, 18.6, 22.3, 0.5, 0.6); $("s6").style.opacity = s6;
+    rise($("s6e"), t, 18.8, 0.7, 24); rise($("s6h"), t, 19.0, 0.8, 40); rise($("s6s"), t, 19.4, 0.8, 30);
+    const bc = p(t, 18.8, 19.6); $("board").style.opacity = bc; $("board").style.transform = `translateY(${(1 - bc) * 60}px)`;
+    ROWS.forEach(([, , w], i) => { rise($("r" + i), t, 19.3 + i * 0.15, 0.5, 20); $("bar" + i).style.width = `${w * 100 * p(t, 19.6 + i * 0.18, 20.8 + i * 0.18, E.inOut)}%`; });
+
+    // 7. end card
+    const s7 = vis(t, 21.9, DUR + 1, 0.6, 0.6); $("s7").style.opacity = s7;
+    const l7 = p(t, 22.0, 23.0, E.back); $("logo7").style.transform = `scale(${0.5 + 0.5 * l7})`; $("logo7").style.opacity = p(t, 22.0, 22.4);
+    rise($("s7n"), t, 22.4, 0.8, 40); rise($("s7t"), t, 22.8, 0.8, 30);
+    const cta = p(t, 23.2, 24.0, E.back); $("s7c").style.opacity = p(t, 23.2, 23.6); $("s7c").style.transform = `scale(${0.8 + 0.2 * cta})`;
+    rise($("s7m"), t, 23.7, 0.7, 20);
+  };
+  // ---- Satire cut: original spot re-timed to the voice-over, plus guests and punchline ----
+  const renderOrig = window.render;
+  const GUESTS = [["De heer", "Swaab", "1A", 34.0], ["De heer", "De Groot", "1C", 35.3], ["De heer", "Ernst", "1F", 36.65]];
+  $("passes").innerHTML = GUESTS.map(([t, n, seat], i) => `<div id="gp${i}" class="card" style="width:470px;padding:0;overflow:hidden;text-align:left">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:22px 30px;background:linear-gradient(95deg,#2563eb,#0ea5e9);font-family:'Lexend Exa';font-weight:650;font-size:22px;letter-spacing:0.08em">
+      <span>BOARDING PASS</span><span class="mono" style="font-weight:600">KF001</span></div>
+    <div style="padding:30px 30px 34px">
+      <div style="font-size:20px;letter-spacing:0.2em;text-transform:uppercase;color:#7dd3fc">Eregast</div>
+      <div style="margin-top:10px;font-size:30px;color:#9fb1cc;font-weight:300">${t}</div>
+      <div class="display" style="font-size:58px;line-height:1.05">${n}</div>
+      <div style="margin-top:26px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;border-top:1px dashed rgb(148 197 255 / 0.25);padding-top:22px">
+        <div><div style="font-size:16px;color:#7f8ea8;letter-spacing:.14em">CLASS</div><div style="font-size:26px;font-weight:600">VIP</div></div>
+        <div><div style="font-size:16px;color:#7f8ea8;letter-spacing:.14em">SEAT</div><div class="mono" style="font-size:26px;font-weight:600">${seat}</div></div>
+        <div><div style="font-size:16px;color:#7f8ea8;letter-spacing:.14em">FLIGHT</div><div style="font-size:26px;font-weight:600;color:#4ade80">Test #1</div></div>
+      </div>
+    </div></div>`).join("");
+
+  // new time T -> original time; holds where the new guest scene sits
+  const KNOTS = [[0, 0], [3.3, 3.3], [8.6, 7.0], [14.0, 11.4], [19.6, 15.4], [25.0, 18.8], [29.4, 21.6], [38.4, 21.7], [38.401, 21.9], [43.6, 26.0], [99, 27]];
+  const mapT = (T) => { for (let i = 1; i < KNOTS.length; i++) { const [a, oa] = KNOTS[i - 1], [b, ob] = KNOTS[i]; if (T <= b) return oa + (ob - oa) * clamp((T - a) / (b - a)); } return 27; };
+  const G0 = 29.4, G1 = 38.4, Q0 = 43.6, NEWDUR = 48.0;
+
+  window.render = (T) => {
+    renderOrig(mapT(T));
+    $("b1").style.transform = `translate(${-200 + Math.sin(T * 0.25) * 260}px, ${-260 + Math.cos(T * 0.2) * 120}px)`;
+    $("b2").style.transform = `translate(${1300 + Math.cos(T * 0.22) * 220}px, ${560 + Math.sin(T * 0.3) * 140}px)`;
+
+    // friends scene fades out into the guests, never comes back
+    if (T >= G0) $("s6").style.opacity = T < G1 ? Number($("s6").style.opacity) * (1 - clamp((T - G0) / 0.5)) : 0;
+
+    // guests
+    const sg = vis(T, G0 + 0.2, G1 + 0.1, 0.5, 0.6); $("sg").style.opacity = sg;
+    rise($("sge"), T, G0 + 0.4, 0.7, 24); rise($("sgh"), T, G0 + 0.6, 0.8, 40);
+    GUESTS.forEach(([, , , at], i) => { const el = $("gp" + i), k = p(T, at - 0.15, at + 0.55, E.back); el.style.opacity = p(T, at - 0.15, at + 0.2); el.style.transform = `translateY(${(1 - k) * 90}px) rotate(${(1 - k) * (i - 1) * 6}deg) scale(${0.9 + 0.1 * k})`; });
+
+    // end card cuts hard to black before the punchline
+    if (T >= Q0) $("s7").style.opacity = 0;
+    const sq = T >= Q0 ? 1 : 0; $("sq").style.opacity = sq;
+    const hit = 44.1, k1 = p(T, hit, hit + 0.18, E.out), k2 = p(T, hit + 0.32, hit + 0.5, E.out);
+    const shake = T > hit && T < hit + 0.9 ? (1 - (T - hit) / 0.9) * 14 : 0;
+    $("q1").style.opacity = k1; $("q1").style.transform = `scale(${2.2 - 1.2 * k1})`;
+    $("q2").style.opacity = k2; $("q2").style.transform = `scale(${2.2 - 1.2 * k2})`;
+    $("qtext").style.transform = `translate(${Math.sin(T * 90) * shake}px, ${Math.cos(T * 70) * shake}px) scale(${1 + 0.04 * p(T, hit + 0.5, NEWDUR, E.inOut)})`;
+    $("qflash").style.opacity = T > hit + 0.32 ? Math.max(0, 1 - (T - hit - 0.32) / 0.8) : 0;
+    rise($("qsub"), T, hit + 1.2, 0.6, 20); rise($("qdisc"), T, hit + 1.8, 0.6, 10);
+  };
+  window.DUR = NEWDUR;
+  window.render(0);
+  document.body.dataset.ready = "1";
+</script>
+</body>
+</html>

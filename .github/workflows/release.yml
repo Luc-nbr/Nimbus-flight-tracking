@@ -1,6 +1,8 @@
 # Builds the Kronos Flight installers and publishes them as a GitHub release.
 # Start a release by pushing a version tag:  git tag v0.1.0 && git push origin v0.1.0
-# The website's download page always offers the latest release.
+# The website's download page always offers the latest release, and installed
+# apps update themselves from its latest.json. Needs the repository secrets
+# TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
 name: Release
 
 on:
@@ -51,6 +53,9 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Signs the update files; the app only installs updates signed with this key.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://gpjmgwuxqkygsxktwdxy.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_O9CJN35RDBkzB0m4QKle0g_I32VJ0jd' }}
           VITE_WEB_URL: ${{ vars.VITE_WEB_URL || 'https://kronosflight.nl' }}
@@ -61,4 +66,7 @@ jobs:
           releaseBody: "Download the installer for your system below, or visit https://kronosflight.nl/download/."
           releaseDraft: false
           prerelease: false
+          # latest.json, read by the in-app updater; Windows updates use the .exe installer like the website.
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
           args: ${{ matrix.args }}

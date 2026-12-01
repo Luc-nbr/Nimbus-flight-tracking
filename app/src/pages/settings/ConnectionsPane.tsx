@@ -14,7 +14,7 @@ import { ConnectionCard, Msg, Row, StatusPill, Toggle } from "./controls";
 type ProfileField = "simbrief_username" | "vatsim_cid" | "ivao_vid";
 
 /** Save one profile field, with a message. */
-function useProfileField(field: ProfileField) {
+export function useProfileField(field: ProfileField) {
   const { profile, refreshProfile } = useAuth();
   const qc = useQueryClient();
   const [value, setValue] = useState("");
@@ -66,7 +66,7 @@ function SimBrief() {
       status={f.stored ? <StatusPill tone="good">Connected as {f.stored}</StatusPill> : <StatusPill tone="muted">Not connected</StatusPill>}
     >
       <div className="flex gap-2">
-        <input value={f.value} onChange={(e) => (f.setValue(e.target.value), f.setMsg(null))} className={inputClass} placeholder="SimBrief / Navigraph username" aria-label="SimBrief username" />
+        <input value={f.value} onChange={(e) => (f.setValue(e.target.value), f.setMsg(null))} className={inputClass} placeholder="SimBrief username or Pilot ID" aria-label="SimBrief username or Pilot ID" />
         <Button variant="secondary" disabled={f.value.trim() === f.stored} onClick={() =>
             void f.save(f.value).then((ok) => {
               if (ok && f.value.trim()) void test(f.value.trim());

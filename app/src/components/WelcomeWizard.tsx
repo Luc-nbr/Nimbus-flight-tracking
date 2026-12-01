@@ -1,0 +1,429 @@
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useAuth } from "../lib/auth";
+import { finishWelcome, useWelcomeOpen } from "../lib/onboarding";
+import { setPref, setPrefs, usePrefs, type Prefs } from "../lib/prefs";
+import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type ScreenshotFolder, type TrackerSettings } from "../lib/tracker";
+import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs, fmtWeight } from "../lib/units";
+import { Segmented, StatusPill, Toggle, useTrackerSettings } from "../pages/settings/controls";
+import { useProfileField } from "../pages/settings/ConnectionsPane";
+import { Logo } from "./Logo";
+import { Button, inputClass } from "./ui";
+
+type StepId = "welcome" | "sim" | "simbrief" | "screenshots" | "units" | "look" | "done";
+
+const STEPS: { id: StepId; title: string }[] = [
+  { id: "welcome", title: "Welcome" },
+  ...(hasTracker ? [{ id: "sim" as const, title: "Simulator" }] : []),
+  { id: "simbrief", title: "SimBrief" },
+  ...(hasTracker ? [{ id: "screenshots" as const, title: "Screenshots" }] : []),
+  { id: "units", title: "Units and time" },
+  { id: "look", title: "Appearance" },
+  { id: "done", title: "Ready" },
+];
+
+/**
+ * First-run setup: simulator, SimBrief, screenshot folders, units, time and
+ * theme. Every step saves straight away and can be skipped; everything is
+ * also in Settings.
+ */
+export function WelcomeWizard() {
+  const open = useWelcomeOpen();
+  const { profile } = useAuth();
+  const [i, setI] = useState(0);
+  const [dir, setDir] = useState<"next" | "back">("next");
+  // A step can save something before the wizard moves on (false = stay).
+  const beforeNext = useRef<(() => Promise<boolean>) | null>(null);
+  const setBeforeNext = (fn: (() => Promise<boolean>) | null) => (beforeNext.current = fn);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) setI(0);
+  }, [open]);
+  // Wait for the pilot name dialog of a new account first.
+  if (!open || !profile || profile.needs_setup) return null;
+
+  const step = STEPS[i];
+  const last = i === STEPS.length - 1;
+  const go = (to: number) => {
+    setDir(to > i ? "next" : "back");
+    beforeNext.current = null;
+    setI(to);
+  };
+  const next = async () => {
+    if (beforeNext.current) {
+      setBusy(true);
+      const ok = await beforeNext.current();
+      setBusy(false);
+      if (!ok) return;
+    }
+    if (last) finishWelcome();
+    else go(i + 1);
+  };
+
+  return (
+    <div className="fade-enter absolute inset-0 z-50 grid place-items-center bg-bg/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Set up Kronos Flight">
+      <div className="pop-enter flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl">
+        <header className="flex items-center gap-3 px-6 pt-5">
+          <ol className="flex flex-1 gap-1.5" aria-label="Steps">
+            {STEPS.map((s, n) => (
+              <li key={s.id} className="h-1 flex-1 overflow-hidden rounded-full bg-panel-3" aria-current={n === i ? "step" : undefined} title={s.title}>
+                <span className="block h-full rounded-full bg-accent transition-[width] duration-300 ease-out" style={{ width: n <= i ? "100%" : "0%" }} />
+              </li>
+            ))}
+          </ol>
+          {!last && (
+            <button onClick={finishWelcome} className="press shrink-0 rounded-full px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+              Skip setup
+            </button>
+          )}
+        </header>
+
+        <div key={step.id} className={`scroll-thin min-h-[360px] flex-1 overflow-y-auto px-6 pb-2 pt-5 ${dir === "next" ? "step-next" : "step-back"}`}>
+          {step.id === "welcome" && <Welcome name={profile.display_name || profile.username} />}
+          {step.id === "sim" && <SimStep />}
+          {step.id === "simbrief" && <SimBriefStep setBeforeNext={setBeforeNext} />}
+          {step.id === "screenshots" && <ScreenshotsStep />}
+          {step.id === "units" && <UnitsStep />}
+          {step.id === "look" && <LookStep />}
+          {step.id === "done" && <Done />}
+        </div>
+
+        <footer className="flex items-center gap-2 border-t border-hair px-6 py-4">
+          <span className="text-[12px] text-muted">
+            {i + 1} of {STEPS.length} · {step.title}
+          </span>
+          <div className="ml-auto flex gap-2">
+            {i > 0 && !last && (
+              <Button variant="ghost" onClick={() => go(i - 1)} disabled={busy}>
+                Back
+              </Button>
+            )}
+            <Button onClick={() => void next()} disabled={busy}>
+              {busy ? "Saving…" : i === 0 ? "Get started" : last ? "Open the map" : "Next"}
+            </Button>
+          </div>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function Heading({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="mb-5">
+      <h2 className="display text-h3 leading-tight">{title}</h2>
+      {children && <p className="mt-1.5 text-body leading-relaxed text-muted">{children}</p>}
+    </div>
+  );
+}
+
+/** A large radio option: title, explanation, selected state. */
+function Choice({ selected, onClick, title, hint, aside }: { selected: boolean; onClick: () => void; title: string; hint?: ReactNode; aside?: ReactNode }) {
+  return (
+    <button
+      role="radio"
+      aria-checked={selected}
+      onClick={onClick}
+      className={`press flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left ${selected ? "border-accent bg-accent/10" : "border-hair bg-panel-2 hover:border-hair-strong"}`}
+    >
+      <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 ${selected ? "border-accent" : "border-hair-strong"}`} aria-hidden>
+        {selected && <span className="pop-enter h-1.5 w-1.5 rounded-full bg-accent" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-body font-medium text-text">{title}</span>
+        {hint && <span className="mt-0.5 block text-[12px] leading-relaxed text-muted">{hint}</span>}
+      </span>
+      {aside}
+    </button>
+  );
+}
+
+function SettingRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-2.5 max-sm:flex-col max-sm:items-start">
+      <span className="text-body text-text">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function Welcome({ name }: { name: string }) {
+  return (
+    <div className="flex flex-col items-center pt-6 text-center">
+      <Logo className="pop-enter h-20 w-20" />
+      <h2 className="display mt-5 text-h2 leading-tight">Welcome, {name}</h2>
+      <p className="mt-3 max-w-sm text-body leading-relaxed text-muted">
+        {hasTracker
+          ? "Kronos Flight records your flights from MSFS and X-Plane on its own. Let's set it up in a minute: your simulator, SimBrief, screenshots and how you like your numbers."
+          : "Let's set up the web companion in a minute: SimBrief, your units and how the app looks. Flights are recorded by the desktop app on the PC you fly on."}
+      </p>
+      <p className="mt-3 text-[12px] text-muted">Every step is optional and can be changed later in Settings.</p>
+    </div>
+  );
+}
+
+function SimStep() {
+  const [s, save] = useTrackerSettings();
+  const status = useTrackerStatus();
+  const options: [TrackerSettings["sim"], string, string][] = [
+    ["auto", "Automatic", "Finds MSFS 2020 / 2024 and X-Plane 11 / 12 by itself. The best choice if you fly both."],
+    ["msfs", "Microsoft Flight Simulator", "Only connect to MSFS 2020 or 2024."],
+    ["xplane", "X-Plane", "Only connect to X-Plane 11 or 12."],
+  ];
+  return (
+    <>
+      <Heading title="Which simulator do you fly?">Kronos Flight connects as soon as the simulator runs. No plugins or add-ons needed.</Heading>
+      <div className="space-y-2" role="radiogroup" aria-label="Simulator">
+        {options.map(([v, title, hint]) => (
+          <Choice key={v} selected={s?.sim === v} onClick={() => void save({ sim: v })} title={title} hint={hint} />
+        ))}
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-panel-2 px-4 py-3">
+        <span className="text-[12px] text-muted">{status?.sim ? `Connected to ${status.simDescription ?? status.sim}` : "Start your simulator whenever you like; Kronos Flight waits for it."}</span>
+        {status?.sim ? <StatusPill tone="good">Connected</StatusPill> : <StatusPill tone="muted">Waiting</StatusPill>}
+      </div>
+    </>
+  );
+}
+
+function SimBriefStep({ setBeforeNext }: { setBeforeNext: (f: (() => Promise<boolean>) | null) => void }) {
+  const f = useProfileField("simbrief_username");
+  const p = usePrefs();
+  const [plan, setPlan] = useState<FlightPlan | null | "none" | "error" | "loading">(null);
+  const value = f.value.trim();
+
+  // Save a changed name when the pilot moves on.
+  useEffect(() => {
+    setBeforeNext(value === f.stored ? null : () => f.save(value));
+  }, [value, f.stored]);
+
+  const test = async () => {
+    setPlan("loading");
+    try {
+      setPlan((await tracker.fetchSimbrief(value)) ?? "none");
+    } catch {
+      setPlan("error");
+    }
+  };
+
+  return (
+    <>
+      <Heading title="Connect SimBrief">
+        Kronos Flight reads your latest SimBrief plan: route, schedule, cruise level and the expected top of climb and descent. You see if you are early or late during the flight.
+      </Heading>
+      <label className="block space-y-1.5">
+        <span className="label block">SimBrief username or Pilot ID</span>
+        <div className="flex gap-2">
+          <input value={f.value} onChange={(e) => (f.setValue(e.target.value), f.setMsg(null), setPlan(null))} className={inputClass} placeholder="e.g. jdoe or 123456" autoFocus />
+          <Button variant="secondary" disabled={!value || plan === "loading"} onClick={() => void test()}>
+            Test
+          </Button>
+        </div>
+        <span className="block text-micro text-muted">Your Navigraph username, or the Pilot ID under Account settings on simbrief.com. Leave it empty to skip.</span>
+      </label>
+      {(plan || f.msg) && (
+        <p className="pop-enter mt-3 rounded-lg bg-panel-2 px-3 py-2 text-[12px] text-muted" role="status">
+          {f.msg && !f.msg.ok
+            ? <span className="text-bad">{f.msg.text}</span>
+            : plan === "loading"
+              ? "Asking SimBrief…"
+              : plan === "none"
+                ? "SimBrief has no plan for this name yet. That's fine: it is used as soon as you make one."
+                : plan === "error"
+                  ? "Could not reach SimBrief. Check the name and your internet connection."
+                  : plan && (
+                      <>
+                        <span className="text-good">Found it.</span> Latest plan: <span className="text-text">{plan.origin} → {plan.destination}</span>
+                        {plan.flightNumber ? ` · ${plan.flightNumber}` : ""}
+                      </>
+                    )}
+        </p>
+      )}
+      <div className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-panel-2 px-4 py-3">
+        <span>
+          <span className="block text-body text-text">Attach my latest plan automatically</span>
+          <span className="mt-0.5 block text-[12px] text-muted">When a flight starts at the plan's departure airport.</span>
+        </span>
+        <Toggle checked={p.simbriefAutoAttach} onChange={(v) => setPref("simbriefAutoAttach", v)} label="Attach my latest SimBrief plan automatically" />
+      </div>
+    </>
+  );
+}
+
+function ScreenshotsStep() {
+  const [s, save] = useTrackerSettings();
+  const [folders, setFolders] = useState<ScreenshotFolder[] | null>(null);
+  useEffect(() => {
+    void tracker.screenshotFolders().then(setFolders);
+  }, [s]);
+  if (!s) return null;
+  const add = async () => {
+    const picked = await openDialog({ directory: true, multiple: false, title: "Folder with simulator screenshots" });
+    if (typeof picked === "string" && !s.screenshotFolders.includes(picked)) await save({ screenshotFolders: [...s.screenshotFolders, picked] });
+  };
+  return (
+    <>
+      <Heading title="Screenshots from your flights">
+        Screenshots you take during a flight can be added to it with one click, pinned on the map where you took them. Nothing is uploaded without asking.
+      </Heading>
+      <div className="flex items-center justify-between gap-4 rounded-xl bg-panel-2 px-4 py-3">
+        <span className="text-body text-text">Offer screenshots taken during a flight</span>
+        <Toggle checked={s.screenshotDetection} onChange={(v) => void save({ screenshotDetection: v })} label="Offer screenshots taken during a flight" />
+      </div>
+      {s.screenshotDetection && (
+        <div className="body-enter mt-4">
+          <div className="label mb-1.5">Folders Kronos Flight looks in</div>
+          <ul className="rounded-xl border border-hair text-[12px]">
+            {folders === null ? (
+              <li className="px-4 py-3 text-muted">Looking for screenshot folders…</li>
+            ) : folders.length === 0 ? (
+              <li className="px-4 py-3 text-muted">No screenshot folders found yet. Add the folder your simulator or capture tool (Xbox Game Bar, Steam, NVIDIA) saves to.</li>
+            ) : (
+              folders.map((f) => (
+                <li key={f.path} className="flex items-center justify-between gap-2 px-4 py-2.5 [&+&]:border-t [&+&]:border-hair">
+                  <span className="selectable min-w-0 truncate text-text" title={f.path}>
+                    {f.path}
+                  </span>
+                  {f.custom ? (
+                    <button onClick={() => void save({ screenshotFolders: s.screenshotFolders.filter((p) => p !== f.path) })} className="press shrink-0 rounded-full px-2 py-0.5 text-muted hover:bg-panel-3 hover:text-text">
+                      Remove
+                    </button>
+                  ) : (
+                    <span className="shrink-0 text-muted">found automatically</span>
+                  )}
+                </li>
+              ))
+            )}
+          </ul>
+          <Button variant="secondary" className="mt-3" onClick={() => void add()}>
+            Add folder…
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}
+
+const PRESETS: { id: string; title: string; hint: string; prefs: Partial<Prefs> }[] = [
+  { id: "aviation", title: "Aviation", hint: "Feet, knots, nautical miles, ft/min. Like the cockpit.", prefs: { altitude: "ft", distance: "nm", speed: "kt", vspeed: "fpm", weight: "kg" } },
+  { id: "metric", title: "Metric", hint: "Metres, km/h, kilometres, m/s.", prefs: { altitude: "m", distance: "km", speed: "kmh", vspeed: "ms", weight: "kg" } },
+  { id: "imperial", title: "Imperial", hint: "Feet, mph, miles, ft/min, pounds.", prefs: { altitude: "ft", distance: "mi", speed: "mph", vspeed: "fpm", weight: "lb" } },
+];
+
+function useNow() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+function UnitsStep() {
+  const p = usePrefs();
+  const now = useNow();
+  const [custom, setCustom] = useState(false);
+  const preset = PRESETS.find((x) => Object.entries(x.prefs).every(([k, v]) => p[k as keyof Prefs] === v));
+  return (
+    <>
+      <Heading title="Units and time">How altitudes, speeds and times are shown everywhere in the app.</Heading>
+      <div className="grid grid-cols-3 gap-2 max-sm:grid-cols-1" role="radiogroup" aria-label="Units">
+        {PRESETS.map((x) => (
+          <button
+            key={x.id}
+            role="radio"
+            aria-checked={preset?.id === x.id}
+            onClick={() => setPrefs(x.prefs)}
+            className={`press rounded-xl border px-3 py-3 text-left ${preset?.id === x.id ? "border-accent bg-accent/10" : "border-hair bg-panel-2 hover:border-hair-strong"}`}
+          >
+            <span className="block text-body font-medium text-text">{x.title}</span>
+            <span className="mt-0.5 block text-[11px] leading-snug text-muted">{x.hint}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-3 rounded-lg bg-panel-2 px-3 py-2 text-[12px] text-muted">
+        Example: <span className="tabular text-text">{fmtAlt(37000)} · {fmtSpeed(452)} · {fmtDist(790)} · {fmtVs(-142)} · {fmtWeight(3150)}</span>
+      </p>
+      <button onClick={() => setCustom((c) => !c)} className="mt-2 text-[12px] text-accent hover:underline" aria-expanded={custom || !preset}>
+        {custom || !preset ? "Hide individual units" : "Choose each unit"}
+      </button>
+      {(custom || !preset) && (
+        <div className="body-enter mt-1 divide-y divide-hair">
+          <SettingRow label="Altitude">
+            <Segmented label="Altitude" value={p.altitude} onChange={(v) => setPref("altitude", v)} options={[["ft", "Feet"], ["m", "Metres"]]} />
+          </SettingRow>
+          <SettingRow label="Distance">
+            <Segmented label="Distance" value={p.distance} onChange={(v) => setPref("distance", v)} options={[["nm", "nm"], ["km", "km"], ["mi", "mi"]]} />
+          </SettingRow>
+          <SettingRow label="Speed">
+            <Segmented label="Speed" value={p.speed} onChange={(v) => setPref("speed", v)} options={[["kt", "kt"], ["kmh", "km/h"], ["mph", "mph"]]} />
+          </SettingRow>
+          <SettingRow label="Vertical speed">
+            <Segmented label="Vertical speed" value={p.vspeed} onChange={(v) => setPref("vspeed", v)} options={[["fpm", "ft/min"], ["ms", "m/s"]]} />
+          </SettingRow>
+          <SettingRow label="Weight">
+            <Segmented label="Weight" value={p.weight} onChange={(v) => setPref("weight", v)} options={[["kg", "kg"], ["lb", "lb"]]} />
+          </SettingRow>
+        </div>
+      )}
+      <div className="mt-5 label mb-1.5">Times</div>
+      <div className="space-y-2" role="radiogroup" aria-label="Time zone">
+        <Choice selected={p.time === "utc"} onClick={() => setPref("time", "utc")} title="UTC (Zulu)" hint="Like flight plans, ATC and SimBrief." aside={p.time === "utc" && <span className="tabular text-[12px] text-muted">{fmtClock(now)}</span>} />
+        <Choice selected={p.time === "local"} onClick={() => setPref("time", "local")} title="Local time" hint="This PC's time zone." aside={p.time === "local" && <span className="tabular text-[12px] text-muted">{fmtClock(now)}</span>} />
+      </div>
+    </>
+  );
+}
+
+function LookStep() {
+  const p = usePrefs();
+  return (
+    <>
+      <Heading title="How should it look?">You can change the accent colour and more under Settings → Appearance.</Heading>
+      <div className="space-y-2" role="radiogroup" aria-label="Theme">
+        <Choice selected={p.theme === "dark"} onClick={() => setPref("theme", "dark")} title="Dark" hint="Easy on the eyes next to a simulator, day or night." />
+        <Choice selected={p.theme === "light"} onClick={() => setPref("theme", "light")} title="Light" hint="Light surfaces over the same map." />
+        <Choice selected={p.theme === "system"} onClick={() => setPref("theme", "system")} title="Follow Windows" hint="Switches with your system's light or dark mode." />
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-panel-2 px-4 py-3">
+        <span>
+          <span className="block text-body text-text">Reduce motion</span>
+          <span className="mt-0.5 block text-[12px] text-muted">Turns off animations in the app.</span>
+        </span>
+        <Toggle checked={p.reduceMotion} onChange={(v) => setPref("reduceMotion", v)} label="Reduce motion" />
+      </div>
+    </>
+  );
+}
+
+function Done() {
+  const { profile } = useAuth();
+  const p = usePrefs();
+  const [s] = useTrackerSettings();
+  const sim = { auto: "MSFS and X-Plane, automatically", msfs: "Microsoft Flight Simulator", xplane: "X-Plane", off: "Off" }[s?.sim ?? "auto"];
+  const rows: [string, string][] = [
+    ...(hasTracker ? ([["Simulator", sim]] as [string, string][]) : []),
+    ["SimBrief", profile?.simbrief_username || "Not connected"],
+    ...(hasTracker && s ? ([["Screenshots", s.screenshotDetection ? "Offered after flights" : "Off"]] as [string, string][]) : []),
+    ["Units", `${fmtAlt(37000)} · ${fmtSpeed(452)} · ${fmtDist(790)}`],
+    ["Times", p.time === "utc" ? "UTC (Zulu)" : "Local time"],
+    ["Theme", { dark: "Dark", light: "Light", system: "Follows Windows" }[p.theme]],
+  ];
+  return (
+    <>
+      <Heading title="You're ready to fly">
+        {hasTracker ? "Start your simulator and take off: Kronos Flight records the flight by itself, from gate to gate." : "Your settings are saved. Install the desktop app on the PC you fly on to record flights."}
+      </Heading>
+      <dl className="divide-y divide-hair rounded-xl border border-hair">
+        {rows.map(([k, v], n) => (
+          <div key={k} className="pop-enter flex items-center justify-between gap-4 px-4 py-2.5" style={{ animationDelay: `${n * 35}ms` }}>
+            <dt className="text-[12px] text-muted">{k}</dt>
+            <dd className="text-right text-body text-text">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-[12px] text-muted">Run this setup again any time from Settings → About.</p>
+    </>
+  );
+}

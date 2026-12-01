@@ -89,9 +89,11 @@ pub fn parse_ofp(ofp: &Value) -> Option<FlightPlan> {
 }
 
 pub async fn fetch_latest(http: &reqwest::Client, username: &str) -> anyhow::Result<Option<FlightPlan>> {
+    // A SimBrief Pilot ID is all digits; anything else is a (Navigraph) username.
+    let key = if !username.is_empty() && username.bytes().all(|b| b.is_ascii_digit()) { "userid" } else { "username" };
     let res = http
         .get("https://www.simbrief.com/api/xml.fetcher.php")
-        .query(&[("username", username), ("json", "v2")])
+        .query(&[(key, username), ("json", "v2")])
         .timeout(std::time::Duration::from_secs(10))
         .send()
         .await?;

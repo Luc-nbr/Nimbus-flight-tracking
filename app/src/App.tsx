@@ -3,7 +3,9 @@ import { HashRouter, Route, Routes } from "react-router";
 import { ScreenshotPrompt } from "./components/ScreenshotPrompt";
 import { PasswordRecoveryDialog, PilotNameDialog } from "./components/Account";
 import { AuthProvider, useAuth } from "./lib/auth";
-import { useTrackerStatus } from "./lib/tracker";
+import { UpdateBanner } from "./components/UpdateBanner";
+import { WelcomeWizard } from "./components/WelcomeWizard";
+import { hasTracker, useTrackerStatus } from "./lib/tracker";
 import { MapProvider } from "./map/MapProvider";
 import { ThreeDController } from "./map/ThreeD";
 import { AirportBoard } from "./pages/AirportBoard";
@@ -39,6 +41,8 @@ function Shell() {
             {session && <ScreenshotPrompt />}
             {session && <PasswordRecoveryDialog />}
             {session && <PilotNameDialog />}
+            {session && <WelcomeWizard />}
+            {hasTracker && <UpdateBanner />}
             {!loading && !session ? (
               <AuthScreen />
             ) : session ? (

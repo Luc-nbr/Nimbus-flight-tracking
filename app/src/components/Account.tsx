@@ -191,8 +191,8 @@ export function PilotNameDialog() {
   };
 
   return (
-    <div className="absolute inset-0 z-50 grid place-items-center bg-bg/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Choose your pilot name">
-      <form onSubmit={(e) => void save(e)} className="w-full max-w-sm space-y-3 rounded-2xl border border-line bg-panel p-6 shadow-2xl">
+    <div className="fade-enter absolute inset-0 z-50 grid place-items-center bg-bg/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Choose your pilot name">
+      <form onSubmit={(e) => void save(e)} className="pop-enter w-full max-w-sm space-y-3 rounded-2xl border border-line bg-panel p-6 shadow-2xl">
         {profile.avatar_url && <img src={profile.avatar_url} alt="" className="h-12 w-12 rounded-full object-cover" referrerPolicy="no-referrer" />}
         <h2 className="text-h3 font-semibold">Welcome{profile.display_name ? `, ${profile.display_name}` : ""}</h2>
         <p className="text-body text-muted">Choose your pilot name. Other pilots see it on the live map, in the community and on your profile. You can change it later in Settings.</p>

@@ -302,8 +302,8 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
             <span className="code text-h2">{shortCode(f.departure, airports) ?? "····"}</span>
             <RouteProgress progress={progress} />
             <span className={`code text-h2 ${dest ? "" : "text-muted"}`}>{shortCode(dest, airports) ?? "····"}</span>
-            <span />
-            {s ? (
+            {s && (
+              <div className="col-span-3 mt-2">
               <FlightStatusBar
                 phase={s.phase}
                 status="active"
@@ -316,10 +316,8 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
                 cruiseFt={plan?.cruiseAltitudeFt}
                 groundSpeedKt={x?.groundSpeedKt}
               />
-            ) : (
-              <span />
+              </div>
             )}
-            <span />
           </div>
           <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">
             <span className="flex min-w-0 items-center gap-1.5">

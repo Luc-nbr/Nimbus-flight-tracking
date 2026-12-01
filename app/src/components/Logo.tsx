@@ -14,7 +14,7 @@ export function Logo({ className = "h-7 w-7" }: { className?: string }) {
 
 export function Wordmark({ className = "" }: { className?: string }) {
   return (
-    <span className={`display whitespace-nowrap text-[15px] uppercase tracking-[0.24em] ${className}`}>
+    <span className={`display whitespace-nowrap text-[15px] uppercase tracking-[0.1em] ${className}`}>
       Kronos<span className="ml-[0.45em] font-normal text-muted">Flight</span>
     </span>
   );

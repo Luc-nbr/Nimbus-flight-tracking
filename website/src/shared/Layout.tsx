@@ -16,7 +16,7 @@ export function Brand() {
   return (
     <a href="/" className="flex items-center gap-2.5" aria-label="Kronos Flight home">
       <Logo />
-      <span className="display whitespace-nowrap text-[14px] font-semibold uppercase tracking-[0.18em]">
+      <span className="display whitespace-nowrap text-[14px] font-semibold uppercase tracking-[0.08em]">
         Kronos<span className="ml-[0.4em] font-normal text-muted">Flight</span>
       </span>
     </a>

@@ -307,7 +307,7 @@ export function FlightDetail() {
                 <span className={`code text-h2 ${f.departure_icao ? "text-text" : "text-muted"}`}>{shortCode(f.departure_icao, airports) ?? "····"}</span>
                 <RouteProgress progress={flightProgress(f)} tone={f.status === "aborted" ? "bad" : "accent"} />
                 <span className={`code text-h2 ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
-                <span />
+                <div className="col-span-3 mt-2">
                 <FlightStatusBar
                   phase={f.phase}
                   status={f.status}
@@ -320,7 +320,7 @@ export function FlightDetail() {
                   cruiseFt={f.planned_cruise_ft ?? (f.status === "active" ? null : f.max_altitude_ft)}
                   groundSpeedKt={f.ground_speed_kt}
                 />
-                <span />
+                </div>
               </div>
               <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">
                 <span className="flex min-w-0 items-center gap-1.5">

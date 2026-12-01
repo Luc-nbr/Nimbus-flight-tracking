@@ -1,11 +1,11 @@
 @import "tailwindcss";
-@import "@fontsource-variable/unbounded";
+@import "@fontsource-variable/lexend-exa";
 @import "@fontsource-variable/manrope";
 @import "@fontsource-variable/jetbrains-mono";
 
 /*
  * Kronos Flight website. Same graphite and orange as the app, with wide
- * Unbounded headings, Manrope text and JetBrains Mono figures.
+ * Lexend Exa headings, Manrope text and JetBrains Mono figures.
  */
 :root {
   --bg: #0b0b0d;
@@ -38,7 +38,7 @@
   --color-amber: var(--amber);
   --color-good: var(--good);
   --color-sky: var(--sky);
-  --font-display: "Unbounded Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Lexend Exa Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 }
@@ -67,7 +67,7 @@ body {
 
 .display {
   font-family: var(--font-display);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.035em;
 }
 .figures {
   font-family: var(--font-mono);

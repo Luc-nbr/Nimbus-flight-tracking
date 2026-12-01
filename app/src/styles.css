@@ -3,7 +3,7 @@
 /*
  * Kronos Flight design tokens. Graphite cards over a darkened satellite map, one
  * orange accent for routes, progress and selection, amber for flight numbers.
- * Geist for text, Geist Mono only for figures and codes.
+ * Lexend Exa for headings and airport codes, Geist for text, Geist Mono for figures.
  * JS-side copies (map, charts) live in src/lib/palette.ts. See docs/design-system.md.
  */
 :root {
@@ -59,7 +59,7 @@
   --color-ivao: var(--t-ivao);
   --color-ai: var(--t-ai);
   --font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Lexend Exa Variable", "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
   --text-micro: var(--fs-micro);
   --text-body: var(--fs-body);
@@ -103,9 +103,9 @@ textarea,
 
 /* Large airport code (AMS, JFK). */
 .code {
-  font-family: var(--font-mono);
-  font-weight: 500;
-  letter-spacing: -0.04em;
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.03em;
   line-height: 1;
 }
 
@@ -121,7 +121,7 @@ textarea,
 .display {
   font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
 }
 
 /* A tile inside a card: the building block of every panel. */

@@ -1,7 +1,7 @@
 """Soundtrack for the promo spot: original music and sound effects, made from
 code (no samples, no licences), timed to the scenes in spot.html.
 
-    python3 marketing/spot/sound.py /tmp/spot.wav
+    python3 marketing/spot/sound.py /tmp/spot.wav [--friends]
 
 Then mux it into the video (see README.md). Needs numpy only.
 
@@ -18,7 +18,8 @@ import wave
 import numpy as np
 
 SR = 48000
-DUR = 26.0
+FRIENDS = "--friends" in sys.argv  # friends edition: 30 s, quote after the end card
+DUR = 30.0 if FRIENDS else 26.0
 N = int(SR * DUR)
 rng = np.random.default_rng(7)
 
@@ -318,6 +319,15 @@ for m, g, p in ((78, 0.07, -0.3), (81, 0.07, 0.3), (86, 0.05, 0)):
     add(22.0, bell(m, 2.5), g, pan=p, verb=0.6)
 add(23.25, pop(1000, 500), 0.12, verb=0.2)
 
+# 8. Friends edition: a hit with a full chord as the quote lands.
+if FRIENDS:
+    add(25.75, thump(48, 1.0), 0.5)
+    add(25.75, keys_chord(CH["D"][0] + [74, 78, 81], 3.8, 2.8), 0.85, verb=0.6)
+    for m, g, pn in ((81, 0.07, -0.3), (86, 0.06, 0.3), (90, 0.04, 0)):
+        add(25.8, bell(m, 2.6), g, pan=pn, verb=0.6)
+    add(26.25, pop(800, 420), 0.08, verb=0.2)
+    add(27.0, bell(93, 1.4), 0.04, verb=0.6)
+
 # ---------------------------------------------------------------- reverb + master
 ir_t = tt(2.4)
 irs = []
@@ -332,12 +342,13 @@ for send, ir, out in ((SEND_L, irs[0], L), (SEND_R, irs[1], R)):
     out += wet * 0.4
 
 gt = np.arange(N) / SR
-fade = np.interp(gt, [0, 0.02, 24.6, 26.0], [0, 1, 1, 0])
+fade = np.interp(gt, [0, 0.02, DUR - 1.4, DUR], [0, 1, 1, 0])
 mix = np.stack([L, R]) * fade
 mix = np.tanh(mix * 1.2) / 1.2
 mix /= np.max(np.abs(mix)) / 0.89
 
-out = sys.argv[1] if len(sys.argv) > 1 else "spot.wav"
+args = [x for x in sys.argv[1:] if not x.startswith("--")]
+out = args[0] if args else "spot.wav"
 with wave.open(out, "wb") as w:
     w.setnchannels(2)
     w.setsampwidth(2)

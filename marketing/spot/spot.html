@@ -141,11 +141,25 @@
       <div id="s7m" style="margin-top:28px;font-size:24px;color:#7f8ea8">Free · no premium tier · Windows, macOS, Linux</div>
     </div>
   </div>
+
+  <!-- 8. Private edition only (?friends=1): a quote after the end card. The text
+       comes from friends.local.js, which is git-ignored and not in the repository. -->
+  <div class="scene" id="s8">
+    <div class="abs" style="left:0;right:0;top:300px;text-align:center">
+      <div id="s8q" class="display grad" style="font-size:220px;line-height:0.6;height:110px">&ldquo;</div>
+      <div id="s8a" class="display" style="margin-top:40px;font-size:104px;line-height:1.05"></div>
+      <div id="s8b" class="display" style="font-size:104px;line-height:1.05"></div>
+      <div id="s8c" style="margin-top:56px;font-size:30px;font-weight:300;color:#9fb1cc"></div>
+    </div>
+  </div>
 </div>
 
 <script src="land-dots.js"></script>
+<script>if (new URLSearchParams(location.search).get("friends") === "1") document.write('<script src="friends.local.js"><\/script>');</script>
 <script>
-  const DUR = 26;
+  // ?friends=1: four more seconds with a quote after the end card (not for public use).
+  const FRIENDS = new URLSearchParams(location.search).get("friends") === "1";
+  const DUR = FRIENDS ? 30 : 26;
   const $ = (id) => document.getElementById(id);
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   const E = {
@@ -263,12 +277,27 @@
     ROWS.forEach(([, , w], i) => { rise($("r" + i), t, 19.3 + i * 0.15, 0.5, 20); $("bar" + i).style.width = `${w * 100 * p(t, 19.6 + i * 0.18, 20.8 + i * 0.18, E.inOut)}%`; });
 
     // 7. end card
-    const s7 = vis(t, 21.9, DUR + 1, 0.6, 0.6); $("s7").style.opacity = s7;
+    const s7 = vis(t, 21.9, FRIENDS ? 25.7 : DUR + 1, 0.6, 0.6); $("s7").style.opacity = s7;
     const l7 = p(t, 22.0, 23.0, E.back); $("logo7").style.transform = `scale(${0.5 + 0.5 * l7})`; $("logo7").style.opacity = p(t, 22.0, 22.4);
     rise($("s7n"), t, 22.4, 0.8, 40); rise($("s7t"), t, 22.8, 0.8, 30);
     const cta = p(t, 23.2, 24.0, E.back); $("s7c").style.opacity = p(t, 23.2, 23.6); $("s7c").style.transform = `scale(${0.8 + 0.2 * cta})`;
     rise($("s7m"), t, 23.7, 0.7, 20);
+
+    // 8. friends quote
+    const s8 = FRIENDS ? vis(t, 25.6, DUR + 1, 0.5, 0.6) : 0; $("s8").style.opacity = s8;
+    if (FRIENDS) {
+      const qk = p(t, 25.7, 26.5, E.back); $("s8q").style.transform = `scale(${0.6 + 0.4 * qk})`; $("s8q").style.opacity = p(t, 25.7, 26.1);
+      rise($("s8a"), t, 25.85, 0.8, 50); rise($("s8b"), t, 26.25, 0.8, 50); rise($("s8c"), t, 27.0, 0.8, 24);
+    }
   };
+  // friends.local.js sets window.QUOTE = { line1, line2, accent, sub } (plain text).
+  if (FRIENDS && window.QUOTE) {
+    const Q = window.QUOTE;
+    $("s8a").textContent = Q.line1;
+    $("s8b").textContent = Q.line2 + " ";
+    const acc = document.createElement("span"); acc.className = "grad"; acc.textContent = Q.accent; $("s8b").appendChild(acc);
+    $("s8c").textContent = Q.sub;
+  }
   window.DUR = DUR;
   window.render(0);
   document.body.dataset.ready = "1";

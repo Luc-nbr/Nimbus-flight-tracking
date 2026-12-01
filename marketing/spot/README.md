@@ -30,3 +30,16 @@ ffmpeg -i /tmp/spot-video.mp4 -i /tmp/spot.wav -map 0:v -map 1:a -c:v copy -c:a 
 
 For `kronos-flight-spot-discord.mp4` (under Discord's 10 MB): encode the video
 with `-crf 28` and the sound with `-b:a 128k`.
+
+## Private edition
+
+`spot.html?friends=1` adds four seconds with a quote card after the end card,
+for sharing privately. The text lives in `friends.local.js`
+(`window.QUOTE = { line1, line2, accent, sub }`), which is git-ignored, as are
+the rendered `marketing/*friends*` videos: none of it goes into this public
+repository.
+
+```bash
+FRIENDS=1 node marketing/spot/render.cjs 30 /tmp/frames
+python3 marketing/spot/sound.py /tmp/spot-raw.wav --friends
+```

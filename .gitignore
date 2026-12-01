@@ -11,3 +11,7 @@ supabase/.temp/
 .DS_Store
 coverage/
 target/
+
+# Private friends edition of the promo spot: never commit
+marketing/spot/friends.local.js
+marketing/*friends*

@@ -21,8 +21,12 @@ Accounts and data live in Supabase.
   data age.
 - **Flights**: logbook as flight strips, routes as great circles, flight detail
   with altitude/speed profile, replay slider, chase cam and SimBrief plan.
-- **3D**: terrain, globe, pitched camera and the flight path as an altitude
-  curtain. Switch with the **3D** button above the zoom controls.
+- **3D**: right-drag (or Ctrl-drag, or two fingers) tilts and rotates the map,
+  and tilting switches to 3D: terrain, globe, and the flight path as a curtain
+  at altitude, coloured by altitude with a crisp top edge. Heights are
+  exaggerated when zoomed out (up to 28×) so climb, cruise and descent read at
+  a glance; close in they are true to scale. The **3D** button above the zoom
+  controls switches back to the flat map.
 - **Screenshots**: add screenshots to a flight; they are pinned on the map
   where you took them (matched by time) and shown in a viewer. The desktop
   app also spots screenshots taken during your flight (Xbox Game Bar

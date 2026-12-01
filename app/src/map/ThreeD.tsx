@@ -63,18 +63,34 @@ export function ThreeDController() {
       map.setTerrain({ source: TERRAIN_SOURCE, exaggeration: 1.4 });
       // Night-sky horizon in the graphite palette.
       map.setSky({ "sky-color": "#0b0b0c", "horizon-color": "#202022", "fog-color": "#0e0e0f", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.4, "fog-ground-blend": 0.8 });
-      map.dragRotate.enable();
       map.touchZoomRotate.enableRotation();
-      map.setMaxPitch(80);
-      map.easeTo({ pitch: 60, duration: 900 });
+      // From the button: tilt to a 3D angle. Already tilted by hand: stay there.
+      if (map.getPitch() < 20) map.easeTo({ pitch: 60, duration: 900 });
     } else {
       map.setTerrain(null);
       if (map.getLayer("nimbus-hillshade")) map.removeLayer("nimbus-hillshade");
       map.setProjection({ type: "mercator" });
       map.easeTo({ pitch: 0, bearing: 0, elevation: 0, duration: 600 });
-      map.dragRotate.disable();
       map.touchZoomRotate.disableRotation();
     }
+  }, [map, terrain3d]);
+
+  // Tilting the flat map by hand (right-drag, Ctrl-drag, two-finger drag)
+  // switches to 3D when the gesture ends, so the path rises into view.
+  useEffect(() => {
+    if (!map || terrain3d) return;
+    let byHand = false;
+    const start = (e: { originalEvent?: Event }) => (byHand = Boolean(e.originalEvent));
+    const end = () => {
+      if (byHand && map.getPitch() > 8) setLayer("terrain3d", true);
+      byHand = false;
+    };
+    map.on("pitchstart", start);
+    map.on("pitchend", end);
+    return () => {
+      map.off("pitchstart", start);
+      map.off("pitchend", end);
+    };
   }, [map, terrain3d]);
 
   const btn = (on: boolean) =>
@@ -121,7 +137,7 @@ export function ThreeDController() {
         onClick={() => setLayer("terrain3d", !terrain3d)}
         aria-pressed={terrain3d}
         aria-label={terrain3d ? "Switch to 2D map" : "Switch to 3D view"}
-        title={terrain3d ? "Switch to 2D map" : "Switch to 3D view (right-drag to rotate)"}
+        title={terrain3d ? "Switch to 2D map" : "3D view: your flight path at altitude. Right-drag to tilt and rotate."}
         className={`${btn(terrain3d)} bottom-[112px]`}
       >
         3D

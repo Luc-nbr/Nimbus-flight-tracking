@@ -45,7 +45,7 @@ export function FlightCard({
       to={`/flights/${f.id}`}
       onMouseEnter={() => onHover?.(true)}
       onMouseLeave={() => onHover?.(false)}
-      className={`group block rounded-xl border bg-panel-2 px-4 py-3.5 ${live ? "border-accent" : "border-transparent hover:border-white/15"}`}
+      className={`group block rounded-xl border bg-panel-2 px-4 py-3.5 ${live ? "border-accent" : "border-transparent hover:border-hair-strong"}`}
     >
       <div className="flex items-center gap-2.5">
         <AirlineMark code={airlineCode(f.callsign, f.flight_number)} />

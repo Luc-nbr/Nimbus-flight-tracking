@@ -91,7 +91,7 @@ function Screenshots() {
           <ul className="text-[12px]">
             {folders.length === 0 && <li className="py-2 text-muted">No screenshot folders found on this PC yet. Add the folder your simulator saves to.</li>}
             {folders.map((f) => (
-              <li key={f.path} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-white/[0.06]">
+              <li key={f.path} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-hair">
                 <span className="selectable min-w-0 truncate" title={f.path}>
                   {f.path}
                 </span>

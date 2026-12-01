@@ -74,7 +74,7 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
   const markers = events.filter((e) => ["takeoff", "touchdown", "go_around", "bounce"].includes(e.type));
 
   return (
-    <div className="pointer-events-auto absolute bottom-4 left-[412px] right-14 z-10 max-md:hidden rounded-2xl border border-white/[0.06] bg-panel/95 p-3 shadow-[0_16px_48px_rgb(0_0_0/0.55)] backdrop-blur-md">
+    <div className="pointer-events-auto absolute bottom-4 left-[412px] right-14 z-10 max-md:hidden rounded-2xl border border-hair bg-panel/95 p-3 shadow-[0_16px_48px_rgb(0_0_0/0.55)] backdrop-blur-md">
       <div className="flex flex-wrap items-center gap-3">
         <Button
           onClick={() => {
@@ -273,7 +273,7 @@ export function FlightDetail() {
   const eta = remainingMin != null ? new Date(Date.now() + remainingMin * 60_000).toISOString() : null;
   /** A label/value line inside a grouped tile, with a hairline between lines. */
   const line = (label: string, value: React.ReactNode, figures = true) => (
-    <div className="flex items-baseline justify-between gap-3 py-2 [&+&]:border-t [&+&]:border-white/[0.06]">
+    <div className="flex items-baseline justify-between gap-3 py-2 [&+&]:border-t [&+&]:border-hair">
       <span className="text-muted">{label}</span>
       <span className={`truncate text-text ${figures ? "tabular" : ""}`}>{value}</span>
     </div>
@@ -333,7 +333,7 @@ export function FlightDetail() {
                   <Flag code={countryOf(arrIdent, airports)} />
                 </span>
               </div>
-              <div className="tabular mt-3 flex justify-between gap-3 border-t border-white/[0.06] pt-3 text-[12px] text-muted">
+              <div className="tabular mt-3 flex justify-between gap-3 border-t border-hair pt-3 text-[12px] text-muted">
                 <span>
                   {fmtDist(f.distance_nm)} · {formatDuration(flightMinutes(f))}
                 </span>
@@ -420,7 +420,7 @@ export function FlightDetail() {
                 <div className="mb-2 px-1 text-body font-medium">Timeline</div>
                 <ol className="tile px-4 py-1 text-body">
                   {timeline.map((e) => (
-                    <li key={e.id} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-white/[0.06]">
+                    <li key={e.id} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-hair">
                       <span className="flex items-center gap-2.5">
                         <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                         {EVENT_LABEL[e.type]}
@@ -434,7 +434,7 @@ export function FlightDetail() {
             )}
 
             {/* Actions */}
-            <div className="tile grid grid-cols-3 divide-x divide-white/[0.06] text-body">
+            <div className="tile grid grid-cols-3 divide-x divide-hair text-body">
               <button
                 onClick={() => setChase((c) => !c)}
                 disabled={positions.length < 2}

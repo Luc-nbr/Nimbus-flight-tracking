@@ -12,7 +12,7 @@ export function Group({ title, description, children, action }: { title: string;
         </div>
         {action}
       </div>
-      <div className="tile divide-y divide-white/[0.06] px-4">{children}</div>
+      <div className="tile divide-y divide-hair px-4">{children}</div>
     </section>
   );
 }
@@ -38,7 +38,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${checked ? "bg-accent" : "bg-panel-3 ring-1 ring-inset ring-white/10"}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${checked ? "bg-accent" : "bg-panel-3 ring-1 ring-inset ring-hair-strong"}`}
     >
       <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-[22px]" : "translate-x-0.5"}`} />
     </button>
@@ -105,7 +105,7 @@ export function ConnectionCard({
           <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{description}</p>
         </div>
       </div>
-      {children && <div className="mt-3 space-y-3 border-t border-white/[0.06] pt-3">{children}</div>}
+      {children && <div className="mt-3 space-y-3 border-t border-hair pt-3">{children}</div>}
     </section>
   );
 }

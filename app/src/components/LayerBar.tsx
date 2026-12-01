@@ -28,7 +28,7 @@ export function LayerBar({ items }: { items: LayerInfo[] }) {
   return (
     <div className="pointer-events-none absolute right-3 top-3 z-10 flex items-start gap-2">
       {active.length > 0 && (
-        <ul className="pointer-events-auto w-56 space-y-1.5 rounded-xl border border-white/[0.06] bg-panel/95 p-3 backdrop-blur-md" aria-label="Map legend">
+        <ul className="pointer-events-auto w-56 space-y-1.5 rounded-xl border border-hair bg-panel/95 p-3 backdrop-blur-md" aria-label="Map legend">
           {active.map((i) => {
             const age = i.updatedAt !== undefined ? ageLabel(i.updatedAt) : null;
             return (
@@ -46,7 +46,7 @@ export function LayerBar({ items }: { items: LayerInfo[] }) {
           })}
         </ul>
       )}
-      <div className="pointer-events-auto flex flex-col overflow-hidden rounded-xl border border-white/[0.06] bg-panel/95 backdrop-blur-md" role="toolbar" aria-label="Map layers">
+      <div className="pointer-events-auto flex flex-col overflow-hidden rounded-xl border border-hair bg-panel/95 backdrop-blur-md" role="toolbar" aria-label="Map layers">
         {items.map((i) => {
           const on = layers[i.key];
           return (

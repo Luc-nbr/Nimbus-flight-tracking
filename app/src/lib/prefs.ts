@@ -18,6 +18,8 @@ export interface Prefs {
   chaseCam: boolean;
   /** Fetch aircraft photos from Planespotters.net for flights without a banner. */
   aircraftPhotos: boolean;
+  /** Light or dark surfaces, or follow the operating system. */
+  theme: "dark" | "light" | "system";
   /** Fewer animations (also follows the system setting). */
   reduceMotion: boolean;
   /** Attach the latest SimBrief plan automatically when a flight starts from its departure. */
@@ -32,6 +34,7 @@ export const DEFAULT_PREFS: Prefs = {
   vspeed: "fpm",
   time: "utc",
   chaseCam: false,
+  theme: "dark",
   aircraftPhotos: true,
   reduceMotion: false,
   simbriefAutoAttach: true,
@@ -50,10 +53,21 @@ function load(): Prefs {
 let prefs = load();
 const subs = new Set<() => void>();
 
+const systemLight = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: light)") : null;
+
+/** The theme in use: the pilot's choice, or the system's for "system". */
+export function resolvedTheme(p: Prefs = prefs): "dark" | "light" {
+  return p.theme === "system" ? (systemLight?.matches ? "light" : "dark") : p.theme;
+}
+
 function applyDom() {
   document.documentElement.classList.toggle("reduce-motion", prefs.reduceMotion);
+  document.documentElement.dataset.theme = resolvedTheme();
 }
 applyDom();
+systemLight?.addEventListener("change", () => {
+  if (prefs.theme === "system") save();
+});
 
 function save() {
   try {

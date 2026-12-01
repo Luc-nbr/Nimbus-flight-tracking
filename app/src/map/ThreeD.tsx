@@ -79,7 +79,7 @@ export function ThreeDController() {
 
   const btn = (on: boolean) =>
     `absolute right-[10px] z-10 grid h-[29px] w-[29px] cursor-pointer place-items-center rounded-lg border text-[11px] font-medium ${
-      on ? "border-accent bg-accent text-accent-ink" : "border-white/[0.08] bg-panel text-text hover:border-accent"
+      on ? "border-accent bg-accent text-accent-ink" : "border-hair bg-panel text-text hover:border-accent"
     }`;
   const current = BASE_MAPS.find((b) => b.id === basemap) ?? BASE_MAPS[0];
 
@@ -97,7 +97,7 @@ export function ThreeDController() {
           <LayersIcon width={15} height={15} />
         </button>
         {open && (
-          <div role="menu" aria-label="Map view" className="absolute bottom-[112px] right-[46px] z-20 w-44 rounded-xl border border-white/[0.06] bg-panel/95 p-1.5 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md">
+          <div role="menu" aria-label="Map view" className="absolute bottom-[112px] right-[46px] z-20 w-44 rounded-xl border border-hair bg-panel/95 p-1.5 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md">
             {BASE_MAPS.map((b) => (
               <button
                 key={b.id}
@@ -109,7 +109,7 @@ export function ThreeDController() {
                 }}
                 className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-body hover:bg-panel-3 ${b.id === basemap ? "text-text" : "text-muted"}`}
               >
-                <span className={`h-7 w-7 shrink-0 rounded-md border ${b.id === basemap ? "border-accent" : "border-white/10"}`} style={{ background: b.swatch }} aria-hidden />
+                <span className={`h-7 w-7 shrink-0 rounded-md border ${b.id === basemap ? "border-accent" : "border-hair-strong"}`} style={{ background: b.swatch }} aria-hidden />
                 <span className="flex-1">{b.name}</span>
                 {b.id === basemap && <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
               </button>

@@ -50,7 +50,7 @@ export function RouteProgress({ progress, tone = "accent", className = "" }: { p
   const color = tone === "bad" ? "bg-bad" : "bg-accent";
   return (
     <div className={`relative h-4 min-w-12 flex-1 ${className}`} role="img" aria-label={`${Math.round(p * 100)}% flown`}>
-      <div className="absolute left-0 right-0 top-1/2 h-px -translate-y-1/2 bg-[#4a4a4f]" />
+      <div className="absolute left-0 right-0 top-1/2 h-px -translate-y-1/2 bg-[var(--track)]" />
       <div className={`absolute left-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full ${color}`} style={{ width: `${p * 100}%` }} />
       <PlaneSolid
         width={16}

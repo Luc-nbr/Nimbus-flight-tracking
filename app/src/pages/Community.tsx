@@ -46,7 +46,7 @@ function Friends({ me }: { me: string }) {
   const incoming = (list ?? []).filter((f) => f.status === "pending" && f.addressee_id === me);
   const sent = (list ?? []).filter((f) => f.status === "pending" && f.requester_id === me);
   const friends = (list ?? []).filter((f) => f.status === "accepted");
-  const row = "flex items-center gap-3 py-2 [&+&]:border-t [&+&]:border-white/[0.06]";
+  const row = "flex items-center gap-3 py-2 [&+&]:border-t [&+&]:border-hair";
   const name = (f: Friendship) => {
     const p = otherPilot(f, me);
     return (

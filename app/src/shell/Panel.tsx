@@ -54,7 +54,7 @@ export function Panel({
   );
   return (
     <section
-      className={`pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl border border-white/[0.06] bg-panel/95 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md ${width} max-md:!w-full ${className}`}
+      className={`pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl border border-hair bg-panel/95 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md ${width} max-md:!w-full ${className}`}
     >
       {over ? (
         // The banner's faded lower part runs under the first data (negative margin), so it fades into it.

@@ -428,7 +428,7 @@ function LogPanel() {
   const lines = useTrackerLog(6);
   if (!lines.length) return null;
   return (
-    <div className="pointer-events-auto w-[384px] rounded-xl border border-white/[0.06] bg-panel/90 px-3 py-2 text-[12px] text-muted backdrop-blur">
+    <div className="pointer-events-auto w-[384px] rounded-xl border border-hair bg-panel/90 px-3 py-2 text-[12px] text-muted backdrop-blur">
       {lines.map((l) => (
         <div key={`${l.time}-${l.message}`} className="truncate">
           <span className="tabular mr-2 opacity-60">{fmtClock(l.time)}</span>
@@ -519,7 +519,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
         <div className="mt-auto space-y-2 max-md:hidden">
           <LogPanel />
           <div
-            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-white/[0.06] bg-panel/90 px-3 py-1 text-[12px] backdrop-blur-md"
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-hair bg-panel/90 px-3 py-1 text-[12px] backdrop-blur-md"
             role="status"
             aria-live="polite"
           >
@@ -534,7 +534,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
         </div>
       </PanelStack>
       {status?.sample && !status.flight && (
-        <div className="pointer-events-none absolute bottom-4 right-16 z-10 max-md:hidden rounded-xl border border-white/[0.06] bg-panel/90 px-3 py-2 text-[12px] backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-4 right-16 z-10 max-md:hidden rounded-xl border border-hair bg-panel/90 px-3 py-2 text-[12px] backdrop-blur-md">
           <div className="text-muted">{status.aircraft?.title ?? "Aircraft"}</div>
           <div className="tabular">
             {fmtAlt(status.sample.altitudeFt)} · {fmtSpeed(status.sample.groundSpeedKt)} · {status.sample.onGround ? "on ground" : "airborne"}

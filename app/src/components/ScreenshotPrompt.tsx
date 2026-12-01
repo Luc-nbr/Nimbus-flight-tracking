@@ -64,7 +64,7 @@ export function ScreenshotPrompt() {
 
   if (added && n === 0) {
     return (
-      <div role="status" className="pointer-events-auto absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-white/[0.06] bg-panel/95 py-2 pl-4 pr-2 text-body shadow-[0_12px_40px_rgb(0_0_0/0.5)] backdrop-blur-md">
+      <div role="status" className="pointer-events-auto absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-hair bg-panel/95 py-2 pl-4 pr-2 text-body shadow-[0_12px_40px_rgb(0_0_0/0.5)] backdrop-blur-md">
         <span className="h-1.5 w-1.5 rounded-full bg-good" aria-hidden />
         Added {added.count} screenshot{added.count === 1 ? "" : "s"} to {target.label}
         <Link to={`/flights/${added.flightId}`} className="rounded-full px-3 py-1 text-accent hover:bg-panel-3">
@@ -90,7 +90,7 @@ export function ScreenshotPrompt() {
   return (
     <section
       aria-label="New screenshots"
-      className="pointer-events-auto absolute left-1/2 top-3 z-30 w-[440px] max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-white/[0.06] bg-panel/95 p-4 shadow-[0_16px_48px_rgb(0_0_0/0.55)] backdrop-blur-md"
+      className="pointer-events-auto absolute left-1/2 top-3 z-30 w-[440px] max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl border border-hair bg-panel/95 p-4 shadow-[0_16px_48px_rgb(0_0_0/0.55)] backdrop-blur-md"
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">

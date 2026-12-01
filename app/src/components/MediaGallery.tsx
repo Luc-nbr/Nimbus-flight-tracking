@@ -195,10 +195,10 @@ function Lightbox({
         {m.url && <img src={m.url} alt={m.caption ?? "Flight screenshot"} className="max-h-full max-w-full object-contain" />}
         {media.length > 1 && (
           <>
-            <button onClick={() => step(-1)} className="absolute left-4 grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-white/10 bg-panel/80 text-h3" aria-label="Previous screenshot">
+            <button onClick={() => step(-1)} className="absolute left-4 grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-hair-strong bg-panel/80 text-h3" aria-label="Previous screenshot">
               ‹
             </button>
-            <button onClick={() => step(1)} className="absolute right-4 grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-white/10 bg-panel/80 text-h3" aria-label="Next screenshot">
+            <button onClick={() => step(1)} className="absolute right-4 grid h-11 w-11 cursor-pointer place-items-center rounded-full border border-hair-strong bg-panel/80 text-h3" aria-label="Next screenshot">
               ›
             </button>
           </>

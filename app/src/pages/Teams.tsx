@@ -192,7 +192,7 @@ export function TeamDetail() {
             ) : (
               <ul className="tile px-3 py-1">
                 {members.map((m) => (
-                  <li key={m.user_id} className="flex items-center gap-3 py-2 [&+&]:border-t [&+&]:border-white/[0.06]">
+                  <li key={m.user_id} className="flex items-center gap-3 py-2 [&+&]:border-t [&+&]:border-hair">
                     <Link to={`/pilots/${m.profile?.username ?? ""}`} className="min-w-0 flex-1 truncate text-body hover:text-accent">
                       {m.profile?.display_name || m.profile?.username || "Pilot"}
                     </Link>

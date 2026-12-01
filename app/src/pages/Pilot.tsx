@@ -144,7 +144,7 @@ function NetworkBadge({ name, id, url, color }: { name: string; id: string; url:
   return (
     <button
       onClick={() => openLink(url)}
-      className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-panel-2 px-2.5 py-1 text-[12px] hover:border-white/20"
+      className="inline-flex items-center gap-1.5 rounded-full border border-hair bg-panel-2 px-2.5 py-1 text-[12px] hover:border-hair-strong"
       title={`${name} statistics`}
     >
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} aria-hidden />

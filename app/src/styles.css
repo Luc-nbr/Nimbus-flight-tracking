@@ -24,6 +24,13 @@
   --destructive: #ef4444;
   --caution: #f59e0b;
   --ring: #ffffff;
+  /* hairlines and light fills that follow the theme */
+  --hair: rgb(255 255 255 / 0.06);
+  --hair-strong: rgb(255 255 255 / 0.14);
+  --primary-hover: #333336;
+  --track: #4a4a4f;
+  --status-shade: 0%;
+  --scheme: dark;
   /* traffic sources on the map */
   --t-nimbus: #f4f4f5;
   --t-vatsim: #38bdf8;
@@ -37,6 +44,33 @@
   --fs-h3: 20px;
   --fs-h2: 28px;
   --radius: 10px;
+}
+
+/* Light theme (Settings → Appearance): same layout, light surfaces. */
+:root[data-theme="light"] {
+  --background: #eef1f5;
+  --chrome: #ffffff;
+  --card: #ffffff;
+  --muted: #f2f4f7;
+  --primary: #e6e9ef;
+  --border: #d3d8e0;
+  --divider: #e4e7ec;
+  --foreground: #12151b;
+  --muted-foreground: #5a6372; /* 5.9:1 on white */
+  --highlight: #b26a00; /* flight numbers: amber dark enough for white */
+  --good: #15803d;
+  --destructive: #dc2626;
+  --caution: #b45309;
+  --ring: #12151b;
+  --t-nimbus: #12151b;
+  --t-ai: #6b7280;
+  --airport: #a8478f;
+  --hair: rgb(15 23 42 / 0.08);
+  --hair-strong: rgb(15 23 42 / 0.16);
+  --primary-hover: #dde2ea;
+  --track: #c5ccd6;
+  --status-shade: 42%;
+  --scheme: light;
 }
 
 @theme inline {
@@ -58,6 +92,8 @@
   --color-vatsim: var(--t-vatsim);
   --color-ivao: var(--t-ivao);
   --color-ai: var(--t-ai);
+  --color-hair: var(--hair);
+  --color-hair-strong: var(--hair-strong);
   --font-sans: "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Lexend Exa Variable", "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
@@ -83,7 +119,7 @@ body,
   color: var(--foreground);
   font-family: var(--font-sans);
   font-size: var(--fs-body);
-  color-scheme: dark;
+  color-scheme: var(--scheme);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }

@@ -79,7 +79,7 @@ function Bars({ rows, max, render }: { rows: [string, number][]; max?: number; r
 function Record({ label, value, flight }: { label: string; value: ReactNode; flight: FlightWithPilot | undefined }) {
   if (!flight) return null;
   return (
-    <Link to={`/flights/${flight.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-accent [&+&]:border-t [&+&]:border-white/[0.06]">
+    <Link to={`/flights/${flight.id}`} className="flex items-center justify-between gap-3 py-2 hover:text-accent [&+&]:border-t [&+&]:border-hair">
       <span className="min-w-0">
         <span className="block text-[12px] text-muted">{label}</span>
         <span className="block truncate text-body">
@@ -274,7 +274,7 @@ export function Stats() {
                   {airportCounts.map(([icao, n]) => {
                     const a = airports?.get(icao);
                     return (
-                      <li key={icao} className="[&+&]:border-t [&+&]:border-white/[0.06]">
+                      <li key={icao} className="[&+&]:border-t [&+&]:border-hair">
                         <Link to={`/airports/${icao}`} className="flex items-center gap-3 py-2 hover:text-accent">
                           <Flag code={a?.iso_country} />
                           <span className="min-w-0 flex-1 truncate text-body">

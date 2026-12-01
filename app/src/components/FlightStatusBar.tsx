@@ -23,6 +23,8 @@ const mins = (m: number) => {
   const r = Math.max(1, Math.round(m));
   return r >= 60 ? `${Math.floor(r / 60)}h ${String(r % 60).padStart(2, "0")}m` : `${r} min`;
 };
+/** Status text: the colour itself on dark, darkened on light surfaces so it stays readable. */
+const shade = (c: string) => `color-mix(in srgb, ${c}, #000 var(--status-shade))`;
 const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
 
 export interface FlightStatusBarProps {
@@ -103,7 +105,7 @@ export function FlightStatusBar({ phase, status, schedule, progress, flownNm, to
           aria-hidden
         />
         <div className="relative flex h-full items-center justify-between gap-2 px-2.5 text-[11px] leading-none" aria-hidden>
-          <span className="flex min-w-0 items-center gap-1.5 font-medium" style={{ color }}>
+          <span className="flex min-w-0 items-center gap-1.5 font-medium" style={{ color: shade(color) }}>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${live ? "motion-safe:animate-pulse" : ""}`} style={{ background: color }} />
             <span className="shrink-0">{left}</span>
             {diff && <span className="shrink-0 font-normal opacity-80 [font-variant-numeric:tabular-nums]">{diff}</span>}
@@ -120,7 +122,7 @@ export function FlightStatusBar({ phase, status, schedule, progress, flownNm, to
                 key={short}
                 title={`${tocNm == null || todNm == null ? "Expected " : ""}${long.toLowerCase()} · ${nm(v!)} from departure`}
                 className="absolute top-0 flex flex-col items-center" style={{ left: `${pos}%`, transform: "translateX(-50%)" }}>
-                <span className="h-[4px] w-px bg-white/35" />
+                <span className="h-[4px] w-px bg-hair-strong" />
                 <span className="mt-px whitespace-nowrap text-[9.5px] font-medium leading-3 tracking-wide text-muted">{short}</span>
               </span>
             );

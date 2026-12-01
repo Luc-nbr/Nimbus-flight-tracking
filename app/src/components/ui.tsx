@@ -65,7 +65,7 @@ export function Button({
 }) {
   const styles = {
     primary: "bg-accent text-accent-ink hover:bg-accent-strong",
-    secondary: "bg-panel-3 text-text hover:bg-[#333336]",
+    secondary: "bg-panel-3 text-text hover:bg-[var(--primary-hover)]",
     ghost: "text-muted hover:text-text",
     danger: "bg-bad/10 text-bad hover:bg-bad/20",
   }[variant];

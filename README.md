@@ -203,7 +203,7 @@ Settings has seven sections (`/settings/<section>`; tabs on a phone):
   aircraft by default; which traffic layers show; 3D terrain; new flights
   public or private. Data is stored in aviation units and converted for
   display (`lib/units.ts`).
-- **Appearance**: accent colour (colour wheel for hue and saturation, a
+- **Appearance**: theme (dark, light or follow the system), accent colour (colour wheel for hue and saturation, a
   brightness slider, or a hex code), map style, reduce motion.
 - **Connections**: SimBrief (username, test, automatic attach), Navigraph
   (plans through SimBrief; Navigraph sign-in itself needs a Navigraph

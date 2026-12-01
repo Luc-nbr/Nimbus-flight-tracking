@@ -126,7 +126,7 @@ export function ColorWheel({ value, onChange, size = 168 }: { value: string; onC
         <label className="block">
           <span className="label mb-1.5 block">Hex code</span>
           <div className={`flex items-center gap-2 rounded-md border bg-panel-3 px-2.5 py-1.5 ${valid ? "border-transparent focus-within:border-accent" : "border-bad"}`}>
-            <span className="h-5 w-5 shrink-0 rounded-md ring-1 ring-white/10" style={{ background: current }} aria-hidden />
+            <span className="h-5 w-5 shrink-0 rounded-md ring-1 ring-hair-strong" style={{ background: current }} aria-hidden />
             <input
               value={text}
               onChange={(e) => {

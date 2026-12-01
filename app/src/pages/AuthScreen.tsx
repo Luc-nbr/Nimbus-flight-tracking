@@ -164,9 +164,9 @@ function ProviderButtons({ onError }: { onError: (e: string | null) => void }) {
       </button>
       {busy && hasTracker && <p className="text-center text-[12px] text-muted">Finish signing in in the browser window that opened, then come back here.</p>}
       <div className="flex items-center gap-3 py-1 text-[12px] text-muted" aria-hidden>
-        <span className="h-px flex-1 bg-white/10" />
+        <span className="h-px flex-1 bg-hair-strong" />
         or with email
-        <span className="h-px flex-1 bg-white/10" />
+        <span className="h-px flex-1 bg-hair-strong" />
       </div>
     </div>
   );

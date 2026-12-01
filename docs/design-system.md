@@ -144,3 +144,14 @@ tile (`#0d1a36` → `#060a14`), `brand/app-icon.svg`; the Tauri icons are
 generated from `brand/app-icon-1024.png` with `npx tauri icon`.
 The default accent is blue `#3b82f6` (strong `#60a5fa`, white text on it), in
 the app and on the website; pilots can still pick their own accent.
+
+## Light theme
+
+Settings → Appearance → Theme: dark (default), light or system. The light
+values live under `:root[data-theme="light"]` in `styles.css` (white cards
+on `#eef1f5`, text `#12151b`, muted `#5a6372`, darker amber/green/red so they
+read on white). Hairlines use `border-hair` / `border-hair-strong` /
+`divide-hair` (white at 6–14% on dark, slate at 8–16% on light), never fixed
+white transparency; text over banner photos stays white. Status text in the
+status bar is darkened on light (`--status-shade`). Switching theme also
+swaps a dark map for the light one and back; satellite and terrain stay.

@@ -3,8 +3,8 @@ import { ColorWheel } from "../../components/ColorWheel";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, hexToRgb, setAccent, useAccent } from "../../lib/accent";
 import { BASE_MAPS } from "../../lib/map";
 import { setLayer, useLayers } from "../../lib/networks";
-import { setPref, usePrefs } from "../../lib/prefs";
-import { Group, Row, Toggle } from "./controls";
+import { resolvedTheme, setPref, usePrefs } from "../../lib/prefs";
+import { Group, Row, Segmented, Toggle } from "./controls";
 
 export function AppearancePane() {
   const accent = useAccent();
@@ -14,6 +14,27 @@ export function AppearancePane() {
 
   return (
     <div className="space-y-6">
+      <Group title="Theme" description="Light or dark surfaces. With “System” Kronos Flight follows your computer's setting.">
+        <Row label="Appearance">
+          <Segmented
+            label="Theme"
+            value={p.theme}
+            onChange={(v) => {
+              setPref("theme", v);
+              // Keep the map in step: a dark map in the light theme looks out of place (and the other way round).
+              const light = resolvedTheme({ ...p, theme: v }) === "light";
+              if (light && basemap === "dark") setLayer("basemap", "light");
+              if (!light && basemap === "light") setLayer("basemap", "dark");
+            }}
+            options={[
+              ["dark", "Dark"],
+              ["light", "Light"],
+              ["system", "System"],
+            ]}
+          />
+        </Row>
+      </Group>
+
       <Group title="Accent colour" description="Routes, progress, selection and buttons. Pick any colour on the wheel or type a hex code; applied at once and remembered on this device.">
         <div className="space-y-3 py-3">
           <ColorWheel value={accent} onChange={setAccent} />
@@ -22,7 +43,7 @@ export function AppearancePane() {
               <button
                 key={c}
                 onClick={() => setAccent(c)}
-                className={`h-6 w-6 rounded-full ${c === accent ? "ring-2 ring-white ring-offset-2 ring-offset-[var(--card)]" : "ring-1 ring-white/10"}`}
+                className={`h-6 w-6 rounded-full ${c === accent ? "ring-2 ring-text ring-offset-2 ring-offset-[var(--card)]" : "ring-1 ring-hair-strong"}`}
                 style={{ background: c }}
                 aria-label={`Use ${c}`}
                 aria-pressed={c === accent}
@@ -53,7 +74,7 @@ export function AppearancePane() {
               onClick={() => setLayer("basemap", b.id)}
               className={`rounded-xl p-1.5 text-left transition-colors ${b.id === basemap ? "bg-panel-3 ring-1 ring-accent" : "hover:bg-panel-3"}`}
             >
-              <span className="block h-14 rounded-lg border border-white/10" style={{ background: b.swatch }} aria-hidden />
+              <span className="block h-14 rounded-lg border border-hair-strong" style={{ background: b.swatch }} aria-hidden />
               <span className={`mt-1.5 block px-1 text-[12px] ${b.id === basemap ? "text-text" : "text-muted"}`}>{b.name}</span>
             </button>
           ))}

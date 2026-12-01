@@ -126,7 +126,7 @@ export function DataPane() {
       <Group title="Import" description="Flights already in your logbook are skipped, so importing the same file twice is safe.">
         <div className="space-y-3 py-3">
           <label
-            className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/15 px-4 py-6 text-center hover:border-accent/60 hover:bg-white/[0.02]"
+            className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-hair-strong px-4 py-6 text-center hover:border-accent/60 hover:bg-hair"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
               e.preventDefault();

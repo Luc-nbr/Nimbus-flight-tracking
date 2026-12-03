@@ -42,6 +42,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || 'https://gpjmgwuxqkygsxktwdxy.supabase.co' }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || 'sb_publishable_O9CJN35RDBkzB0m4QKle0g_I32VJ0jd' }}
           VITE_WEB_URL: ${{ vars.VITE_WEB_URL || 'https://kronosflight.nl' }}
+          VITE_MAPTILER_KEY: ${{ secrets.VITE_MAPTILER_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: website/dist

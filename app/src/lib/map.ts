@@ -352,6 +352,57 @@ const SATELLITE_TILES = "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3
 const SATELLITE_ATTRIBUTION =
   '<a href="https://s2maps.eu" target="_blank" rel="noreferrer">Sentinel-2 cloudless 2024</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2024)';
 
+/**
+ * Sharp satellite imagery from MapTiler when zoomed in (airports, runways):
+ * from zoom 11 it covers the Sentinel-2 mosaic, which is sharp only to about
+ * city level. Needs VITE_MAPTILER_KEY (free plan: non-commercial use); without
+ * a key the Sentinel-2 mosaic is used at every zoom.
+ */
+const HD_SOURCE = "nimbus-satellite-hd";
+const HD_LAYER = "nimbus-satellite-hd";
+const HD_FROM_ZOOM = 11;
+const MAPTILER_KEY = import.meta.env.VITE_MAPTILER_KEY;
+let hdLoading = false;
+let currentBase: BaseMap = "satellite";
+
+/** Loads MapTiler's TileJSON (newest dataset first) and adds the HD layer above the mosaic. */
+async function ensureHdSatellite(map: MlMap) {
+  if (!MAPTILER_KEY || hdLoading || map.getSource(HD_SOURCE)) return;
+  hdLoading = true;
+  try {
+    for (const dataset of ["satellite-v4", "satellite-v2"]) {
+      const res = await fetch(`https://api.maptiler.com/tiles/${dataset}/tiles.json?key=${encodeURIComponent(MAPTILER_KEY)}`).catch(() => null);
+      if (!res?.ok) continue;
+      const tj = (await res.json()) as { tiles?: string[]; tileSize?: number; maxzoom?: number; attribution?: string };
+      if (!tj.tiles?.length || map.getSource(HD_SOURCE)) return;
+      map.addSource(HD_SOURCE, {
+        type: "raster",
+        tiles: tj.tiles,
+        tileSize: tj.tileSize ?? 512,
+        maxzoom: tj.maxzoom ?? 20,
+        attribution: tj.attribution ?? '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noreferrer">© MapTiler</a>',
+      });
+      const above = map.getStyle().layers?.findIndex((l) => l.id === SATELLITE_LAYER) ?? -1;
+      const before = above >= 0 ? map.getStyle().layers?.[above + 1]?.id : undefined;
+      map.addLayer(
+        {
+          id: HD_LAYER,
+          type: "raster",
+          source: HD_SOURCE,
+          minzoom: HD_FROM_ZOOM,
+          layout: { visibility: currentBase === "satellite" ? "visible" : "none" },
+          paint: { "raster-brightness-max": 0.7, "raster-saturation": -0.25, "raster-contrast": 0.06, "raster-fade-duration": 200, "raster-opacity": ["interpolate", ["linear"], ["zoom"], HD_FROM_ZOOM, 0, HD_FROM_ZOOM + 0.6, 1] as never },
+        },
+        before,
+      );
+      return;
+    }
+    console.warn("MapTiler satellite imagery unavailable: check VITE_MAPTILER_KEY and its allowed origins.");
+  } finally {
+    hdLoading = false;
+  }
+}
+
 /** Open elevation data (AWS Terrain Tiles, Terrarium encoding), no key needed. Shared with the 3D view. */
 export const TERRAIN_SOURCE = "nimbus-terrain";
 const TERRAIN_TILES = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
@@ -413,15 +464,18 @@ export function setBaseMap(map: MlMap, kind: BaseMap) {
   }
 
   addAirportDiagram(map);
+  currentBase = kind;
   const satellite = kind === "satellite";
   map.setLayoutProperty(SATELLITE_LAYER, "visibility", satellite ? "visible" : "none");
+  if (map.getLayer(HD_LAYER)) map.setLayoutProperty(HD_LAYER, "visibility", satellite ? "visible" : "none");
+  else if (satellite) void ensureHdSatellite(map);
   // On the imagery the real runways show: keep only centre lines and labels.
   for (const id of [AD.apron, AD.runway, AD.taxiway]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", satellite ? "none" : "visible");
   map.setLayoutProperty(RELIEF_LAYER, "visibility", kind === "terrain" ? "visible" : "none");
   applyTheme(map, kind === "light" ? LIGHT : DARK);
   // The chart's own land, water, roads and buildings would hide the imagery.
   for (const l of style.layers) {
-    if (l.id === SATELLITE_LAYER || l.id === RELIEF_LAYER || ("source" in l && String(l.source).startsWith("nimbus"))) continue;
+    if (l.id === SATELLITE_LAYER || l.id === HD_LAYER || l.id === RELIEF_LAYER || ("source" in l && String(l.source).startsWith("nimbus"))) continue;
     const base =
       l.type === "background" || l.type === "fill" || l.type === "fill-extrusion" || l.id === "waterway" ||
       l.id.startsWith("highway") || l.id.startsWith("road") || l.id.startsWith("bridge") || l.id.startsWith("tunnel");

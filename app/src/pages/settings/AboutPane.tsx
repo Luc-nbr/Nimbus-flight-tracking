@@ -20,6 +20,7 @@ const CREDITS: [string, string, string][] = [
   ["OpenStreetMap", "Map data © OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"],
   ["OpenFreeMap", "Vector map tiles", "https://openfreemap.org"],
   ["EOX Sentinel-2 cloudless", "Satellite imagery, contains modified Copernicus Sentinel data", "https://s2maps.eu"],
+  ["MapTiler", "Satellite imagery when zoomed in", "https://www.maptiler.com/copyright/"],
   ["Mapzen / AWS Terrain Tiles", "Elevation for 3D terrain", "https://registry.opendata.aws/terrain-tiles/"],
   ["Planespotters.net", "Aircraft photos, © their photographers", "https://www.planespotters.net"],
   ["VATSIM and IVAO", "Public network traffic data", "https://vatsim.net"],

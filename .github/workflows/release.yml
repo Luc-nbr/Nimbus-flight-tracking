@@ -1,5 +1,6 @@
-# Builds the Kronos Flight installers and publishes them as a GitHub release.
-# Start a release by pushing a version tag:  git tag v0.1.0 && git push origin v0.1.0
+# Builds the Kronos Flight installers for Windows and publishes them as a GitHub release.
+# Start a release by pushing a version tag (git tag v2.0.0 && git push origin v2.0.0),
+# or with "Run workflow" on the Actions tab, which tags the version in tauri.conf.json.
 # The website's download page always offers the latest release, and installed
 # apps update themselves from its latest.json. Needs the repository secrets
 # TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
@@ -15,25 +16,9 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-            args: ""
-          - platform: macos-latest
-            args: "--target universal-apple-darwin"
-          - platform: ubuntu-22.04
-            args: ""
-    runs-on: ${{ matrix.platform }}
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Linux build dependencies
-        if: matrix.platform == 'ubuntu-22.04'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - uses: actions/setup-node@v4
         with:
@@ -41,8 +26,6 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -64,10 +47,9 @@ jobs:
           projectPath: app
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: "Kronos Flight v__VERSION__"
-          releaseBody: "Download the installer for your system below, or visit https://kronosflight.nl/download/."
+          releaseBody: "Download the Windows installer below, or visit https://kronosflight.nl/download/."
           releaseDraft: false
           prerelease: false
           # latest.json, read by the in-app updater; Windows updates use the .exe installer like the website.
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
-          args: ${{ matrix.args }}

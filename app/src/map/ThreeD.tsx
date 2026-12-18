@@ -101,12 +101,18 @@ export function ThreeDController() {
 
   // The globe, when chosen; the 3D view stays on the flat projection (see above).
   // MapLibre's globe turns into the flat map by itself when zoomed in close.
+  const shownGlobe = useRef<boolean | null>(null);
   useEffect(() => {
     if (!map) return;
     const want = globe && !terrain3d ? "globe" : "mercator";
     if (JSON.stringify(map.getProjection()?.type ?? "mercator") !== JSON.stringify(want)) map.setProjection({ type: want });
     // A thin atmosphere around the globe while it is seen whole, gone when zoomed in.
     if (want === "globe") map.setSky({ "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0] });
+    // Just switched on (menu, Settings, or leaving the 3D view): show the globe
+    // whole, since zoomed in it looks like the flat map. Not on start-up.
+    const was = shownGlobe.current;
+    shownGlobe.current = want === "globe";
+    if (was === false && want === "globe" && map.getZoom() > 4) map.easeTo({ zoom: 2.4, pitch: 0, bearing: 0, duration: 900 });
   }, [map, globe, terrain3d]);
 
   // Tilting the flat map by hand (right-drag, Ctrl-drag, two-finger drag)
@@ -171,8 +177,8 @@ export function ThreeDController() {
               hint="The world as a globe"
               onChange={(v) => {
                 setLayer("globe", v);
-                // Show the globe whole: zoomed in it looks like the flat map.
-                if (v && map && !terrain3d && map.getZoom() > 4) map.easeTo({ zoom: 2.4, pitch: 0, duration: 900 });
+                // The 3D view is always flat: choosing the globe leaves it.
+                if (v && terrain3d) setLayer("terrain3d", false);
               }}
             />
             <MenuCheck checked={dayNight} label="Day and night" hint="Night side shaded, now" onChange={(v) => setLayer("dayNight", v)} />

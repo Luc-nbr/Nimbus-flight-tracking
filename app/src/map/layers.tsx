@@ -144,7 +144,7 @@ function useAltitudeLineColor(layerId: string, stops: ReturnType<typeof useAltit
 /** Your own aircraft from the local tracker, with the path flown so far. */
 export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus | null; follow?: boolean }) {
   const map = useMapInstance();
-  const { terrain3d } = useLayers();
+  const { terrain3d, globe } = useLayers();
   // Kept app-wide (lib/ownTrack), so it survives switching screens until the flight ends.
   const trail = useOwnTrack();
   const sample = status?.sample ?? null;
@@ -178,18 +178,21 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
   );
 
   // Chase cam: sit behind the aircraft, looking along its heading.
+  // On the globe the zoom is left alone: pulled in to 7 the globe looks flat.
   useEffect(() => {
     if (!map || !follow || !sample) return;
+    // Leave a running zoom-out (switching the globe on) to finish.
+    if (globe && !terrain3d && map.isZooming()) return;
     map.easeTo({
       center: [sample.longitude, sample.latitude],
       elevation: terrain3d ? Math.max(0, sample.altitudeFt * 0.3048 * altScale(9.5)) : 0,
       bearing: terrain3d ? sample.headingDeg : 0,
       pitch: terrain3d ? 72 : 0,
-      zoom: terrain3d ? 9.5 : Math.max(map.getZoom(), 7),
+      zoom: terrain3d ? 9.5 : globe ? map.getZoom() : Math.max(map.getZoom(), 7),
       duration: 900,
       essential: false,
     });
-  }, [map, follow, sample, terrain3d]);
+  }, [map, follow, sample, terrain3d, globe]);
 
   // Coloured by altitude, like the 3D path and recorded tracks (Settings → Appearance).
   useGeoJsonLayer("own-trail", flown, [

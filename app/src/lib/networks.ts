@@ -16,6 +16,34 @@ export interface TrafficTarget {
   arrival: string | null;
   aircraft: string | null;
   pilotName: string | null;
+  /** Everything else the network shares about the flight (all optional). */
+  details?: TrafficDetails;
+}
+
+export interface TrafficDetails {
+  /** VATSIM CID or IVAO VID. */
+  memberId?: string;
+  /** Full aircraft description, e.g. "B738/M-SDE2E3FGHIRWXY/LB1" or "Boeing 737-800". */
+  aircraftFull?: string | null;
+  flightRules?: string | null;
+  /** Filed cruise level as filed (FL350, 35000, F350). */
+  cruise?: string | null;
+  cruiseTas?: string | null;
+  alternate?: string | null;
+  route?: string | null;
+  remarks?: string | null;
+  squawk?: string | null;
+  /** Filed departure time, HHMM UTC. */
+  depTime?: string | null;
+  /** Filed time en route, HHMM. */
+  enroute?: string | null;
+  /** Online since (ISO). */
+  online?: string | null;
+  onGround?: boolean | null;
+  /** IVAO's own phase, e.g. "En Route", "Boarding". */
+  state?: string | null;
+  server?: string | null;
+  simulator?: string | null;
 }
 
 const VATSIM_URL = "https://data.vatsim.net/v3/vatsim-data.json";
@@ -25,71 +53,156 @@ interface VatsimPilot {
   cid: number;
   name: string;
   callsign: string;
+  server?: string;
   latitude: number;
   longitude: number;
   altitude: number;
   groundspeed: number;
   heading: number;
-  flight_plan: { departure: string; arrival: string; aircraft_short: string } | null;
+  transponder?: string;
+  logon_time?: string;
+  flight_plan: {
+    flight_rules?: string;
+    aircraft?: string;
+    aircraft_faa?: string;
+    aircraft_short: string;
+    departure: string;
+    arrival: string;
+    alternate?: string;
+    cruise_tas?: string;
+    altitude?: string;
+    deptime?: string;
+    enroute_time?: string;
+    remarks?: string;
+    route?: string;
+  } | null;
 }
 
 interface IvaoPilot {
   id: number;
+  userId?: number;
   callsign: string;
-  lastTrack: { latitude: number; longitude: number; altitude: number; groundSpeed: number; heading: number } | null;
-  flightPlan: { departureId: string | null; arrivalId: string | null; aircraftId: string | null } | null;
+  serverId?: string;
+  createdAt?: string;
+  lastTrack: { latitude: number; longitude: number; altitude: number; groundSpeed: number; heading: number; onGround?: boolean; state?: string; transponder?: number } | null;
+  flightPlan: {
+    departureId: string | null;
+    arrivalId: string | null;
+    alternativeId?: string | null;
+    aircraftId: string | null;
+    aircraft?: { model?: string; icaoCode?: string } | null;
+    flightRules?: string | null;
+    level?: string | null;
+    speed?: string | null;
+    route?: string | null;
+    remarks?: string | null;
+    departureTime?: number | null;
+    eet?: number | null;
+  } | null;
+  pilotSession?: { simulatorId?: string } | null;
 }
 
+const hhmm = (secs: number | null | undefined) => (secs == null ? null : `${String(Math.floor(secs / 3600)).padStart(2, "0")}${String(Math.floor((secs % 3600) / 60)).padStart(2, "0")}`);
+const blank = (s: string | null | undefined) => (s && s.trim() && s.trim() !== "0000" ? s.trim() : null);
+
 export function parseVatsim(data: { pilots: VatsimPilot[] }): TrafficTarget[] {
-  return data.pilots.map((p) => ({
-    id: `vatsim-${p.cid}`,
-    source: "vatsim",
-    callsign: p.callsign,
-    latitude: p.latitude,
-    longitude: p.longitude,
-    altitudeFt: p.altitude,
-    groundSpeedKt: p.groundspeed,
-    headingDeg: p.heading,
-    departure: p.flight_plan?.departure || null,
-    arrival: p.flight_plan?.arrival || null,
-    aircraft: p.flight_plan?.aircraft_short || null,
-    pilotName: p.name,
-  }));
+  return data.pilots.map((p) => {
+    const fp = p.flight_plan;
+    return {
+      id: `vatsim-${p.cid}`,
+      source: "vatsim",
+      callsign: p.callsign,
+      latitude: p.latitude,
+      longitude: p.longitude,
+      altitudeFt: p.altitude,
+      groundSpeedKt: p.groundspeed,
+      headingDeg: p.heading,
+      departure: fp?.departure || null,
+      arrival: fp?.arrival || null,
+      aircraft: fp?.aircraft_short || null,
+      pilotName: p.name,
+      details: {
+        memberId: String(p.cid),
+        aircraftFull: blank(fp?.aircraft_faa) ?? blank(fp?.aircraft),
+        flightRules: fp?.flight_rules === "I" ? "IFR" : fp?.flight_rules === "V" ? "VFR" : blank(fp?.flight_rules),
+        cruise: blank(fp?.altitude),
+        cruiseTas: blank(fp?.cruise_tas),
+        alternate: blank(fp?.alternate),
+        route: blank(fp?.route),
+        remarks: blank(fp?.remarks),
+        squawk: blank(p.transponder),
+        depTime: blank(fp?.deptime),
+        enroute: blank(fp?.enroute_time),
+        online: p.logon_time ?? null,
+        server: p.server ?? null,
+      },
+    };
+  });
 }
 
 export function parseIvao(data: { clients: { pilots: IvaoPilot[] } }): TrafficTarget[] {
   return data.clients.pilots
     .filter((p) => p.lastTrack)
-    .map((p) => ({
-      id: `ivao-${p.id}`,
-      source: "ivao",
-      callsign: p.callsign,
-      latitude: p.lastTrack!.latitude,
-      longitude: p.lastTrack!.longitude,
-      altitudeFt: p.lastTrack!.altitude,
-      groundSpeedKt: p.lastTrack!.groundSpeed,
-      headingDeg: p.lastTrack!.heading,
-      departure: p.flightPlan?.departureId ?? null,
-      arrival: p.flightPlan?.arrivalId ?? null,
-      aircraft: p.flightPlan?.aircraftId ?? null,
-      pilotName: null,
-    }));
+    .map((p) => {
+      const fp = p.flightPlan;
+      const t = p.lastTrack!;
+      return {
+        id: `ivao-${p.id}`,
+        source: "ivao",
+        callsign: p.callsign,
+        latitude: t.latitude,
+        longitude: t.longitude,
+        altitudeFt: t.altitude,
+        groundSpeedKt: t.groundSpeed,
+        headingDeg: t.heading,
+        departure: fp?.departureId ?? null,
+        arrival: fp?.arrivalId ?? null,
+        aircraft: fp?.aircraftId ?? null,
+        pilotName: null,
+        details: {
+          memberId: p.userId != null ? String(p.userId) : undefined,
+          aircraftFull: fp?.aircraft?.model ?? null,
+          flightRules: fp?.flightRules === "I" ? "IFR" : fp?.flightRules === "V" ? "VFR" : blank(fp?.flightRules),
+          cruise: blank(fp?.level),
+          cruiseTas: blank(fp?.speed),
+          alternate: blank(fp?.alternativeId),
+          route: blank(fp?.route),
+          remarks: blank(fp?.remarks),
+          squawk: t.transponder != null ? String(t.transponder).padStart(4, "0") : null,
+          depTime: hhmm(fp?.departureTime),
+          enroute: hhmm(fp?.eet),
+          online: p.createdAt ?? null,
+          onGround: t.onGround ?? null,
+          state: t.state ?? null,
+          server: p.serverId ?? null,
+          simulator: p.pilotSession?.simulatorId ?? null,
+        },
+      };
+    });
 }
 
-/** VATSIM or IVAO traffic, refreshed every 15 s (the feeds' own update rate) while enabled. */
-export function useNetworkTraffic(source: "vatsim" | "ivao", enabled: boolean) {
+/**
+ * The raw VATSIM or IVAO feed. One fetch serves every reader (traffic on the
+ * map, ATIS and controllers at airports), each picking its part with `select`.
+ */
+export function useNetworkFeed<T>(source: "vatsim" | "ivao", enabled: boolean, select: (json: never) => T, refetchMs = 15_000) {
   return useQuery({
-    queryKey: ["network", source],
+    queryKey: ["network-feed", source],
     enabled,
-    refetchInterval: enabled ? 15_000 : false,
+    refetchInterval: enabled ? refetchMs : false,
     staleTime: 10_000,
     queryFn: async () => {
       const res = await fetch(source === "vatsim" ? VATSIM_URL : IVAO_URL);
       if (!res.ok) throw new Error(`${source.toUpperCase()} feed: HTTP ${res.status}`);
-      const json = await res.json();
-      return source === "vatsim" ? parseVatsim(json) : parseIvao(json);
+      return (await res.json()) as unknown;
     },
+    select: select as (json: unknown) => T,
   });
+}
+
+/** VATSIM or IVAO traffic, refreshed every 15 s (the feeds' own update rate) while enabled. */
+export function useNetworkTraffic(source: "vatsim" | "ivao", enabled: boolean) {
+  return useNetworkFeed(source, enabled, source === "vatsim" ? parseVatsim : parseIvao);
 }
 
 /** Map layer switches, remembered on this computer. */
@@ -100,10 +213,15 @@ export interface LayerSettings {
   ai: boolean;
   terrain3d: boolean;
   basemap: BaseMap;
+  /** The world as a globe instead of the flat chart (the 3D view stays flat). */
+  globe: boolean;
+  /** Night side shaded, with the terminator and the sun (map/DayNight). */
+  dayNight: boolean;
 }
 
 const KEY = "nimbus.layers";
-const DEFAULTS: LayerSettings = { nimbus: true, vatsim: false, ivao: false, ai: true, terrain3d: false, basemap: "satellite" };
+const RESTYLE_KEY = "kronos.restyle.map";
+const DEFAULTS: LayerSettings = { nimbus: true, vatsim: false, ivao: false, ai: true, terrain3d: false, basemap: "satellite", globe: false, dayNight: true };
 
 function load(): LayerSettings {
   try {
@@ -113,6 +231,14 @@ function load(): LayerSettings {
     if (!stored.basemap && stored.satellite === false) merged.basemap = "dark";
     if (!BASE_MAPS.some((b) => b.id === merged.basemap)) merged.basemap = DEFAULTS.basemap;
     delete (merged as { satellite?: boolean }).satellite;
+    // The light-first restyle (December 2026): once, swap the dark chart for the light one.
+    if (localStorage.getItem(RESTYLE_KEY) !== "1") {
+      localStorage.setItem(RESTYLE_KEY, "1");
+      if (merged.basemap === "dark") {
+        merged.basemap = "light";
+        localStorage.setItem(KEY, JSON.stringify(merged));
+      }
+    }
     return merged;
   } catch {
     return DEFAULTS;

@@ -4,14 +4,37 @@ import { BASE_MAPS, TERRAIN_SOURCE, applyLabelTheme, ensureTerrainSource, setBas
 import { setLayer, useLayers } from "../lib/networks";
 import { useMapInstance } from "./MapProvider";
 
+/** An on/off item in the map view menu. */
+function MenuCheck({ checked, label, hint, onChange }: { checked: boolean; label: string; hint: string; onChange: (v: boolean) => void }) {
+  return (
+    <button
+      role="menuitemcheckbox"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-body hover:bg-panel-3 ${checked ? "text-text" : "text-muted"}`}
+    >
+      <span
+        className={`grid h-4 w-4 shrink-0 place-items-center rounded border text-[10px] leading-none ${checked ? "border-accent bg-accent text-accent-ink" : "border-hair-strong"}`}
+        aria-hidden
+      >
+        {checked ? "✓" : ""}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block">{label}</span>
+        <span className="block text-[11px] text-muted">{hint}</span>
+      </span>
+    </button>
+  );
+}
+
 /**
  * Map controls next to the zoom buttons, on every screen: the base map picker
  * (satellite, dark, light, terrain) and the switch between the flat chart and
- * the 3D view (terrain, hillshade, a pitched camera, a globe when zoomed out).
+ * the 3D view (terrain, hillshade, a pitched camera).
  */
 export function ThreeDController() {
   const map = useMapInstance();
-  const { terrain3d, basemap } = useLayers();
+  const { terrain3d, basemap, globe, dayNight } = useLayers();
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -54,26 +77,37 @@ export function ThreeDController() {
             id: "nimbus-hillshade",
             type: "hillshade",
             source: TERRAIN_SOURCE,
-            paint: { "hillshade-shadow-color": "#000000", "hillshade-highlight-color": "#3a3a3e", "hillshade-exaggeration": 0.35 },
+            paint: { "hillshade-shadow-color": "#000000", "hillshade-highlight-color": "#3a3a3a", "hillshade-exaggeration": 0.35 },
           },
           firstSymbol,
         );
       }
-      map.setProjection({ type: "globe" });
+      // Stays on the flat (mercator) projection: switching to the globe reloads
+      // every tile (a hitch when tilting) and its zoom 11-12 blend threw the
+      // 3D path off for a moment.
       map.setTerrain({ source: TERRAIN_SOURCE, exaggeration: 1.4 });
       // Night-sky horizon in the graphite palette.
-      map.setSky({ "sky-color": "#0b0b0c", "horizon-color": "#202022", "fog-color": "#0e0e0f", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.4, "fog-ground-blend": 0.8 });
+      map.setSky({ "sky-color": "#141414", "horizon-color": "#262626", "fog-color": "#1a1a1a", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.4, "fog-ground-blend": 0.8 });
       map.touchZoomRotate.enableRotation();
       // From the button: tilt to a 3D angle. Already tilted by hand: stay there.
       if (map.getPitch() < 20) map.easeTo({ pitch: 60, duration: 900 });
     } else {
       map.setTerrain(null);
       if (map.getLayer("nimbus-hillshade")) map.removeLayer("nimbus-hillshade");
-      map.setProjection({ type: "mercator" });
       map.easeTo({ pitch: 0, bearing: 0, elevation: 0, duration: 600 });
       map.touchZoomRotate.disableRotation();
     }
   }, [map, terrain3d]);
+
+  // The globe, when chosen; the 3D view stays on the flat projection (see above).
+  // MapLibre's globe turns into the flat map by itself when zoomed in close.
+  useEffect(() => {
+    if (!map) return;
+    const want = globe && !terrain3d ? "globe" : "mercator";
+    if (JSON.stringify(map.getProjection()?.type ?? "mercator") !== JSON.stringify(want)) map.setProjection({ type: want });
+    // A thin atmosphere around the globe while it is seen whole, gone when zoomed in.
+    if (want === "globe") map.setSky({ "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0] });
+  }, [map, globe, terrain3d]);
 
   // Tilting the flat map by hand (right-drag, Ctrl-drag, two-finger drag)
   // switches to 3D when the gesture ends, so the path rises into view.
@@ -113,7 +147,7 @@ export function ThreeDController() {
           <LayersIcon width={15} height={15} />
         </button>
         {open && (
-          <div role="menu" aria-label="Map view" className="pop-enter absolute bottom-[112px] right-[46px] z-20 w-44 rounded-xl border border-hair bg-panel/95 p-1.5 shadow-[0_16px_48px_rgb(0_0_0/0.5)] backdrop-blur-md">
+          <div role="menu" aria-label="Map view" className="pop-enter absolute bottom-[112px] right-[46px] z-20 w-44 rounded-xl border border-edge bg-panel p-1.5">
             {BASE_MAPS.map((b) => (
               <button
                 key={b.id}
@@ -130,6 +164,18 @@ export function ThreeDController() {
                 {b.id === basemap && <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />}
               </button>
             ))}
+            <div className="my-1.5 border-t border-hair" role="separator" />
+            <MenuCheck
+              checked={globe}
+              label="Globe"
+              hint="The world as a globe"
+              onChange={(v) => {
+                setLayer("globe", v);
+                // Show the globe whole: zoomed in it looks like the flat map.
+                if (v && map && !terrain3d && map.getZoom() > 4) map.easeTo({ zoom: 2.4, pitch: 0, duration: 900 });
+              }}
+            />
+            <MenuCheck checked={dayNight} label="Day and night" hint="Night side shaded, now" onChange={(v) => setLayer("dayNight", v)} />
           </div>
         )}
       </div>

@@ -3,18 +3,34 @@ import { FlightCard } from "../components/FlightCard";
 import { SearchIcon, SortIcon } from "../components/icons";
 import { Empty, Spinner } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { MOON_DISTANCE_NM } from "../lib/format";
+import { MOON_DISTANCE_NM, flightMinutes } from "../lib/format";
+import type { FlightWithPilot } from "../lib/types";
 import { useAirports, usePilotFlights } from "../lib/queries";
 import { RoutesLayer, type RoutePair } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
 import { fmtDistShort } from "../lib/units";
 
+type SortKey = "newest" | "oldest" | "longest" | "distance" | "landing";
+
+const time = (f: FlightWithPilot) => new Date(f.started_at).getTime();
+/** Ways to sort the logbook; the list arrives newest first. */
+const SORTS: Record<SortKey, { label: string; order?: (a: FlightWithPilot, b: FlightWithPilot) => number }> = {
+  newest: { label: "Newest first" },
+  oldest: { label: "Oldest first", order: (a, b) => time(a) - time(b) },
+  longest: { label: "Longest time", order: (a, b) => (flightMinutes(b) ?? 0) - (flightMinutes(a) ?? 0) },
+  distance: { label: "Longest distance", order: (a, b) => (b.distance_nm ?? 0) - (a.distance_nm ?? 0) },
+  // Softest touchdown first; flights without a landing at the end.
+  landing: {
+    label: "Best landing",
+    order: (a, b) => Math.abs(a.landing_rate_fpm ?? -1e9) - Math.abs(b.landing_rate_fpm ?? -1e9),
+  },
+};
 
 export function Flights() {
   const { session } = useAuth();
   const { data: flights, isLoading } = usePilotFlights(session?.user.id);
   const [q, setQ] = useState("");
-  const [newestFirst, setNewestFirst] = useState(true);
+  const [sort, setSort] = useState<SortKey>("newest");
   const [hover, setHover] = useState<RoutePair | null>(null);
 
   const all = useMemo(() => flights ?? [], [flights]);
@@ -31,11 +47,11 @@ export function Flights() {
             .some((v) => v!.toLowerCase().includes(term)),
         )
       : all;
-    return newestFirst ? list : [...list].reverse();
-  }, [all, q, newestFirst]);
+    return SORTS[sort].order ? [...list].sort(SORTS[sort].order) : list;
+  }, [all, q, sort]);
 
   const routes = useMemo(
-    () => completed.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! })),
+    () => completed.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
     [completed],
   );
 
@@ -59,7 +75,7 @@ export function Flights() {
           }
           className="min-h-0"
         >
-          <div className="sticky top-0 z-10 flex gap-2 bg-panel/95 p-3 backdrop-blur">
+          <div className="sticky top-0 z-10 flex gap-2 bg-panel p-3">
             <div className="relative flex-1">
               <SearchIcon width={15} height={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
               <input
@@ -69,13 +85,21 @@ export function Flights() {
                 className="h-10 w-full rounded-sm border border-line bg-panel-2 pl-9 pr-3 text-body placeholder:text-muted/80 focus:border-accent focus:outline-none"
               />
             </div>
-            <button
-              onClick={() => setNewestFirst((x) => !x)}
-              title={newestFirst ? "Newest first" : "Oldest first"}
-              className="grid h-10 w-10 place-items-center rounded-sm border border-line bg-panel-2 text-muted hover:text-text"
-            >
+            <label className="relative grid h-10 w-10 place-items-center rounded-sm border border-line bg-panel-2 text-muted focus-within:border-accent hover:text-text" title={`Sort: ${SORTS[sort].label}`}>
               <SortIcon width={16} height={16} />
-            </button>
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value as SortKey)}
+                aria-label="Sort flights"
+                className="absolute inset-0 cursor-pointer opacity-0"
+              >
+                {(Object.keys(SORTS) as SortKey[]).map((k) => (
+                  <option key={k} value={k}>
+                    {SORTS[k].label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           {isLoading ? (
             <Spinner />

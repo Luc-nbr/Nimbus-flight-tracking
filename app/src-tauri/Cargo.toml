@@ -15,7 +15,11 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 nimbus-core = { path = "../../crates/nimbus-core" }
-tauri = { version = "2", features = [] }
+omroep-core = { path = "../../crates/omroep-core" }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+chrono.workspace = true
 tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 serde.workspace = true

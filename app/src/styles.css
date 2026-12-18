@@ -1,76 +1,108 @@
 @import "tailwindcss";
 
 /*
- * Kronos Flight design tokens. Graphite cards over a darkened satellite map, one
- * orange accent for routes, progress and selection, amber for flight numbers.
- * Lexend Exa for headings and airport codes, Lexend for text, Geist Mono for figures.
- * JS-side copies (map, charts) live in src/lib/palette.ts. See docs/design-system.md.
+ * Kronos Flight design tokens. A dark frame (title bar and rail) around a
+ * light grey workspace with white cards: big round corners, no borders, pill
+ * buttons and chips. Lime is the accent (badges, bars, selection, black text
+ * on it), lavender the second colour (routes, data), near-black for primary
+ * buttons and the open tab. Poppins for all text and figures, JetBrains Mono
+ * only for routes and printed papers. JS-side copies (map, charts) live in
+ * src/lib/palette.ts.
  */
 :root {
-  --background: #0e0e0f;
-  --chrome: #0b0b0c; /* title bar and rail */
-  --card: #161617; /* panels and cards */
-  --muted: #202022; /* tiles inside a card */
-  --primary: #2a2a2d; /* inputs, pills, pressed tiles */
-  --border: #3a3a3e;
-  --divider: #2a2a2d;
-  --foreground: #f4f4f5;
-  --muted-foreground: #9a9aa0; /* 6.9:1 on --card */
-  --accent: #3b82f6;
-  --accent-strong: #60a5fa;
-  --on-accent: #ffffff;
-  --highlight: #f5b82e;
-  --good: #4ade80;
-  --destructive: #ef4444;
-  --caution: #f59e0b;
-  --ring: #ffffff;
-  /* hairlines and light fills that follow the theme */
-  --hair: rgb(255 255 255 / 0.06);
-  --hair-strong: rgb(255 255 255 / 0.14);
-  --primary-hover: #333336;
-  --track: #4a4a4f;
-  --status-shade: 0%;
-  --scheme: dark;
+  --background: #e1e1e1; /* the workspace behind the cards */
+  --chrome: #222124; /* title bar and rail: the dark frame */
+  --card: #ffffff; /* panels and cards */
+  --muted: #f3f3f3; /* tiles inside a card */
+  --primary: #ececec; /* inputs, secondary buttons, chips */
+  --border: #e4e4e4;
+  --divider: #ececec;
+  --foreground: #161616;
+  --muted-foreground: #6b6b6b; /* 5.3:1 on white */
+  --accent: #d9f064; /* lime */
+  --accent-strong: #c9e43a;
+  --on-accent: #161616;
+  --accent-text: #5b4bc4; /* accent-coloured text: deep lavender, readable on white */
+  --lavender: #bbb2f5;
+  --solid: #222124; /* primary buttons, the open tab */
+  --on-solid: #ffffff;
+  --highlight: #161616; /* flight numbers */
+  --route: #8f7ff2;
+  --info: #5b4bc4; /* outline buttons */
+  --good: #2f9e44;
+  --destructive: #e5484d;
+  --caution: #c98a00;
+  --ring: #222124;
+  --hair: rgb(0 0 0 / 0.06);
+  --hair-strong: rgb(0 0 0 / 0.12);
+  --primary-hover: #e2e2e2;
+  --track: #efefef;
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.1);
+  --status-shade: 42%;
+  --scheme: light;
   /* traffic sources on the map */
-  --t-nimbus: #f4f4f5;
-  --t-vatsim: #38bdf8;
-  --t-ivao: #a78bfa;
-  --t-ai: #9a9aa0;
-  --airport: #c58fb4; /* aerodrome marker */
-  /* type scale: 11 / 13.5 / 15 / 20 / 28 */
+  --t-nimbus: #161616;
+  --t-vatsim: #0ea5e9;
+  --t-ivao: #7c6cf0;
+  --t-ai: #6b6b6b;
+  --airport: #a8478f; /* aerodrome marker */
+  /* type scale: 11 / 13.5 / 15 / 20 / 30 */
   --fs-micro: 11px;
   --fs-body: 13.5px;
   --fs-lead: 15px;
   --fs-h3: 20px;
-  --fs-h2: 28px;
-  --radius: 10px;
+  --fs-h2: 30px;
+  --radius: 16px;
 }
 
-/* Light theme (Settings → Appearance): same layout, light surfaces. */
-:root[data-theme="light"] {
-  --background: #eef1f5;
-  --chrome: #ffffff;
-  --card: #ffffff;
-  --muted: #f2f4f7;
-  --primary: #e6e9ef;
-  --border: #d3d8e0;
-  --divider: #e4e7ec;
-  --foreground: #12151b;
-  --muted-foreground: #5a6372; /* 5.9:1 on white */
-  --highlight: #b26a00; /* flight numbers: amber dark enough for white */
-  --good: #15803d;
-  --destructive: #dc2626;
-  --caution: #b45309;
-  --ring: #12151b;
-  --t-nimbus: #12151b;
-  --t-ai: #6b7280;
-  --airport: #a8478f;
-  --hair: rgb(15 23 42 / 0.08);
-  --hair-strong: rgb(15 23 42 / 0.16);
-  --primary-hover: #dde2ea;
-  --track: #c5ccd6;
-  --status-shade: 42%;
-  --scheme: light;
+/* Dark theme (Settings → Appearance): the same shapes on near-black cards. */
+:root[data-theme="dark"] {
+  --background: #141416;
+  --chrome: #0e0e10;
+  --card: #222124;
+  --muted: #2b2a2e;
+  --primary: #343337;
+  --border: #343337;
+  --divider: #2f2e32;
+  --foreground: #f5f5f5;
+  --muted-foreground: #a6a6ab; /* 6.4:1 on --card */
+  --accent-text: #d9f064;
+  --solid: #d9f064;
+  --on-solid: #161616;
+  --highlight: #ffffff;
+  --info: #bbb2f5;
+  --good: #6fd37b;
+  --destructive: #ff6b6f;
+  --caution: #f5b83d;
+  --ring: #d9f064;
+  --hair: rgb(255 255 255 / 0.07);
+  --hair-strong: rgb(255 255 255 / 0.14);
+  --primary-hover: #3e3d42;
+  --track: #38373c;
+  --shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  --status-shade: 0%;
+  --scheme: dark;
+  --t-nimbus: #f4f4f5;
+  --t-vatsim: #38bdf8;
+  --t-ivao: #bbb2f5;
+  --t-ai: #a6a6ab;
+  --airport: #c58fb4;
+}
+
+/* The dark frame keeps light-on-dark colours in both themes. */
+.frame {
+  --card: #2b2a2e;
+  --muted: #2b2a2e;
+  --primary: #343337;
+  --primary-hover: #3e3d42;
+  --border: #39383d;
+  --divider: #343337;
+  --foreground: #f5f5f5;
+  --muted-foreground: #a6a6ab;
+  --accent-text: #d9f064;
+  --hair: rgb(255 255 255 / 0.07);
+  --hair-strong: rgb(255 255 255 / 0.14);
+  color: var(--foreground);
 }
 
 @theme inline {
@@ -86,6 +118,8 @@
   --color-accent-strong: var(--accent-strong);
   --color-accent-ink: var(--on-accent);
   --color-highlight: var(--highlight);
+  --color-route: var(--route);
+  --color-info: var(--info);
   --color-good: var(--good);
   --color-warn: var(--caution);
   --color-bad: var(--destructive);
@@ -94,19 +128,24 @@
   --color-ai: var(--t-ai);
   --color-hair: var(--hair);
   --color-hair-strong: var(--hair-strong);
-  --font-sans: "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Lexend Exa Variable", "Lexend Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
+  --color-solid: var(--solid);
+  --color-solid-ink: var(--on-solid);
+  --color-lavender: var(--lavender);
+  --color-accent-text: var(--accent-text);
+  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", Menlo, monospace;
   --text-micro: var(--fs-micro);
   --text-body: var(--fs-body);
   --text-lead: var(--fs-lead);
   --text-h3: var(--fs-h3);
   --text-h2: var(--fs-h2);
+  /* Soft, generous corners. */
   --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
-  --radius-2xl: 20px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 24px;
 }
 
 html,
@@ -130,18 +169,19 @@ textarea,
   user-select: text;
 }
 
-/* Numbers and codes are set in the mono face, like an instrument readout. */
+/* Numbers and codes: the text face with even-width figures. */
 .tabular {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  font-weight: 500;
+  letter-spacing: -0.01em;
 }
 
 /* Large airport code (AMS, JFK). */
 .code {
   font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 
@@ -154,32 +194,88 @@ textarea,
   color: var(--muted-foreground);
 }
 
+/* Headings: medium weight, set a little tight. */
 .display {
   font-family: var(--font-display);
-  font-weight: 600;
-  letter-spacing: -0.03em;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 
-/* A tile inside a card: the building block of every panel. */
+/* Section heading ("Starting a flight"): medium, sentence case. */
+.caps {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--foreground);
+}
+
+/* A tile inside a card: a soft grey field with round corners. */
 .tile {
   background: var(--muted);
   border-radius: var(--radius);
 }
 
-/* Small rounded tag (number, registration, sim). */
+/* Small tag (number, registration, sim): a round chip. */
 .pill {
   display: inline-flex;
   align-items: center;
-  border-radius: 6px;
+  border-radius: 9999px;
   background: var(--primary);
-  padding: 2px 7px;
-  font-family: var(--font-mono);
+  padding: 2px 9px;
+  font-family: var(--font-sans);
   font-size: 11px;
+  font-weight: 500;
   line-height: 1.5;
   color: var(--foreground);
   font-variant-numeric: tabular-nums;
 }
 
+/* Lime chip ("+5%", the simulator tag). */
+.pill-lime {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* A round icon bubble in front of a card title. */
+.bubble {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+/*
+ * Tabs everywhere: round pills; the open tab is solid (near-black in the light
+ * theme, lime in the dark one). Unlayered, so it wins over each tab bar's
+ * own utility classes.
+ */
+[role="tab"] {
+  font-size: 12.5px !important;
+  font-weight: 500;
+  border-radius: 9999px !important;
+  border-bottom-color: transparent !important;
+}
+[role="tab"][aria-selected="true"] {
+  background: var(--solid) !important;
+  color: var(--on-solid) !important;
+}
+[role="tablist"] {
+  border-radius: 9999px !important;
+}
+
+/* Accent-coloured text (links, values): lime is for surfaces, so text gets the readable tint. */
+.text-accent {
+  color: var(--accent-text);
+}
+
+/* Floating cards over the map lift off it a little. */
+.lift {
+  box-shadow: var(--shadow);
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -344,7 +440,7 @@ textarea {
   border: 1px solid var(--divider);
   border-radius: var(--radius) !important;
   padding: 10px 12px !important;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5) !important;
+  box-shadow: none !important;
   font-family: var(--font-sans);
 }
 .maplibregl-popup-tip {
@@ -357,7 +453,7 @@ textarea {
   padding: 2px 6px;
 }
 .maplibregl-ctrl-attrib {
-  background: rgb(11 11 12 / 0.75) !important;
+  background: rgb(255 255 255 / 0.75) !important;
   color: var(--muted-foreground) !important;
   font-size: 10px;
 }
@@ -366,7 +462,8 @@ textarea {
 }
 .maplibregl-ctrl-group {
   background: var(--card) !important;
-  border: 1px solid var(--divider);
+  border: 1px solid var(--border);
+  box-shadow: none !important;
   border-radius: var(--radius) !important;
   overflow: hidden;
 }
@@ -393,6 +490,43 @@ textarea {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+/* Two-thumb range slider (components/RangeSlider): only the thumbs take the pointer. */
+.dual-range input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  pointer-events: none;
+}
+.dual-range input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  pointer-events: auto;
+  height: 16px;
+  width: 16px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.45);
+  cursor: grab;
+  transition: transform 110ms var(--ease-spring);
+}
+.dual-range input[type="range"]::-webkit-slider-thumb:active {
+  transform: scale(1.2);
+  cursor: grabbing;
+}
+.dual-range input[type="range"]::-moz-range-thumb {
+  pointer-events: auto;
+  height: 16px;
+  width: 16px;
+  border-radius: 9999px;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.45);
 }
 
 /* Brightness slider of the colour wheel */

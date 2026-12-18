@@ -1,3 +1,4 @@
+import { appShell } from "../../lib/appShell";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Logo } from "../../components/Logo";
@@ -5,12 +6,12 @@ import { Button } from "../../components/ui";
 import { DEFAULT_ACCENT, setAccent } from "../../lib/accent";
 import { openLink } from "../../lib/links";
 import { setLayer } from "../../lib/networks";
-import { resetPrefs } from "../../lib/prefs";
+import { resetPrefs, setPref, usePrefs } from "../../lib/prefs";
 import { COMPANION_URL, DOWNLOAD_URL, WEB_URL } from "../../lib/supabase";
 import { hasTracker, useTrackerStatus } from "../../lib/tracker";
 import { checkForUpdate, installUpdate, useUpdater } from "../../lib/updater";
 import { openWelcome } from "../../lib/onboarding";
-import { Group, Msg, Row, StatusPill } from "./controls";
+import { Group, Msg, Row, StatusPill, Toggle } from "./controls";
 
 const REPO = "luc-nbr/nimbus-flight-tracking";
 const REPO_URL = `https://github.com/${REPO}`;
@@ -24,12 +25,15 @@ const CREDITS: [string, string, string][] = [
   ["Planespotters.net", "Aircraft photos, © their photographers", "https://www.planespotters.net"],
   ["VATSIM and IVAO", "Public network traffic data", "https://vatsim.net"],
   ["SimBrief", "Flight plans", "https://www.simbrief.com"],
+  ["Aviasales (pics.avs.io)", "Airline logos on printed flight papers", "https://www.aviasales.com"],
+  ["NOAA Aviation Weather Center", "METARs on printed flight papers", "https://aviationweather.gov"],
   ["flag-icons", "Country flags (MIT)", "https://github.com/lipis/flag-icons"],
-  ["Lexend, Geist Mono", "Typefaces (SIL Open Font License)", "https://www.lexend.com"],
+  ["Poppins, JetBrains Mono", "Typefaces (SIL Open Font License)", "https://fonts.google.com/specimen/Poppins"],
 ];
 
 export function AboutPane() {
   const { update } = useUpdater();
+  const p = usePrefs();
   const status = useTrackerStatus();
   const flying = Boolean(status?.flight);
   useEffect(() => {
@@ -100,6 +104,10 @@ export function AboutPane() {
               label={
                 update.state === "available"
                   ? `Version ${update.version} is available`
+                  : update.state === "downloading"
+                    ? `Downloading version ${update.version}${update.progress === null ? "…" : ` · ${Math.round(update.progress * 100)}%`}`
+                  : update.state === "ready"
+                    ? `Version ${update.version} is ready to install`
                   : update.state === "installing"
                     ? `Installing version ${update.version}${update.progress === null ? "…" : ` · ${Math.round(update.progress * 100)}%`}`
                     : update.state === "current"
@@ -113,14 +121,16 @@ export function AboutPane() {
                   ? flying
                     ? "You can install it after this flight. The app restarts to finish."
                     : "The app restarts to finish. Your settings and sign-in stay."
+                  : update.state === "ready" || update.state === "downloading"
+                    ? "It installs by itself when you are not flying and Kronos Flight is in the tray, or the next time it starts. The app restarts to finish."
                   : update.state === "error"
                     ? `${update.message} You can also download the latest version from the website.`
                     : "Kronos Flight checks for new versions when it starts and every few hours."
               }
             >
-              {update.state === "available" ? (
+              {update.state === "available" || update.state === "ready" ? (
                 <Button disabled={flying} onClick={() => void installUpdate()}>
-                  Install and restart
+                  {update.state === "ready" ? "Restart now" : "Install and restart"}
                 </Button>
               ) : update.state === "current" ? (
                 <div className="flex items-center gap-2">
@@ -140,11 +150,25 @@ export function AboutPane() {
                 </div>
               ) : (
                 <Button variant="secondary" disabled>
-                  Checking…
+                  {update.state === "downloading" ? "Downloading…" : update.state === "installing" ? "Installing…" : "Checking…"}
                 </Button>
               )}
             </Row>
-            {update.state === "available" && update.notes && (
+            <Row
+              label="Install updates automatically"
+              hint="New versions download in the background and install when you are not flying and Kronos Flight is in the tray, or when it starts. Never during a flight."
+            >
+              <Toggle
+                checked={p.autoUpdate}
+                onChange={(v) => {
+                  setPref("autoUpdate", v);
+                  // Switched on with a version waiting: fetch it now.
+                  if (v && update.state === "available") void checkForUpdate();
+                }}
+                label="Install updates automatically"
+              />
+            </Row>
+            {(update.state === "available" || update.state === "ready" || update.state === "downloading") && update.notes && (
               <div className="pb-3">
                 <div className="mb-1 text-[12px] font-medium text-muted">What's new</div>
                 <p className="whitespace-pre-line text-[12px] leading-relaxed text-text">{update.notes}</p>
@@ -173,6 +197,16 @@ export function AboutPane() {
             Copy
           </Button>
         </Row>
+        {hasTracker && (
+          <Row label="Log file" hint="Everything the tracker did: connections, flights, landings and upload problems. Useful to attach to a bug report.">
+            <Button
+              variant="secondary"
+              onClick={() => void appShell.openLog().catch((e) => setMsg({ ok: false, text: String(e) }))}
+            >
+              Open log file
+            </Button>
+          </Row>
+        )}
         <Row label="Setup wizard" hint="Simulator, SimBrief, screenshots, units, time and theme, step by step.">
           <Button variant="secondary" onClick={openWelcome}>
             Run again

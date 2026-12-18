@@ -1,0 +1,10 @@
+[package]
+name = "omroep-core"
+description = "Cabin announcements for Kronos Flight: when to play which announcement, and joystick buttons to trigger them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nimbus-core = { path = "../nimbus-core" }
+serde.workspace = true

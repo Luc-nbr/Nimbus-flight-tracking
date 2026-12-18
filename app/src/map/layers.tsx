@@ -1,17 +1,24 @@
 import { Popup, type Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { accentColor } from "../lib/accent";
 import { palette } from "../lib/palette";
+import { altitudeColorExpr, useAltitudeStops } from "../lib/altitudeColors";
+import { useOwnTrack } from "../lib/ownTrack";
 import { EMPTY_FC, altScale, altitudeSegments, boundsOf, deadReckon, greatCircle, unwrap } from "../lib/map";
 import { useLayers } from "../lib/networks";
 import type { TrafficTarget } from "../lib/networks";
 import type { Airport, LiveFlight } from "../lib/queries";
-import type { TrackerStatus } from "../lib/tracker";
+import type { FlightPlan, PlanFix, TrackerStatus } from "../lib/tracker";
 import type { Position } from "../lib/types";
 import { useMapInstance } from "./MapProvider";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
 import { useFlightPath3D } from "./FlightPath3D";
+import { AircraftHover } from "./AircraftHover";
 import { useTilted } from "./useTilted";
+import { usePlaneColor } from "../lib/planeColor";
+import { approachLabel, usePlanRunways, type RunwayInUse } from "../lib/runways";
+import { RunwayLightsLayer, offsetPoint, threshold } from "./RunwayLights";
 
 /** A font the OpenFreeMap glyph server has. */
 const LABEL_FONT = ["Noto Sans Regular"];
@@ -42,6 +49,8 @@ export function TrafficLayer({
 }) {
   const [tick, setTick] = useState(0);
   const received = useRef(new Map<string, { at: number; stamp: string }>());
+  const positions = useRef(new Map<string, [number, number]>());
+  const [hovered, setHovered] = useState<string | null>(null);
   useEffect(() => {
     const t = setInterval(() => setTick((x) => x + 1), 1000);
     return () => clearInterval(t);
@@ -50,6 +59,7 @@ export function TrafficLayer({
   const data = useMemo(() => {
     const now = Date.now();
     const features = [];
+    positions.current = new Map();
     for (const f of flights) {
       if (hideIds.includes(f.id) || f.latitude === null || f.longitude === null) continue;
       const seen = received.current.get(f.id);
@@ -59,6 +69,7 @@ export function TrafficLayer({
         (f.ground_speed_kt ?? 0) > 30
           ? deadReckon(f.latitude, f.longitude, f.heading_deg ?? 0, f.ground_speed_kt ?? 0, Math.min(since, 20))
           : [f.latitude, f.longitude];
+      positions.current.set(f.id, [lon, lat]);
       features.push({
         type: "Feature" as const,
         properties: { id: f.id, heading: f.heading_deg ?? 0, label: label(f), selected: f.id === selectedId },
@@ -94,45 +105,77 @@ export function TrafficLayer({
         paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 1.5 },
       },
     ],
-    { onClick: (e) => onSelect?.(e.features?.[0]?.properties?.id as string) },
+    {
+      onClick: (e) => onSelect?.(e.features?.[0]?.properties?.id as string),
+      onHover: (e) => setHovered((e?.features?.[0]?.properties?.id as string | undefined) ?? null),
+    },
   );
-  return null;
+  const h = hovered ? flights.find((f) => f.id === hovered) : undefined;
+  return (
+    <AircraftHover
+      at={h ? positions.current.get(h.id) ?? null : null}
+      info={
+        h
+          ? {
+              callsign: label(h) || "Flight",
+              source: "Kronos Flight",
+              color: palette.text,
+              aircraft: h.aircraft_icao,
+              from: h.departure_icao,
+              to: h.planned_arrival_icao,
+              altitudeFt: h.altitude_ft,
+              speedKt: h.ground_speed_kt,
+              sub: [h.pilot?.display_name || h.pilot?.username, h.phase].filter(Boolean).join(" · "),
+            }
+          : null
+      }
+    />
+  );
+}
+
+/** Recolour an altitude-coloured line layer when the pilot changes the altitude colours. */
+function useAltitudeLineColor(layerId: string, stops: ReturnType<typeof useAltitudeStops>) {
+  const map = useMapInstance();
+  useEffect(() => {
+    if (map?.getLayer(layerId)) map.setPaintProperty(layerId, "line-color", altitudeColorExpr(stops) as never);
+  }, [map, layerId, stops]);
 }
 
 /** Your own aircraft from the local tracker, with the path flown so far. */
 export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus | null; follow?: boolean }) {
   const map = useMapInstance();
   const { terrain3d } = useLayers();
-  const [trail, setTrail] = useState<{ lon: number; lat: number; alt: number }[]>([]);
-  const flightId = status?.flight?.id ?? null;
+  // Kept app-wide (lib/ownTrack), so it survives switching screens until the flight ends.
+  const trail = useOwnTrack();
   const sample = status?.sample ?? null;
-  const lastPush = useRef(0);
 
-  useEffect(() => setTrail([]), [flightId]);
-  useEffect(() => {
-    if (!sample || !flightId || Date.now() - lastPush.current < 4000) return;
-    lastPush.current = Date.now();
-    setTrail((t) => [...t.slice(-3000), { lon: sample.longitude, lat: sample.latitude, alt: sample.altitudeFt }]);
-  }, [sample, flightId]);
-
+  const tilted = useTilted();
+  const color = usePlaneColor();
+  // In 3D the aircraft sits on its path (FlightPath3D), not on the ground.
   const plane = useMemo(
     () =>
-      sample
+      sample && !tilted
         ? {
             type: "Feature" as const,
             properties: { heading: sample.headingDeg },
             geometry: { type: "Point" as const, coordinates: [sample.longitude, sample.latitude] },
           }
         : EMPTY_FC,
-    [sample],
+    [sample, tilted],
   );
-  const path = status?.flight?.plan?.path;
-  const planned = useMemo(
-    () => (path && path.length > 1 ? { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: unwrap(path) } } : EMPTY_FC),
-    [path],
+  // The line runs on to the aircraft itself, not only to the last recorded point.
+  const flown = useMemo(
+    () => altitudeSegments(sample && trail.length ? [...trail, { lon: sample.longitude, lat: sample.latitude, alt: sample.altitudeFt }] : trail),
+    [trail, sample],
   );
-  const flown = useMemo(() => altitudeSegments(trail), [trail]);
-  useFlightPath3D("own-path-3d", trail, useTilted());
+  const stops = useAltitudeStops();
+  useAltitudeLineColor("own-trail", stops);
+  useFlightPath3D(
+    "own-path-3d",
+    trail,
+    tilted,
+    sample ? { lon: sample.longitude, lat: sample.latitude, alt: sample.altitudeFt, heading: sample.headingDeg, color, extend: true } : null,
+  );
 
   // Chase cam: sit behind the aircraft, looking along its heading.
   useEffect(() => {
@@ -148,11 +191,14 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
     });
   }, [map, follow, sample, terrain3d]);
 
-  useGeoJsonLayer("own-planned", planned, [
-    { id: "own-planned", type: "line", paint: { "line-color": palette.labelText, "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
-  ]);
+  // Coloured by altitude, like the 3D path and recorded tracks (Settings → Appearance).
   useGeoJsonLayer("own-trail", flown, [
-    { id: "own-trail", type: "line", layout: { "line-cap": "round" }, paint: { "line-color": accentColor(), "line-width": 3 } },
+    {
+      id: "own-trail",
+      type: "line",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": altitudeColorExpr(stops) as string, "line-width": 3.5 },
+    },
   ]);
   useGeoJsonLayer("own-plane", plane, [
     {
@@ -168,52 +214,260 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
       },
     },
   ]);
-  return null;
+  // The SimBrief plan of this flight, or the one ready for the next flight.
+  // Mounted as a child, so its layers lie under the trail and the aircraft.
+  return <PlanRouteLayer plan={status?.flight?.plan ?? status?.armedPlan ?? null} id="own-plan" />;
+}
+
+type RoutePart = PlanFix["part"] | "final";
+const PART_COLOR = ["match", ["get", "part"], "sid", palette.good, "star", palette.caution, palette.route] as unknown as string;
+
+/** Nautical miles between two [lon, lat] points. */
+function nmBetween(a: [number, number], b: [number, number]) {
+  const r = Math.PI / 180;
+  const h = Math.sin(((b[1] - a[1]) * r) / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(((b[0] - a[0]) * r) / 2) ** 2;
+  return 2 * 3440.065 * Math.asin(Math.sqrt(h));
+}
+
+/** Where the final approach joins the runway's extended centre line. */
+const FINAL_NM = 8;
+
+/**
+ * Lines per route part and a point per fix (plus runway labels), for
+ * PlanRouteLayer. With the runways known the route starts with the takeoff
+ * roll and ends with a straight-in final on the landing runway's centre line.
+ */
+function planRouteFeatures(plan: FlightPlan | null, runways: { departure: RunwayInUse | null; arrival: RunwayInUse | null }) {
+  if (!plan || plan.path.length < 2) return { lines: EMPTY_FC, points: EMPTY_FC };
+  const fixes = plan.fixes ?? [];
+  const origin = plan.path[0];
+  const dest = plan.path[plan.path.length - 1];
+  // Older saved plans have only the path: one line, no fixes.
+  if (!fixes.length) {
+    return {
+      lines: { type: "Feature" as const, properties: { part: "enroute", name: "" }, geometry: { type: "LineString" as const, coordinates: unwrap(plan.path) } },
+      points: EMPTY_FC,
+    };
+  }
+  // Each leg takes the part of the fix it flies to; the leg from the last fix to the runway is the approach.
+  const { departure: dep, arrival: arr } = runways;
+  const start: { c: [number, number]; part: RoutePart }[] = dep
+    ? [
+        { c: [dep.end.lon, dep.end.lat], part: fixes[0].part },
+        { c: [dep.far.lon, dep.far.lat], part: fixes[0].part },
+      ]
+    : [{ c: origin, part: fixes[0].part }];
+  let finish: { c: [number, number]; part: RoutePart }[] = [{ c: dest, part: "final" }];
+  if (arr) {
+    const thr = threshold(arr);
+    const last = fixes[fixes.length - 1];
+    const join = offsetPoint(thr[1], thr[0], (arr.end.heading + 180) % 360, FINAL_NM * 1852);
+    // Far enough out: join the centre line first; close in: straight to the runway.
+    finish = nmBetween([last.lon, last.lat], thr) > FINAL_NM + 1 ? [{ c: join, part: "final" }, { c: thr, part: "final" }] : [{ c: thr, part: "final" }];
+  }
+  const stops: { c: [number, number]; part: RoutePart }[] = [
+    ...start,
+    ...fixes.map((f) => ({ c: [f.lon, f.lat] as [number, number], part: f.part as RoutePart })),
+    ...finish,
+  ];
+  const coords = unwrap(stops.map((s) => s.c));
+  const first = start.length; // index of the first fix in coords
+  const groups: { part: RoutePart; coords: [number, number][] }[] = [];
+  for (let i = 1; i < stops.length; i++) {
+    const g = groups[groups.length - 1];
+    if (g && g.part === stops[i].part) g.coords.push(coords[i]);
+    else groups.push({ part: stops[i].part, coords: [coords[i - 1], coords[i]] });
+  }
+  const lines = {
+    type: "FeatureCollection" as const,
+    features: groups.map((g) => ({
+      type: "Feature" as const,
+      properties: { part: g.part, name: (g.part === "sid" ? plan.sid : g.part === "star" ? plan.star : null) ?? "" },
+      geometry: { type: "LineString" as const, coordinates: g.coords },
+    })),
+  };
+  const point = (c: [number, number], properties: Record<string, string | boolean>) => ({
+    type: "Feature" as const,
+    properties,
+    geometry: { type: "Point" as const, coordinates: c },
+  });
+  // Runway labels for the overview; zoomed in, RunwayLightsLayer labels the exact runway.
+  const runway = (c: [number, number], rwy: string | null | undefined, exact: boolean) =>
+    rwy ? [point(c, { kind: "rwy", part: "enroute", label: `RWY ${rwy}`, pseudo: false, exact })] : [];
+  const points = {
+    type: "FeatureCollection" as const,
+    features: [
+      ...fixes.map((f, i) => {
+        const pseudo = f.kind === "toc" || f.kind === "tod";
+        return point(coords[first + i], { kind: f.kind, part: f.part, label: f.kind === "toc" ? "T/C" : f.kind === "tod" ? "T/D" : f.ident, pseudo, exact: false });
+      }),
+      ...runway(coords[0], plan.originRunway, Boolean(dep)),
+      ...runway(coords[coords.length - 1], plan.destinationRunway, Boolean(arr)),
+    ],
+  };
+  return { lines, points };
+}
+
+/**
+ * A SimBrief plan as it will be flown: the SID (green), the airways and the
+ * STAR (amber) with every waypoint named, top of climb / descent, the
+ * procedure names along the line and the planned runways.
+ */
+export function PlanRouteLayer({ plan, id = "plan-route" }: { plan: FlightPlan | null; id?: string }) {
+  const runways = usePlanRunways(plan?.origin, plan?.originRunway, plan?.destination, plan?.destinationRunway);
+  const { departure, arrival } = runways;
+  const { lines, points } = useMemo(() => planRouteFeatures(plan, { departure, arrival }), [plan, departure, arrival]);
+  const arrivalLabel = plan ? `RWY ${plan.destinationRunway ?? ""}\n${approachLabel(plan)}` : "";
+  useGeoJsonLayer(id, lines, [
+    { id: `${id}-casing`, type: "line", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": palette.halo, "line-opacity": 0.55, "line-width": 5 } },
+    {
+      id,
+      type: "line",
+      filter: ["!=", ["get", "part"], "final"],
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": PART_COLOR, "line-width": ["case", ["==", ["get", "part"], "enroute"], 2, 2.5], "line-opacity": 0.95 },
+    },
+    {
+      id: `${id}-final`,
+      type: "line",
+      filter: ["==", ["get", "part"], "final"],
+      paint: { "line-color": palette.caution, "line-width": 2, "line-opacity": 0.8, "line-dasharray": [1.5, 1.5] },
+    },
+  ]);
+  useGeoJsonLayer(`${id}-fixes`, points, [
+    {
+      id: `${id}-fixes`,
+      type: "circle",
+      filter: ["!=", ["get", "kind"], "rwy"],
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, ["case", ["get", "pseudo"], 3, 1.8], 8, ["case", ["get", "pseudo"], 5, 4]],
+        "circle-color": ["case", ["get", "pseudo"], palette.halo, PART_COLOR],
+        "circle-stroke-color": ["case", ["get", "pseudo"], palette.text, palette.halo],
+        "circle-stroke-width": ["case", ["get", "pseudo"], 1.8, 1.2],
+      },
+    },
+    {
+      id: `${id}-labels`,
+      type: "symbol",
+      layout: {
+        // Runways and top of climb / descent always; waypoint names once zoomed in a little.
+        // Zoomed in further an exactly known runway is labelled by RunwayLightsLayer instead.
+        "text-field": [
+          "step",
+          ["zoom"],
+          ["case", ["any", ["get", "pseudo"], ["==", ["get", "kind"], "rwy"]], ["get", "label"], ""],
+          4.5,
+          ["get", "label"],
+          8,
+          ["case", ["get", "exact"], "", ["get", "label"]],
+        ],
+        "text-font": LABEL_FONT,
+        "text-size": ["case", ["==", ["get", "kind"], "rwy"], 11.5, 10.5],
+        "text-anchor": ["case", ["==", ["get", "kind"], "rwy"], "bottom", "top"],
+        "text-offset": ["case", ["==", ["get", "kind"], "rwy"], ["literal", [0, -1.3]], ["literal", [0, 0.7]]],
+        "text-padding": 1,
+        // Runways first, then T/C and T/D, then waypoint names where there is room.
+        "symbol-sort-key": ["case", ["==", ["get", "kind"], "rwy"], 0, ["get", "pseudo"], 1, 2],
+      },
+      paint: {
+        "text-color": ["case", ["==", ["get", "kind"], "rwy"], palette.text, PART_COLOR],
+        "text-halo-color": palette.halo,
+        "text-halo-width": 1.5,
+      },
+    },
+  ]);
+  // SID and STAR names, added last so they win label space over waypoint names.
+  useGeoJsonLayer(`${id}-proc`, lines, [
+    {
+      id: `${id}-proc`,
+      type: "symbol",
+      filter: ["!=", ["get", "name"], ""],
+      layout: {
+        // One name per procedure, halfway along it, beside the line.
+        "symbol-placement": "line-center",
+        "text-field": ["get", "name"],
+        "text-font": LABEL_FONT,
+        "text-size": 11.5,
+        "text-offset": [0, -1],
+        "text-max-angle": 80,
+        "text-keep-upright": true,
+      },
+      paint: { "text-color": PART_COLOR, "text-halo-color": palette.halo, "text-halo-width": 1.8 },
+    },
+  ]);
+  // The runways in use, with their approach lights on the side you use them from.
+  return (
+    <>
+      <RunwayLightsLayer id={`${id}-dep`} rwy={departure} kind="departure" label={`RWY ${plan?.originRunway ?? ""}\nDEPARTURE`} />
+      <RunwayLightsLayer id={`${id}-arr`} rwy={arrival} kind="arrival" label={arrivalLabel} />
+    </>
+  );
 }
 
 export interface RoutePair {
   from: string;
   to: string;
+  /** A recorded flight on this route: clicking the line opens it (lists are newest first, so the first one wins). */
+  flightId?: string;
 }
 
-/** Every route flown, as great-circle arcs, with the airports as markers. */
+const pairKey = (a: string, b: string) => [a, b].sort().join("~");
+
+/** Airport markers on route maps grow quickly as you zoom in. */
+const ROUTE_AIRPORT_SIZE = (many: boolean) =>
+  ["interpolate", ["linear"], ["zoom"], 2, many ? 0.42 : 0.6, 5, many ? 0.7 : 0.9, 8, many ? 1.15 : 1.3, 11, many ? 1.5 : 1.6] as unknown as number;
+
+/**
+ * Every route, as great-circle arcs, with the airports as markers. Click a
+ * line: open its flight (when the route has one) or call onRouteClick. Click
+ * an airport: open its board.
+ */
 export function RoutesLayer({
   routes,
   airports,
   highlight,
   fit = true,
+  onRouteClick,
+  id = "routes",
 }: {
   routes: RoutePair[];
   airports: Map<string, Airport> | undefined;
   highlight?: RoutePair | null;
   fit?: boolean;
+  onRouteClick?: (route: RoutePair) => void;
+  /** Map source/layer id; give a second RoutesLayer on the same screen its own. */
+  id?: string;
 }) {
   const map = useMapInstance();
+  const navigate = useNavigate();
+  const [hovered, setHovered] = useState<string | null>(null);
+  const byKey = useRef(new Map<string, RoutePair>());
   const { lines, points, bounds } = useMemo(() => {
-    const seen = new Map<string, number>();
+    // Per line: how many routes, and both ends (kept here: idents such as "NL-0012" contain the key's "-").
+    const seen = new Map<string, { count: number; a: [number, number]; b: [number, number] }>();
     const pts = new Map<string, [number, number]>();
+    const first = new Map<string, RoutePair>();
     for (const r of routes) {
       const a = airports?.get(r.from);
       const b = airports?.get(r.to);
       if (a) pts.set(a.ident, [a.longitude, a.latitude]);
       if (b) pts.set(b.ident, [b.longitude, b.latitude]);
       if (!a || !b || a.ident === b.ident) continue;
-      const key = [a.ident, b.ident].sort().join("-");
-      seen.set(key, (seen.get(key) ?? 0) + 1);
+      const key = pairKey(a.ident, b.ident);
+      const line = seen.get(key);
+      if (line) line.count++;
+      else seen.set(key, { count: 1, a: [a.longitude, a.latitude], b: [b.longitude, b.latitude] });
+      if (!first.has(key) || (!first.get(key)!.flightId && r.flightId)) first.set(key, r);
     }
+    byKey.current = first;
     // Large networks (an airport's routes) get thinner lines and smaller markers.
     const many = seen.size > 40;
-    const features = [...seen.entries()].map(([key, count]) => {
-      const [x, y] = key.split("-");
-      const a = pts.get(x)!;
-      const b = pts.get(y)!;
-      const hl = highlight && [highlight.from, highlight.to].sort().join("-") === key;
-      return {
-        type: "Feature" as const,
-        properties: { count, hl: Boolean(hl), many },
-        geometry: { type: "LineString" as const, coordinates: greatCircle(a, b) },
-      };
-    });
+    const hlKey = highlight ? pairKey(highlight.from, highlight.to) : null;
+    const features = [...seen.entries()].map(([key, { count, a, b }]) => ({
+      type: "Feature" as const,
+      properties: { key, count, hl: key === hlKey, many },
+      geometry: { type: "LineString" as const, coordinates: greatCircle(a, b) },
+    }));
     const hlIds = highlight ? [highlight.from, highlight.to] : [];
     return {
       lines: { type: "FeatureCollection" as const, features },
@@ -229,24 +483,55 @@ export function RoutesLayer({
     };
   }, [routes, airports, highlight]);
 
-  useGeoJsonLayer("routes", lines, [
-    {
-      id: "routes",
-      type: "line",
-      paint: {
-        "line-color": ["case", ["get", "hl"], accentColor(), palette.text],
-        "line-width": ["case", ["get", "hl"], 2.5, ["get", "many"], 0.8, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]],
-        "line-opacity": ["case", ["get", "hl"], 1, ["get", "many"], 0.3, 0.55],
+  // Hovered line: drawn like the highlight.
+  useEffect(() => {
+    if (!map?.getLayer(id)) return;
+    const on = ["any", ["get", "hl"], ["==", ["get", "key"], hovered ?? ""]];
+    map.setPaintProperty(id, "line-color", ["case", on, accentColor(), palette.text] as never);
+    map.setPaintProperty(id, "line-width", ["case", on, 2.5, ["get", "many"], 0.8, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]] as never);
+    map.setPaintProperty(id, "line-opacity", ["case", on, 1, ["get", "many"], 0.3, 0.55] as never);
+  }, [map, hovered, lines, id]);
+
+  const clickable = Boolean(onRouteClick) || routes.some((r) => r.flightId);
+  useGeoJsonLayer(
+    id,
+    lines,
+    [
+      {
+        id,
+        type: "line",
+        paint: {
+          "line-color": ["case", ["get", "hl"], accentColor(), palette.text],
+          "line-width": ["case", ["get", "hl"], 2.5, ["get", "many"], 0.8, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]],
+          "line-opacity": ["case", ["get", "hl"], 1, ["get", "many"], 0.3, 0.55],
+        },
       },
-    },
-  ]);
-  useGeoJsonLayer("route-airports", points, [
+      // Thin lines are hard to hit: a wide invisible line takes the clicks.
+      { id: `${id}-hit`, type: "line", paint: { "line-color": "#000000", "line-opacity": 0, "line-width": 12 } },
+    ],
     {
-      id: "route-airports",
-      type: "symbol",
-      layout: {
+      clickLayers: [`${id}-hit`],
+      onHover: clickable ? (e) => setHovered((e?.features?.[0]?.properties?.key as string | undefined) ?? null) : undefined,
+      onClick: clickable
+        ? (e) => {
+            const r = byKey.current.get(e.features?.[0]?.properties?.key as string);
+            if (!r) return;
+            if (r.flightId) navigate(`/flights/${r.flightId}`);
+            else onRouteClick?.(r);
+          }
+        : undefined,
+    },
+  );
+  useGeoJsonLayer(
+    `${id}-airports`,
+    points,
+    [
+      {
+        id: `${id}-airports`,
+        type: "symbol",
+        layout: {
         "icon-image": ["case", ["get", "hl"], "nimbus-airport-hl", "nimbus-airport"],
-        "icon-size": ["case", ["get", "many"], 0.5, 1],
+        "icon-size": ["case", ["get", "many"], ROUTE_AIRPORT_SIZE(true), ROUTE_AIRPORT_SIZE(false)],
         "icon-allow-overlap": true,
         "text-field": ["step", ["zoom"], "", 4.5, ["get", "ident"]],
         "text-size": 11,
@@ -255,9 +540,11 @@ export function RoutesLayer({
         "text-anchor": "top",
         "text-optional": true,
       },
-      paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 1.5 },
-    },
-  ]);
+        paint: { "text-color": palette.text, "text-halo-color": palette.halo, "text-halo-width": 1.5 },
+      },
+    ],
+    { onClick: (e) => navigate(`/airports/${e.features?.[0]?.properties?.ident}`) },
+  );
 
   const fitted = useRef(false);
   useEffect(() => {
@@ -274,16 +561,27 @@ export function TrackLayer({
   planned,
   cursor,
   chase = false,
+  own = false,
 }: {
   positions: Position[];
   planned: [number, number][] | null;
   cursor: number | null;
   chase?: boolean;
+  /** Your own flight: the aircraft in your colour. */
+  own?: boolean;
 }) {
   const map = useMapInstance();
   const { terrain3d } = useLayers();
+  const tilted = useTilted();
+  const ownColor = usePlaneColor();
   const path3d = useMemo(() => positions.map((p) => ({ lon: p.longitude, lat: p.latitude, alt: p.altitude_ft })), [positions]);
-  useFlightPath3D("track-path-3d", path3d, useTilted());
+  const at = cursor !== null ? positions[cursor] : undefined;
+  useFlightPath3D(
+    "track-path-3d",
+    path3d,
+    tilted,
+    at ? { lon: at.longitude, lat: at.latitude, alt: at.altitude_ft, heading: at.heading_deg ?? 0, color: own ? ownColor : palette.plane } : null,
+  );
   const segments = useMemo(
     () => altitudeSegments(positions.map((p) => ({ lon: p.longitude, lat: p.latitude, alt: p.altitude_ft }))),
     [positions],
@@ -292,26 +590,34 @@ export function TrackLayer({
     () => (planned && planned.length > 1 ? { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: unwrap(planned) } } : EMPTY_FC),
     [planned],
   );
-  const p = cursor !== null ? positions[cursor] : undefined;
+  const p = at;
+  // In 3D the aircraft sits on the path (FlightPath3D) instead.
   const plane = useMemo(
     () =>
-      p
-        ? { type: "Feature" as const, properties: { heading: p.heading_deg ?? 0 }, geometry: { type: "Point" as const, coordinates: [p.longitude, p.latitude] } }
+      p && !tilted
+        ? {
+            type: "Feature" as const,
+            properties: { heading: p.heading_deg ?? 0, icon: own ? "nimbus-plane-own" : "nimbus-plane-track" },
+            geometry: { type: "Point" as const, coordinates: [p.longitude, p.latitude] },
+          }
         : EMPTY_FC,
-    [p],
+    [p, tilted, own],
   );
 
   useGeoJsonLayer("track-planned", plan, [
-    { id: "track-planned", type: "line", paint: { "line-color": palette.labelText, "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
+    { id: "track-planned", type: "line", paint: { "line-color": palette.route, "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
   ]);
+  const stops = useAltitudeStops();
+  useAltitudeLineColor("track", stops);
   useGeoJsonLayer("track", segments, [
-    { id: "track", type: "line", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": accentColor(), "line-width": 3.5 } },
+    // Coloured by altitude, in the pilot's colours (Settings → Appearance).
+    { id: "track", type: "line", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": altitudeColorExpr(stops) as string, "line-width": 3.5 } },
   ]);
   useGeoJsonLayer("track-plane", plane, [
     {
       id: "track-plane",
       type: "symbol",
-      layout: { "icon-image": "nimbus-plane-track", "icon-rotate": ["get", "heading"], "icon-rotation-alignment": "map", "icon-allow-overlap": true },
+      layout: { "icon-image": ["get", "icon"], "icon-rotate": ["get", "heading"], "icon-rotation-alignment": "map", "icon-allow-overlap": true },
     },
   ]);
 
@@ -381,17 +687,35 @@ export function NetworkLayer({
   onSelect?: (t: TrafficTarget) => void;
 }) {
   const byId = useRef(new Map<string, TrafficTarget>());
+  const positions = useRef(new Map<string, [number, number]>());
+  const [hovered, setHovered] = useState<string | null>(null);
+  // The feeds update every 15 s: glide along the heading in between, like Kronos Flight traffic.
+  const [tick, setTick] = useState(0);
+  const receivedAt = useRef({ targets, at: Date.now() });
+  if (receivedAt.current.targets !== targets) receivedAt.current = { targets, at: Date.now() };
+  useEffect(() => {
+    const t = setInterval(() => setTick((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
   const data = useMemo(() => {
     byId.current = new Map(targets.map((t) => [t.id, t]));
+    positions.current = new Map();
+    const since = Math.min(30, (Date.now() - receivedAt.current.at) / 1000);
     return {
       type: "FeatureCollection" as const,
-      features: targets.map((t) => ({
-        type: "Feature" as const,
-        properties: { id: t.id, heading: t.headingDeg, label: t.callsign, icon: t.id === selectedId ? "nimbus-plane-selected" : SOURCE_ICON[t.source] },
-        geometry: { type: "Point" as const, coordinates: [t.longitude, t.latitude] },
-      })),
+      features: targets.map((t) => {
+        const [lat, lon] = t.groundSpeedKt > 40 ? deadReckon(t.latitude, t.longitude, t.headingDeg, t.groundSpeedKt, since) : [t.latitude, t.longitude];
+        positions.current.set(t.id, [lon, lat]);
+        return {
+          type: "Feature" as const,
+          properties: { id: t.id, heading: t.headingDeg, label: t.callsign, icon: t.id === selectedId ? "nimbus-plane-selected" : SOURCE_ICON[t.source] },
+          geometry: { type: "Point" as const, coordinates: [lon, lat] },
+        };
+      }),
     };
-  }, [targets, selectedId]);
+    // tick drives the animation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targets, selectedId, tick]);
 
   useGeoJsonLayer(
     id,
@@ -422,10 +746,34 @@ export function NetworkLayer({
         const t = byId.current.get(e.features?.[0]?.properties?.id as string);
         if (t) onSelect?.(t);
       },
+      onHover: (e) => setHovered((e?.features?.[0]?.properties?.id as string | undefined) ?? null),
     },
   );
-  return null;
+  const h = hovered ? byId.current.get(hovered) : undefined;
+  return (
+    <AircraftHover
+      at={h ? positions.current.get(h.id) ?? null : null}
+      info={
+        h
+          ? {
+              callsign: h.callsign,
+              source: SOURCE_LABEL[h.source],
+              color: SOURCE_COLOR[h.source],
+              aircraft: h.aircraft,
+              from: h.departure,
+              to: h.arrival,
+              altitudeFt: h.altitudeFt,
+              speedKt: h.groundSpeedKt,
+              sub: h.pilotName ?? h.details?.aircraftFull ?? undefined,
+            }
+          : null
+      }
+    />
+  );
 }
+
+const SOURCE_LABEL: Record<TrafficTarget["source"], string> = { vatsim: "VATSIM", ivao: "IVAO", ai: "Simulator AI traffic" };
+const SOURCE_COLOR: Record<TrafficTarget["source"], string> = { vatsim: "var(--t-vatsim)", ivao: "var(--t-ivao)", ai: "var(--t-ai)" };
 
 /** Screenshot locations as camera markers; click opens the screenshot. */
 export function MediaLayer({ media, onOpen }: { media: { id: string; latitude: number | null; longitude: number | null }[]; onOpen: (id: string) => void }) {

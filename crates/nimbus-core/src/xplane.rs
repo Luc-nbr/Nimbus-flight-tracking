@@ -9,13 +9,13 @@ use tokio::net::UdpSocket;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::types::{now_ms, AiAircraft, AircraftInfo, SimMessage, SimName, SimSample};
+use crate::types::{now_ms, AiAircraft, AircraftInfo, CabinState, SimMessage, SimName, SimSample};
 
 const M_TO_FT: f64 = 3.28084;
 const MS_TO_KT: f64 = 1.943844;
 
 /// Main datarefs, streamed at the sample rate. Index = position in this list.
-pub const MAIN_DATAREFS: [&str; 19] = [
+pub const MAIN_DATAREFS: [&str; 23] = [
     "sim/flightmodel/position/latitude",
     "sim/flightmodel/position/longitude",
     "sim/flightmodel/position/elevation",   // metres MSL
@@ -35,10 +35,16 @@ pub const MAIN_DATAREFS: [&str; 19] = [
     "sim/flightmodel/engine/ENGN_running[2]",
     "sim/flightmodel/engine/ENGN_running[3]",
     "sim/time/paused",
+    // Cabin state, for the cabin announcements.
+    "sim/cockpit2/gauges/indicators/altitude_ft_pilot",
+    "sim/cockpit2/controls/gear_handle_down",
+    "sim/cockpit2/switches/strobe_lights_on",
+    "sim/cockpit/switches/fasten_seat_belts", // 0 off, 1 auto, 2 on
 ];
 
 const IDX_LAT: i32 = 0;
 const IDX_ENGINE0: i32 = 14;
+const IDX_CABIN: usize = 19;
 const ICAO_BASE: i32 = 100;
 const ICAO_LEN: i32 = 8;
 const NAME_BASE: i32 = 200;
@@ -126,7 +132,17 @@ pub fn to_sample(v: &HashMap<i32, f32>, time: i64) -> Option<SimSample> {
     if lat == 0.0 && lon == 0.0 {
         return None; // no aircraft loaded yet
     }
-    let engines = (0..4).any(|i| v.get(&(IDX_ENGINE0 + i)).copied().unwrap_or(0.0) > 0.5);
+    let engines = (0..4).filter(|i| v.get(&(IDX_ENGINE0 + i)).copied().unwrap_or(0.0) > 0.5).count() as u8;
+    let flag = |i: usize| get(i).map(|x| x > 0.5);
+    let cabin = CabinState {
+        indicated_altitude_ft: get(IDX_CABIN),
+        // X-Plane has no pushback of its own; tug add-ons use their own datarefs.
+        pushback: None,
+        gear_down: flag(IDX_CABIN + 1),
+        strobe: flag(IDX_CABIN + 2),
+        seatbelt_sign: flag(IDX_CABIN + 3),
+        door_open: None,
+    };
     Some(SimSample {
         time,
         latitude: lat,
@@ -143,9 +159,11 @@ pub fn to_sample(v: &HashMap<i32, f32>, time: i64) -> Option<SimSample> {
         g_force: get(11).unwrap_or(1.0),
         fuel_kg: get(12),
         parking_brake: get(13).unwrap_or(0.0) > 0.5,
-        engines_running: engines,
+        engines_running: engines > 0,
+        engines_running_count: engines,
         paused: get(18).unwrap_or(0.0) > 0.5,
         touchdown: None,
+        cabin,
     })
 }
 
@@ -304,8 +322,10 @@ mod tests {
         assert!((s.ground_speed_kt - 194.38).abs() < 0.1);
         assert!((s.heading_deg - 270.0).abs() < 1e-6);
         assert!(s.engines_running);
+        assert_eq!(s.engines_running_count, 1);
         assert!(!s.on_ground);
         assert_eq!(s.fuel_kg, Some(4000.0));
+        assert_eq!(s.cabin.seatbelt_sign, None);
     }
 
     #[test]

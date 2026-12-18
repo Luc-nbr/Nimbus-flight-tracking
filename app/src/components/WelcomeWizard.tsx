@@ -63,7 +63,7 @@ export function WelcomeWizard() {
 
   return (
     <div className="fade-enter absolute inset-0 z-50 grid place-items-center bg-bg/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Set up Kronos Flight">
-      <div className="pop-enter flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl">
+      <div className="pop-enter flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
         <header className="flex items-center gap-3 px-6 pt-5">
           <ol className="flex flex-1 gap-1.5" aria-label="Steps">
             {STEPS.map((s, n) => (
@@ -73,7 +73,7 @@ export function WelcomeWizard() {
             ))}
           </ol>
           {!last && (
-            <button onClick={finishWelcome} className="press shrink-0 rounded-full px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+            <button onClick={finishWelcome} className="press shrink-0 rounded-sm px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
               Skip setup
             </button>
           )}
@@ -286,7 +286,7 @@ function ScreenshotsStep() {
                     {f.path}
                   </span>
                   {f.custom ? (
-                    <button onClick={() => void save({ screenshotFolders: s.screenshotFolders.filter((p) => p !== f.path) })} className="press shrink-0 rounded-full px-2 py-0.5 text-muted hover:bg-panel-3 hover:text-text">
+                    <button onClick={() => void save({ screenshotFolders: s.screenshotFolders.filter((p) => p !== f.path) })} className="press shrink-0 rounded-sm px-2 py-0.5 text-muted hover:bg-panel-3 hover:text-text">
                       Remove
                     </button>
                   ) : (

@@ -3,18 +3,28 @@
 //! status back as events.
 
 mod oauth;
+mod omroep;
+mod shell;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use nimbus_core::local_api as api;
+use nimbus_core::receipts;
+use nimbus_core::receipts::printer::{self as printing, PrinterSettings, Printing};
 use nimbus_core::screenshots;
 use nimbus_core::supabase::{BackendConfig, Session};
 use nimbus_core::tracker::{Tracker, TrackerSettings, TrackerStatus};
-use tauri::{Emitter, Manager, RunEvent, State};
+use shell::{Shell, ShellSettings};
+use tauri::{Emitter, Manager, RunEvent, State, WindowEvent};
+use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
 
 struct AppState {
     tracker: Tracker,
     settings_path: PathBuf,
+    printing: Arc<Printing>,
 }
 
 fn load_settings(path: &PathBuf) -> TrackerSettings {
@@ -71,6 +81,18 @@ async fn stop_demo(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// Start a flight now, without waiting for the engines or taxiing.
+#[tauri::command]
+async fn start_flight(state: State<'_, AppState>) -> Result<(), String> {
+    state.tracker.start_flight().await
+}
+
+/// End the flight in progress now.
+#[tauri::command]
+async fn end_flight(state: State<'_, AppState>) -> Result<(), String> {
+    state.tracker.end_flight().await
+}
+
 /// Latest SimBrief plan for a user (fetched here: the SimBrief API has no CORS headers).
 #[tauri::command]
 async fn fetch_simbrief(username: String) -> Result<Option<nimbus_core::simbrief::FlightPlan>, String> {
@@ -109,7 +131,144 @@ async fn oauth_finish(state: State<'_, oauth::OAuthLoopback>) -> Result<String, 
     oauth::finish(&state).await
 }
 
-fn reqwest_client() -> nimbus_core::reqwest::Client {
+// ---------------------------------------------------------------- printer
+
+#[tauri::command]
+async fn printer_settings(state: State<'_, AppState>) -> Result<PrinterSettings, String> {
+    Ok(state.printing.settings().await)
+}
+
+#[tauri::command]
+async fn printer_save_settings(state: State<'_, AppState>, settings: PrinterSettings) -> Result<(), String> {
+    state.printing.save(settings).await
+}
+
+/// The SimBrief username from the pilot's profile, for printing without the app open on that screen.
+#[tauri::command]
+async fn printer_set_simbrief(state: State<'_, AppState>, username: Option<String>) -> Result<(), String> {
+    state.printing.set_simbrief_username(username).await
+}
+
+#[tauri::command]
+async fn printer_list() -> Result<printing::PrinterList, String> {
+    tauri::async_runtime::spawn_blocking(printing::list_printers).await.map_err(|e| e.to_string())
+}
+
+/// The slips for `request` (a document, a pack, "all" or "phase"), for the on-screen preview.
+#[tauri::command]
+async fn printer_preview(state: State<'_, AppState>, request: String) -> Result<printing::Prepared, String> {
+    let docs = resolve(&state, &request)?;
+    state.printing.prepare(&docs).await
+}
+
+#[tauri::command]
+async fn printer_print(app: tauri::AppHandle, state: State<'_, AppState>, request: String) -> Result<Vec<String>, String> {
+    let docs = resolve(&state, &request)?;
+    let result = state.printing.print(&docs).await;
+    api::notify(&api_for(&app, &state), "app", &docs, &result);
+    Ok(result?.receipts.into_iter().map(|r| r.title).collect())
+}
+
+/// The sample flight in a style that is not saved yet, for the style preview.
+#[tauri::command]
+async fn printer_sample(state: State<'_, AppState>, request: String, style: receipts::SlipStyle, paper_mm: u32) -> Result<printing::Prepared, String> {
+    let docs = receipts::resolve(&request, None).ok_or_else(|| format!("Unknown document \"{request}\"."))?;
+    Ok(state.printing.sample(&docs, style, paper_mm).await)
+}
+
+/// Print the sample flight in the saved style.
+#[tauri::command]
+async fn printer_print_sample(state: State<'_, AppState>, request: String) -> Result<(), String> {
+    let docs = receipts::resolve(&request, None).ok_or_else(|| format!("Unknown document \"{request}\"."))?;
+    state.printing.print_sample(&docs).await
+}
+
+#[tauri::command]
+async fn printer_test(state: State<'_, AppState>) -> Result<(), String> {
+    state.printing.print_test().await
+}
+
+/// Open the folder for the pilot's own airline logos (KLM.png, …).
+#[tauri::command]
+async fn printer_open_logos(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    let dir = state.printing.logo_dir();
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    app.opener().open_path(dir.display().to_string(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Open the bundled Stream Deck plugin: the Stream Deck app installs it.
+#[tauri::command]
+async fn streamdeck_install(app: tauri::AppHandle) -> Result<(), String> {
+    let file = app
+        .path()
+        .resolve("resources/com.kronosflight.flight.streamDeckPlugin", tauri::path::BaseDirectory::Resource)
+        .map_err(|e| e.to_string())?;
+    if !file.exists() {
+        return Err("The Stream Deck plugin is not included in this build.".into());
+    }
+    app.opener().open_path(file.display().to_string(), None::<&str>).map_err(|e| format!("Could not open the plugin. Is the Stream Deck app installed? ({e})"))
+}
+
+/// Print jobs are shown in the window as "printer://job" events.
+fn emitter(app: &tauri::AppHandle) -> api::Notify {
+    let app = app.clone();
+    Arc::new(move |body| {
+        let _ = app.emit("printer://job", body);
+    })
+}
+
+fn api_for(app: &tauri::AppHandle, state: &AppState) -> api::Api {
+    api::Api { printing: state.printing.clone(), tracker: state.tracker.clone(), notify: Some(emitter(app)) }
+}
+
+fn resolve(state: &AppState, request: &str) -> Result<Vec<receipts::DocKind>, String> {
+    let phase = state.tracker.status().flight.and_then(|f| f.summary).map(|s| s.phase);
+    receipts::resolve(request, phase).ok_or_else(|| format!("Unknown document \"{request}\"."))
+}
+
+/// Print the pack for a new phase of flight by itself, once per flight, when
+/// the pilot turned that on.
+fn auto_print(handle: tauri::AppHandle, mut status: tokio::sync::watch::Receiver<TrackerStatus>) {
+    tauri::async_runtime::spawn(async move {
+        // The flight (id as text) and phase last seen, and the packs printed per flight.
+        let mut seen: Option<(String, Option<nimbus_core::FlightPhase>)> = None;
+        let mut printed: Vec<(String, receipts::Pack)> = Vec::new();
+        while status.changed().await.is_ok() {
+            let s = status.borrow_and_update().clone();
+            let Some(f) = s.flight.as_ref() else {
+                seen = None;
+                continue;
+            };
+            let id = f.id.to_string();
+            let phase = f.summary.as_ref().map(|x| x.phase);
+            let started = seen.as_ref().is_none_or(|(i, _)| *i != id);
+            let changed = started || seen.as_ref().is_some_and(|(_, p)| *p != phase);
+            seen = Some((id.clone(), phase));
+            if !changed || s.demo_running {
+                continue;
+            }
+            let state = handle.state::<AppState>();
+            let settings = state.printing.settings().await;
+            let packs = phase.map(|p| printing::auto_packs(&settings, started, p)).unwrap_or_default();
+            let due: Vec<receipts::Pack> = packs.into_iter().filter(|pack| !printed.iter().any(|(i, p)| *i == id && p == pack)).collect();
+            if due.is_empty() {
+                continue;
+            }
+            printed.extend(due.iter().map(|p| (id.clone(), *p)));
+            let api = api_for(&handle, &state);
+            // In order, one job after the other (the printer lock keeps them apart).
+            tauri::async_runtime::spawn(async move {
+                for pack in due {
+                    let docs = pack.docs();
+                    let result = api.printing.print(docs).await;
+                    api::notify(&api, "auto", docs, &result);
+                }
+            });
+        }
+    });
+}
+
+pub(crate) fn reqwest_client() -> nimbus_core::reqwest::Client {
     nimbus_core::reqwest::Client::builder()
         .user_agent(concat!("nimbus/", env!("CARGO_PKG_VERSION")))
         .build()
@@ -152,6 +311,43 @@ async fn read_screenshot(state: State<'_, AppState>, path: String) -> Result<tau
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// Window behaviour on this PC (tray, start with Windows), with the real
+/// start-with-Windows state from the system.
+#[tauri::command]
+fn app_settings(app: tauri::AppHandle, shell: State<'_, Arc<Shell>>) -> ShellSettings {
+    let mut s = shell.settings();
+    if let Ok(on) = app.autolaunch().is_enabled() {
+        s.start_at_login = on;
+    }
+    s
+}
+
+#[tauri::command]
+fn app_save_settings(app: tauri::AppHandle, shell: State<'_, Arc<Shell>>, settings: ShellSettings) -> Result<(), String> {
+    let launcher = app.autolaunch();
+    let r = if settings.start_at_login { launcher.enable() } else { launcher.disable() };
+    r.map_err(|e| format!("Windows did not accept the change: {e}"))?;
+    shell.save(settings)
+}
+
+/// Open the log file in the default text editor.
+#[tauri::command]
+fn open_log_file(app: tauri::AppHandle, shell: State<'_, Arc<Shell>>) -> Result<(), String> {
+    let path = shell.log_path();
+    if !path.exists() {
+        shell.log("Log file opened.");
+    }
+    app.opener().open_path(path.display().to_string(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// A frontend error (app/src/lib/errorLog.ts), as one line in the log file, so a
+/// crash that froze or blanked the window can be traced afterwards.
+#[tauri::command]
+fn app_log_error(shell: State<'_, Arc<Shell>>, message: String) {
+    let line: String = message.replace(['\r', '\n'], " | ").chars().filter(|c| !c.is_control()).take(800).collect();
+    shell.log(&format!("Frontend error: {line}"));
+}
+
 /// Ask where to save, then write the text there. Returns the path, or None if cancelled.
 #[tauri::command]
 async fn save_text_file(app: tauri::AppHandle, default_name: String, contents: String) -> Result<Option<String>, String> {
@@ -166,6 +362,9 @@ async fn save_text_file(app: tauri::AppHandle, default_name: String, contents: S
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        // A second launch (or the Windows login entry while running) opens the window that is already there.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| shell::show_main(app)))
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![shell::MINIMIZED_ARG])))
         .manage(oauth::OAuthLoopback::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -176,7 +375,19 @@ pub fn run() {
             let settings_path = data_dir.join("settings.json");
             let settings = load_settings(&settings_path);
             // Tracker::start spawns tasks, so create it inside the async runtime.
-            let tracker = tauri::async_runtime::block_on(async { Tracker::start(settings, None, Some(data_dir)) });
+            let tracker = tauri::async_runtime::block_on(async { Tracker::start(settings, None, Some(data_dir.clone())) });
+
+            // Tray, start-with-Windows and the log file.
+            let shell = Arc::new(Shell::load(&data_dir));
+            shell.log(&format!("Kronos Flight {} started.", app.package_info().version));
+            shell::build_tray(app.handle())?;
+            let minimized = std::env::args().any(|a| a == shell::MINIMIZED_ARG);
+            if minimized && shell.settings().close_to_tray {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
+            app.manage(shell.clone());
 
             let handle = app.handle().clone();
             let mut status = tracker.watch_status();
@@ -192,6 +403,7 @@ pub fn run() {
                 loop {
                     match logs.recv().await {
                         Ok(line) => {
+                            shell.log(&line.message);
                             let _ = handle.emit("tracker://log", line);
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
@@ -200,7 +412,16 @@ pub fn run() {
                 }
             });
 
-            app.manage(AppState { tracker, settings_path });
+            // Receipt printer, its automatic prints and the Stream Deck API.
+            let printing = Printing::load(data_dir.clone(), reqwest_client());
+            auto_print(app.handle().clone(), tracker.watch_status());
+            let notify = emitter(app.handle());
+            tauri::async_runtime::spawn(api::serve(api::Api { printing: printing.clone(), tracker: tracker.clone(), notify: Some(notify) }));
+
+            // Cabin announcements (Omroep): follows the tracker, reads joystick buttons.
+            omroep::setup(app.handle(), &data_dir, &tracker);
+
+            app.manage(AppState { tracker, settings_path, printing });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -211,6 +432,8 @@ pub fn run() {
             save_settings,
             start_demo,
             stop_demo,
+            start_flight,
+            end_flight,
             save_text_file,
             fetch_simbrief,
             import_simbrief,
@@ -218,8 +441,41 @@ pub fn run() {
             oauth_finish,
             screenshot_folders,
             find_screenshots,
-            read_screenshot
+            read_screenshot,
+            printer_settings,
+            printer_save_settings,
+            printer_set_simbrief,
+            printer_list,
+            printer_preview,
+            printer_print,
+            printer_test,
+            printer_sample,
+            printer_print_sample,
+            printer_open_logos,
+            streamdeck_install,
+            app_settings,
+            app_save_settings,
+            open_log_file,
+            app_log_error,
+            omroep::omroep_load_config,
+            omroep::omroep_save_config,
+            omroep::omroep_import_sound,
+            omroep::omroep_read_sound,
+            omroep::omroep_delete_sound,
+            omroep::omroep_open_folder,
+            omroep::omroep_reset_flight,
+            omroep::omroep_phase,
+            omroep::omroep_joy_devices
         ])
+        .on_window_event(|window, event| {
+            // Closing the window keeps tracking in the tray, unless switched off.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && window.state::<Arc<Shell>>().settings().close_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .build(tauri::generate_context!())
         .expect("error while building Kronos Flight");
 
@@ -228,6 +484,7 @@ pub fn run() {
             // Close the running flight and give uploads a chance to finish.
             let tracker = handle.state::<AppState>().tracker.clone();
             let _ = tauri::async_runtime::block_on(tracker.shutdown());
+            handle.state::<Arc<Shell>>().log("Kronos Flight closed.");
         }
     });
 }

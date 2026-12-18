@@ -4,17 +4,6 @@ import type { Map as MlMap } from "maplibre-gl";
 /** Free vector tiles from OpenFreeMap (OpenStreetMap data, no API key). */
 export const MAP_STYLE = "https://tiles.openfreemap.org/styles/dark";
 
-export const ALTITUDE_COLOR = [
-  "interpolate",
-  ["linear"],
-  ["get", "alt"],
-  0, "#22c55e",
-  5000, "#a3e635",
-  15000, "#facc15",
-  25000, "#f97316",
-  35000, "#ef4444",
-  45000, "#a78bfa",
-] as const;
 
 /** Make a longitude series continuous so lines crossing 180° do not wrap the globe. */
 export function unwrap(coords: [number, number][]): [number, number][] {
@@ -33,14 +22,13 @@ export function unwrap(coords: [number, number][]): [number, number][] {
   return out;
 }
 
-/** Draw the aircraft icon (pointing north) and register it on the map. */
-export function addPlaneIcon(map: MlMap, name = "plane", color = "#f8fafc") {
-  if (map.hasImage(name)) return;
-  const size = 64;
+/** The aircraft (pointing north) on a square canvas of `size` px. */
+export function planeImage(color: string, size = 64): ImageData {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
   ctx.translate(size / 2, size / 2);
+  ctx.scale(size / 64, size / 64);
   const p = new Path2D(
     "M0,-26 C2.5,-26 3.5,-22 3.5,-18 L3.5,-6 L24,6 L24,11 L3.5,4 L3,17 L9,22 L9,26 L0,23.5 L-9,26 L-9,22 L-3,17 L-3.5,4 L-24,11 L-24,6 L-3.5,-6 L-3.5,-18 C-3.5,-22 -2.5,-26 0,-26 Z",
   );
@@ -49,7 +37,14 @@ export function addPlaneIcon(map: MlMap, name = "plane", color = "#f8fafc") {
   ctx.stroke(p);
   ctx.fillStyle = color;
   ctx.fill(p);
-  map.addImage(name, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+  return ctx.getImageData(0, 0, size, size);
+}
+
+/** Draw the aircraft icon (pointing north) and register it on the map; recolours an existing one. */
+export function addPlaneIcon(map: MlMap, name = "plane", color = "#f8fafc") {
+  const img = planeImage(color);
+  if (map.hasImage(name)) map.updateImage(name, img);
+  else map.addImage(name, img, { pixelRatio: 2 });
 }
 
 /**
@@ -58,10 +53,10 @@ export function addPlaneIcon(map: MlMap, name = "plane", color = "#f8fafc") {
  * stretched (up to 28×); close in (chase cam, airports) they are real.
  */
 export const ALT_STOPS: [zoom: number, factor: number][] = [
-  [3, 28],
-  [6, 14],
-  [8, 6],
-  [10, 2.5],
+  [3, 5],
+  [6, 4],
+  [8, 2.5],
+  [10, 1.5],
   [12, 1],
 ];
 
@@ -178,9 +173,9 @@ export type BaseMap = "satellite" | "dark" | "light" | "terrain";
 
 export const BASE_MAPS: { id: BaseMap; name: string; swatch: string }[] = [
   { id: "satellite", name: "Satellite", swatch: "linear-gradient(135deg,#2c3a2a,#5a5140 55%,#16222e)" },
-  { id: "dark", name: "Dark", swatch: "linear-gradient(135deg,#1c1c1e,#2a2a2d 60%,#0c0c0d)" },
-  { id: "light", name: "Light", swatch: "linear-gradient(135deg,#f2f1ee,#e3e8dc 55%,#c9d6df)" },
-  { id: "terrain", name: "Terrain", swatch: "linear-gradient(135deg,#1c1c1e,#4a4a50 45%,#16161a 70%,#3a3a3e)" },
+  { id: "dark", name: "Dark", swatch: "linear-gradient(135deg,#2b2a2e,#38373c 60%,#141416)" },
+  { id: "light", name: "Light", swatch: "linear-gradient(135deg,#efefef,#e6e9df 55%,#d3d6dc)" },
+  { id: "terrain", name: "Terrain", swatch: "linear-gradient(135deg,#1c1c1c,#4a4a4a 45%,#1a1a1a 70%,#2e2e2e)" },
 ];
 
 /** Airport diagram layers (from the chart's aeroway data), shown when zoomed in on an airport. */
@@ -193,6 +188,10 @@ const AD = {
   runwayLabel: "airport-runway-label",
   taxiwayLabel: "airport-taxiway-label",
   gateLabel: "airport-gate-label",
+  aerodromeEdge: "airport-aerodrome-edge",
+  apronEdge: "airport-apron-edge",
+  runwayEdge: "airport-runway-edge",
+  apronLabel: "airport-apron-label",
 } as const;
 
 /** A width in metres as line pixels by zoom (mid latitudes), doubling per zoom level. */
@@ -215,20 +214,41 @@ function addAirportDiagram(map: MlMap) {
   const src = { source: "openmaptiles", "source-layer": "aeroway" } as const;
   const cls = (c: string) => ["==", ["get", "class"], c];
   const line = ["match", ["geometry-type"], ["LineString", "MultiLineString"], true, false];
-  const add = (l: Record<string, unknown>, before?: string) => map.addLayer(l as never, before);
+  const area = ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], true, false];
+  // One layer that fails (an old style, a missing font) must not take the rest of the diagram with it.
+  const add = (l: Record<string, unknown>, before?: string) => {
+    try {
+      map.addLayer(l as never, before && map.getLayer(before) ? before : undefined);
+    } catch (e) {
+      console.warn("airport diagram layer", l.id, e);
+    }
+  };
 
-  add({ id: AD.apron, type: "fill", ...src, minzoom: 12, filter: ["all", cls("apron"), ["match", ["geometry-type"], ["Polygon", "MultiPolygon"], true, false]], paint: { "fill-color": "#25252a" } }, firstSymbol);
-  add({ id: AD.taxiway, type: "line", ...src, minzoom: 13, filter: ["all", cls("taxiway"), line], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#313136", "line-width": metresWide(23, 13) } }, firstSymbol);
-  add({ id: AD.runway, type: "line", ...src, minzoom: 11, filter: ["all", cls("runway"), line], layout: { "line-cap": "butt" }, paint: { "line-color": "#45454c", "line-width": metresWide(45) } }, firstSymbol);
+  add({ id: AD.apron, type: "fill", ...src, minzoom: 12, filter: ["all", cls("apron"), area], paint: { "fill-color": "#25252a" } }, firstSymbol);
+  // Outlines of the airfield and its aprons, also over the satellite image.
+  add({ id: AD.aerodromeEdge, type: "line", ...src, minzoom: 11, filter: ["all", cls("aerodrome"), area], paint: { "line-color": "#c58fb4", "line-opacity": 0.55, "line-width": 1.2, "line-dasharray": [3, 2] } }, firstSymbol);
+  add({ id: AD.apronEdge, type: "line", ...src, minzoom: 13, filter: ["all", cls("apron"), area], paint: { "line-color": "#a1a1aa", "line-opacity": 0.6, "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.5, 17, 1.2] } }, firstSymbol);
+  add({ id: AD.taxiway, type: "line", ...src, minzoom: 12, filter: ["all", cls("taxiway"), line], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": "#313136", "line-width": metresWide(23, 12) } }, firstSymbol);
+  add({ id: AD.runway, type: "line", ...src, minzoom: 10, filter: ["all", cls("runway"), line], layout: { "line-cap": "butt" }, paint: { "line-color": "#45454c", "line-width": metresWide(45, 10) } }, firstSymbol);
   add({
-    id: AD.taxiwayLine, type: "line", ...src, minzoom: 13, filter: ["all", cls("taxiway"), line],
+    id: AD.taxiwayLine, type: "line", ...src, minzoom: 12, filter: ["all", cls("taxiway"), line],
     layout: { "line-cap": "round", "line-join": "round" },
-    paint: { "line-color": "#eab308", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.6, 15, 1.2, 17, 2.2] },
+    paint: { "line-color": "#eab308", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 14, 1, 16, 1.8, 18, 3] },
   }, firstSymbol);
   add({
-    id: AD.runwayLine, type: "line", ...src, minzoom: 13, filter: ["all", cls("runway"), line],
-    paint: { "line-color": "#f4f4f5", "line-width": ["interpolate", ["linear"], ["zoom"], 13, 0.8, 15, 1.4, 17, 2.6], "line-dasharray": [6, 6] },
+    id: AD.runwayLine, type: "line", ...src, minzoom: 12, filter: ["all", cls("runway"), line],
+    paint: { "line-color": "#f4f4f5", "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.6, 15, 1.4, 17, 2.6], "line-dasharray": [6, 6] },
   }, firstSymbol);
+  // Runway edge lines: the white side stripes of a real runway.
+  add({
+    id: AD.runwayEdge, type: "line", ...src, minzoom: 14, filter: ["all", cls("runway"), line],
+    paint: { "line-color": "#f4f4f5", "line-opacity": 0.75, "line-width": 1, "line-gap-width": metresWide(42, 14) },
+  }, firstSymbol);
+  add({
+    id: AD.apronLabel, type: "symbol", ...src, minzoom: 15, filter: ["all", cls("apron"), ["has", "ref"]],
+    layout: { "text-field": ["concat", "Apron ", ["get", "ref"]], "text-font": ["Noto Sans Regular"], "text-size": 11 },
+    paint: { "text-color": "#d4d4d8", "text-halo-color": "#141414", "text-halo-width": 1.5 },
+  }, firstPlace);
   const label = (id: string, c: string, minzoom: number, size: [number, number], spacing: number) =>
     add({
       id, type: "symbol", ...src, minzoom, filter: ["all", cls(c), ["has", "ref"], line],
@@ -236,14 +256,14 @@ function addAirportDiagram(map: MlMap) {
         "symbol-placement": "line", "symbol-spacing": spacing, "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"],
         "text-size": ["interpolate", ["linear"], ["zoom"], minzoom, size[0], 17, size[1]], "text-letter-spacing": 0.04, "text-max-angle": 30, "text-keep-upright": true,
       },
-      paint: { "text-color": "#fafafa", "text-halo-color": "#09090b", "text-halo-width": 2 },
+      paint: { "text-color": "#fafafa", "text-halo-color": "#141414", "text-halo-width": 2 },
     }, firstPlace);
-  label(AD.runwayLabel, "runway", 12, [11, 15], 320);
-  label(AD.taxiwayLabel, "taxiway", 14, [10, 13], 220);
+  label(AD.runwayLabel, "runway", 11, [11, 15], 320);
+  label(AD.taxiwayLabel, "taxiway", 13.5, [10, 13], 200);
   add({
-    id: AD.gateLabel, type: "symbol", ...src, minzoom: 15, filter: ["all", cls("gate"), ["has", "ref"]],
-    layout: { "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 15, 10, 18, 13] },
-    paint: { "text-color": "#86efac", "text-halo-color": "#09090b", "text-halo-width": 1.5 },
+    id: AD.gateLabel, type: "symbol", ...src, minzoom: 14.5, filter: ["all", cls("gate"), ["has", "ref"]],
+    layout: { "text-field": ["get", "ref"], "text-font": ["Noto Sans Bold"], "text-size": ["interpolate", ["linear"], ["zoom"], 14.5, 9, 18, 13] },
+    paint: { "text-color": "#86efac", "text-halo-color": "#141414", "text-halo-width": 1.5 },
   }, firstPlace);
   // The chart's own thin runway and taxiway lines are replaced by these.
   for (const id of ["aeroway-runway", "aeroway-runway-casing", "aeroway-taxiway"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", "none");
@@ -303,16 +323,16 @@ function chartTheme(c: {
 
 /** Graphite chart (also under the satellite and terrain views, for labels and borders). */
 const DARK = chartTheme({
-  land: "#1c1c1e", water: "#0c0c0d", wood: "#202022", residential: "#222224", ice: "#29292c", building: "#19191b", aeroArea: "#29292c",
-  runway: "#46464b", taxiway: "#36363a", roadMinor: "#2a2a2d", roadMajor: "#323235", motorway: "#38383c", casing: "#141416", subtle: "#26262a",
-  rail: "#2c2c30", border: "#5a5a60", state: "#3a3a3e",
-  place: "#a1a1a8", country: "#d4d4d8", halo: "#0b0b0c",
-  apron: "#25252a", rwySurface: "#45454c", rwyLine: "#f4f4f5", twySurface: "#313136", twyLine: "#eab308", adText: "#fafafa", adHalo: "#09090b", gate: "#86efac",
+  land: "#2b2b2b", water: "#141414", wood: "#2d2d2d", residential: "#303030", ice: "#353535", building: "#333333", aeroArea: "#353535",
+  runway: "#4a4a4a", taxiway: "#3d3d3d", roadMinor: "#333333", roadMajor: "#383838", motorway: "#3e3e3e", casing: "#242424", subtle: "#313131",
+  rail: "#363636", border: "#5a5a5a", state: "#3c3c3c",
+  place: "#8c8c8c", country: "#b8b8b8", halo: "#1a1a1a",
+  apron: "#333333", rwySurface: "#4d4d4d", rwyLine: "#f4f4f4", twySurface: "#3a3a3a", twyLine: "#eab308", adText: "#f0f0f0", adHalo: "#141414", gate: "#86efac",
 });
 
-/** Daylight chart: warm paper land, blue-grey water, dark labels. */
+/** Daylight chart: light grey land, cool grey water, dark labels. */
 const LIGHT = chartTheme({
-  land: "#f2f1ee", water: "#c5d3dd", wood: "#e2e8da", residential: "#ebe8e2", ice: "#f8f8f6", building: "#e1dcd3", aeroArea: "#e6e3dd",
+  land: "#efefef", water: "#d3d6dc", wood: "#e6e9df", residential: "#e8e8e8", ice: "#f7f7f7", building: "#dedede", aeroArea: "#e3e3e3",
   runway: "#c4c0b8", taxiway: "#d3cfc8", roadMinor: "#ffffff", roadMajor: "#fbf6ea", motorway: "#f4e3bd", casing: "#dcd6cb", subtle: "#e7e3db",
   rail: "#d4d0c8", border: "#8e8e96", state: "#c4c4ca",
   place: "#4b4b52", country: "#27272a", halo: "#ffffff",
@@ -370,7 +390,7 @@ export function ensureTerrainSource(map: MlMap) {
 export function applyLabelTheme(map: MlMap, kind: BaseMap) {
   const light = kind === "light";
   const color = light ? "#1f1f23" : "#e4e4e7";
-  const halo = light ? "rgba(255,255,255,0.9)" : "#0b0b0c";
+  const halo = light ? "rgba(255,255,255,0.9)" : "#141414";
   for (const l of map.getStyle()?.layers ?? []) {
     if (l.type !== "symbol" || !("source" in l) || l.source === "openmaptiles") continue;
     if (map.getPaintProperty(l.id, "text-color") !== color) map.setPaintProperty(l.id, "text-color", color);
@@ -392,7 +412,7 @@ export function setBaseMap(map: MlMap, kind: BaseMap) {
         id: SATELLITE_LAYER,
         type: "raster",
         source: SATELLITE_SOURCE,
-        paint: { "raster-brightness-max": 0.62, "raster-saturation": -0.35, "raster-contrast": 0.08, "raster-fade-duration": 200 },
+        paint: { "raster-brightness-max": 0.62, "raster-saturation": -0.35, "raster-contrast": 0.08, "raster-fade-duration": 0 },
       },
       firstVector,
     );
@@ -436,7 +456,7 @@ export function addCameraIcon(map: MlMap, name = "nimbus-camera") {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#161617";
+  ctx.fillStyle = "#212121";
   ctx.beginPath();
   ctx.arc(20, 20, 19, 0, Math.PI * 2);
   ctx.fill();

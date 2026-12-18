@@ -2,6 +2,7 @@ import type { Session } from "@supabase/supabase-js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "./supabase";
+import { printer } from "./printer";
 import { tracker } from "./tracker";
 import type { Profile } from "./types";
 import { usePrefs } from "./prefs";
@@ -67,6 +68,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (s && s.simbriefUsername !== simbrief) void tracker.saveSettings({ ...s, simbriefUsername: simbrief });
     });
   }, [profileQuery.data, simbrief]);
+  // The printer always uses the linked SimBrief account (also with auto-attach off).
+  const simbriefUser = profileQuery.data?.simbrief_username ?? null;
+  useEffect(() => {
+    if (profileQuery.data) void printer.setSimbrief(simbriefUser);
+  }, [profileQuery.data, simbriefUser]);
 
   return (
     <AuthContext.Provider

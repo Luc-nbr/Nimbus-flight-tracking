@@ -153,6 +153,61 @@ fn teleports_do_not_add_distance() {
 }
 
 #[test]
+fn a_teleport_ends_the_flight_unless_switched_off() {
+    let mut states = vec![ground(10.0); 5];
+    states.push(SimSample { latitude: 40.0, longitude: -70.0, ..ground(10.0) });
+    let r = run(states.clone());
+    assert_eq!(r.ended.len(), 1);
+    assert_eq!(r.ended[0].status, FlightStatus::Aborted);
+    let end = r.events.iter().find(|e| e.kind == FlightEventType::FlightAborted).unwrap();
+    assert_eq!(end.data["reason"], "teleport");
+    assert!((end.latitude - 52.0).abs() < 0.01, "ends where the aircraft was, not where it went");
+
+    let mut rec = FlightRecorder::default();
+    rec.set_end_on_teleport(false);
+    for (i, mut s) in states.into_iter().enumerate() {
+        s.time = 1_700_000_000_000 + i as i64 * 1000;
+        rec.update(s);
+    }
+    assert!(rec.is_tracking());
+}
+
+#[test]
+fn auto_end_off_keeps_the_flight_at_the_gate() {
+    let mut rec = FlightRecorder::default();
+    rec.set_auto_end(false);
+    let mut ended = false;
+    let mut block_on = false;
+    for (i, mut s) in generate_demo_flight(EHAM, EGLL).into_iter().enumerate() {
+        s.time = 1_700_000_000_000 + i as i64 * 1000;
+        for o in rec.update(s) {
+            match o {
+                RecorderOutput::Ended(_) => ended = true,
+                RecorderOutput::Event(e) if e.kind == FlightEventType::BlockOn => block_on = true,
+                _ => {}
+            }
+        }
+    }
+    assert!(block_on, "on-blocks is still recorded");
+    assert!(!ended && rec.is_tracking(), "the pilot ends it");
+    let out = rec.finish(1_800_000_000_000);
+    assert!(out.iter().any(|o| matches!(o, RecorderOutput::Ended(s) if s.status == FlightStatus::Completed)));
+}
+
+#[test]
+fn start_on_connect_starts_cold_and_dark_and_waits() {
+    let mut rec = FlightRecorder::default();
+    rec.set_start_on_connect(true);
+    let cold = SimSample { engines_running: false, time: 1_700_000_000_000, ..base() };
+    assert!(rec.update(cold.clone()).iter().any(|o| matches!(o, RecorderOutput::Started(..))));
+    for i in 1..300 {
+        let out = rec.update(SimSample { time: cold.time + i * 1000, ..cold.clone() });
+        assert!(!out.iter().any(|o| matches!(o, RecorderOutput::Ended(..))));
+    }
+    assert!(rec.is_tracking());
+}
+
+#[test]
 fn engines_off_before_takeoff_aborts() {
     let mut states = vec![base(); 5];
     states.extend(std::iter::repeat_n(SimSample { engines_running: false, ..base() }, 120));
@@ -164,6 +219,27 @@ fn finish_aborts_airborne_flight() {
     let mut r = run(vec![air(5000.0, 0.0)]);
     let out = r.rec.finish(0);
     assert!(out.iter().any(|o| matches!(o, RecorderOutput::Ended(s) if s.status == FlightStatus::Aborted)));
+}
+
+#[test]
+fn manual_start_waits_cold_and_dark_and_auto_start_can_be_off() {
+    let cold = SimSample { engines_running: false, time: 1_700_000_000_000, ..base() };
+    let mut rec = FlightRecorder::default();
+    rec.set_auto_start(false);
+    assert!(rec.start_now().is_empty(), "no sample yet");
+    assert!(rec.update(cold.clone()).is_empty());
+    // Engines on with auto start off: still no flight.
+    assert!(rec.update(SimSample { time: cold.time + 1000, ..base() }).is_empty());
+    assert!(!rec.is_tracking());
+    let out = rec.start_now();
+    assert!(out.iter().any(|o| matches!(o, RecorderOutput::Started(..))));
+    // Standing cold and dark for five minutes does not abort a flight started by hand.
+    for i in 0..300 {
+        let out = rec.update(SimSample { time: cold.time + 2000 + i * 1000, ..cold.clone() });
+        assert!(!out.iter().any(|o| matches!(o, RecorderOutput::Ended(..))));
+    }
+    assert!(rec.is_tracking());
+    assert!(rec.start_now().is_empty(), "already running");
 }
 
 #[test]

@@ -9,7 +9,7 @@ import { palette } from "./palette";
 const KEY = "nimbus.accent";
 export const DEFAULT_ACCENT = palette.accent;
 
-export const ACCENT_PRESETS = ["#3b82f6", "#22d3ee", "#4ade80", "#f5b82e", "#ff6b3d", "#a78bfa", "#ec4899", "#f4f4f5"];
+export const ACCENT_PRESETS = ["#d9f064", "#bbb2f5", "#5a41fd", "#009ed8", "#3b82f6", "#22d3ee", "#4ade80", "#f5b82e", "#ff6b3d", "#a78bfa", "#ec4899", "#f4f4f5"];
 
 export type Rgb = [number, number, number];
 
@@ -34,9 +34,9 @@ function luminance([r, g, b]: Rgb): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-/** Text on the accent: near-black on light colours, white on dark ones. */
+/** Text on the accent: near-black on light colours (like the lime default), white on darker ones. */
 export function inkOn(rgb: Rgb): string {
-  return luminance(rgb) > 0.32 ? "#120b07" : "#ffffff";
+  return luminance(rgb) > 0.26 ? "#161616" : "#ffffff";
 }
 
 function lighten([r, g, b]: Rgb, amount: number): Rgb {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { setLayer, useLayers } from "../../lib/networks";
 import { setPref, setPrefs, usePrefs } from "../../lib/prefs";
 import { hasTracker } from "../../lib/tracker";
+import { useAppSettings, type AppSettings } from "../../lib/appShell";
 import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs, fmtWeight } from "../../lib/units";
 import { Group, Row, Segmented, Toggle, useTrackerSettings } from "./controls";
 
@@ -12,6 +13,24 @@ function useNow() {
     return () => clearInterval(t);
   }, []);
   return now;
+}
+
+/** Tray and start-with-Windows: only in the desktop app. */
+function WindowGroup() {
+  const [s, save] = useAppSettings();
+  const [error, setError] = useState<string | null>(null);
+  if (!s) return null;
+  const set = async (patch: Partial<AppSettings>) => setError(await save(patch));
+  return (
+    <Group title="Desktop app" description={error ?? undefined}>
+      <Row label="Keep running in the tray when closed" hint="The close button hides Kronos Flight next to the clock, so it keeps tracking. Quit from the tray icon. Off: closing quits.">
+        <Toggle checked={s.closeToTray} onChange={(v) => void set({ closeToTray: v })} label="Keep running in the tray when closed" />
+      </Row>
+      <Row label="Start with Windows" hint="Kronos Flight starts in the tray when you sign in to Windows, ready for your next flight.">
+        <Toggle checked={s.startAtLogin} onChange={(v) => void set({ startAtLogin: v })} label="Start with Windows" />
+      </Row>
+    </Group>
+  );
 }
 
 export function PreferencesPane() {
@@ -28,10 +47,10 @@ export function PreferencesPane() {
         description={`Example: ${fmtAlt(37000)} · ${fmtSpeed(452)} · ${fmtDist(790)} · ${fmtWeight(3150)} · ${fmtVs(-142)}`}
         action={
           <div className="flex gap-1 text-[12px]">
-            <button onClick={() => setPrefs({ altitude: "ft", distance: "nm", speed: "kt", vspeed: "fpm", weight: "kg" })} className={`rounded-full px-2.5 py-1 ${aviation ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}>
+            <button onClick={() => setPrefs({ altitude: "ft", distance: "nm", speed: "kt", vspeed: "fpm", weight: "kg" })} className={`rounded-sm px-2.5 py-1 ${aviation ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}>
               Aviation
             </button>
-            <button onClick={() => setPrefs({ altitude: "m", distance: "km", speed: "kmh", vspeed: "ms", weight: "kg" })} className={`rounded-full px-2.5 py-1 ${p.altitude === "m" && p.distance === "km" ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}>
+            <button onClick={() => setPrefs({ altitude: "m", distance: "km", speed: "kmh", vspeed: "ms", weight: "kg" })} className={`rounded-sm px-2.5 py-1 ${p.altitude === "m" && p.distance === "km" ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}>
               Metric
             </button>
           </div>
@@ -64,6 +83,9 @@ export function PreferencesPane() {
         <Row label="Follow my aircraft" hint="The camera follows your aircraft while a flight is in progress (chase cam). You can still switch it in the live panel.">
           <Toggle checked={p.chaseCam} onChange={(v) => setPref("chaseCam", v)} label="Follow my aircraft" />
         </Row>
+        <Row label="End a flight with one click" hint="Off: hold the End flight button for a moment, so a stray click can't end a long flight.">
+          <Toggle checked={p.endWithClick} onChange={(v) => setPref("endWithClick", v)} label="End a flight with one click" />
+        </Row>
         <Row label="Kronos Flight pilots" hint="Other pilots flying with Kronos Flight.">
           <Toggle checked={layers.nimbus} onChange={(v) => setLayer("nimbus", v)} label="Show Kronos Flight pilots" />
         </Row>
@@ -86,6 +108,8 @@ export function PreferencesPane() {
           <Toggle checked={tracker?.publicFlights ?? true} disabled={!tracker} onChange={(v) => void saveTracker({ publicFlights: v })} label="New flights are public" />
         </Row>
       </Group>
+
+      <WindowGroup />
 
     </div>
   );

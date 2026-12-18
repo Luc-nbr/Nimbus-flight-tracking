@@ -7,6 +7,8 @@
 //! binary both drive it through [`tracker::Tracker`].
 
 pub mod geo;
+pub mod local_api;
+pub mod receipts;
 pub mod recorder;
 pub mod replay;
 pub mod sayintentions;

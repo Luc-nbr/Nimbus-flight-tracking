@@ -1,26 +1,43 @@
 // Auto-update for the desktop app. The Tauri updater reads latest.json from the
 // newest GitHub release (see plugins.updater in tauri.conf.json), checks the
 // signature and installs the new version. The app checks shortly after start
-// and every few hours; installing is always one click, never during a flight.
+// and every few hours.
+//
+// Automatic (the default, Settings → About): a new version is downloaded in the
+// background, also during a flight, and installed (the app restarts) only when
+// no flight is in progress and the pilot is not using the window: it is in the
+// tray or minimised, or the app has only just started. Otherwise it waits, and
+// "Restart now" installs it at once. With automatic updates off, installing is
+// one click, never during a flight.
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useSyncExternalStore } from "react";
-import { hasTracker } from "./tracker";
+import { getPrefs } from "./prefs";
+import { hasTracker, onTrackerStatus } from "./tracker";
 
 export type UpdateState =
   | { state: "idle" }
   | { state: "checking" }
   | { state: "current" }
   | { state: "available"; version: string; notes: string | null }
+  | { state: "downloading"; version: string; notes: string | null; progress: number | null }
+  | { state: "ready"; version: string; notes: string | null }
   | { state: "installing"; version: string; progress: number | null }
   | { state: "error"; message: string };
 
 const FIRST_CHECK_MS = 10_000;
 const RECHECK_MS = 6 * 60 * 60 * 1000;
+/** Right after start nobody is in the middle of something yet: a ready update may restart the app then. */
+const STARTUP_MS = 3 * 60 * 1000;
+/** How often a ready update looks for a good moment to install. */
+const WAIT_MS = 60_000;
 
 let current: UpdateState = { state: "idle" };
 let pending: Update | null = null;
 let dismissed: string | null = null;
+let flying = false;
+const startedAt = Date.now();
 const listeners = new Set<() => void>();
 
 function set(next: UpdateState) {
@@ -28,35 +45,85 @@ function set(next: UpdateState) {
   listeners.forEach((l) => l());
 }
 
-/** Ask GitHub for a newer version. Quiet: never throws. */
+/** Ask GitHub for a newer version. Quiet: never throws. With automatic updates on, a new version is downloaded too. */
 export async function checkForUpdate() {
-  if (!hasTracker || current.state === "checking" || current.state === "installing") return;
+  if (!hasTracker || ["checking", "downloading", "ready", "installing"].includes(current.state)) return;
   set({ state: "checking" });
   try {
     const update = await check();
     if (pending && pending !== update) void pending.close();
     pending = update;
-    set(update ? { state: "available", version: update.version, notes: update.body?.trim() || null } : { state: "current" });
+    if (!update) return set({ state: "current" });
+    const notes = update.body?.trim() || null;
+    if (getPrefs().autoUpdate) await download(update, notes);
+    else set({ state: "available", version: update.version, notes });
   } catch (e) {
     set({ state: "error", message: e instanceof Error ? e.message : String(e) });
   }
 }
 
-/** Download, install and restart. On Windows the installer closes the app itself. */
-export async function installUpdate() {
-  const update = pending;
-  if (!update || current.state === "installing") return;
+/** Fetch the new version in the background; it is installed later (maybeInstall). */
+async function download(update: Update, notes: string | null) {
   let total = 0;
   let done = 0;
-  set({ state: "installing", version: update.version, progress: null });
+  set({ state: "downloading", version: update.version, notes, progress: null });
+  await update.download((e) => {
+    if (e.event === "Started") total = e.data.contentLength ?? 0;
+    if (e.event === "Progress") {
+      done += e.data.chunkLength;
+      set({ state: "downloading", version: update.version, notes, progress: total ? Math.min(1, done / total) : null });
+    }
+  });
+  set({ state: "ready", version: update.version, notes });
+  void maybeInstall();
+}
+
+/** Where the window is: in use, hidden to the tray, or minimised. */
+async function windowPlace(): Promise<"shown" | "tray" | "minimized"> {
   try {
-    await update.downloadAndInstall((e) => {
-      if (e.event === "Started") total = e.data.contentLength ?? 0;
-      if (e.event === "Progress") {
-        done += e.data.chunkLength;
-        set({ state: "installing", version: update.version, progress: total ? Math.min(1, done / total) : null });
-      }
-    });
+    const w = getCurrentWindow();
+    if (!(await w.isVisible())) return "tray";
+    return (await w.isMinimized()) ? "minimized" : "shown";
+  } catch {
+    return "shown";
+  }
+}
+
+/** Set before an update from the tray: the restarted app goes back to the tray. */
+const BACK_TO_TRAY = "kronos.update.toTray";
+
+/** Install a downloaded update now if this is a good moment: no flight, and the window not in use (or the app just started). */
+async function maybeInstall() {
+  if (current.state !== "ready" || !getPrefs().autoUpdate || flying) return;
+  const place = await windowPlace();
+  if (Date.now() - startedAt > STARTUP_MS && place === "shown") return;
+  if (current.state !== "ready" || flying) return; // changed while we asked the window
+  if (place === "tray") localStorage.setItem(BACK_TO_TRAY, "1");
+  await installUpdate();
+  localStorage.removeItem(BACK_TO_TRAY); // still here: the install failed
+}
+
+/** Install and restart: the downloaded update, or download it first. On Windows the installer closes the app itself. */
+export async function installUpdate() {
+  const update = pending;
+  if (!update || flying || (current.state !== "available" && current.state !== "ready")) return;
+  const version = update.version;
+  try {
+    if (current.state === "ready") {
+      set({ state: "installing", version, progress: 1 });
+      await update.install();
+    } else {
+      let total = 0;
+      let done = 0;
+      set({ state: "installing", version, progress: null });
+      await update.downloadAndInstall((e) => {
+        if (e.event === "Started") total = e.data.contentLength ?? 0;
+        if (e.event === "Progress") {
+          done += e.data.chunkLength;
+          set({ state: "installing", version, progress: total ? Math.min(1, done / total) : null });
+        }
+      });
+    }
     await relaunch();
   } catch (e) {
     set({ state: "error", message: e instanceof Error ? e.message : String(e) });
@@ -65,7 +132,7 @@ export async function installUpdate() {
 
 /** Hide the banner for this version until the app restarts (Settings still shows it). */
 export function dismissUpdate() {
-  if (current.state === "available") {
+  if (current.state === "available" || current.state === "ready") {
     dismissed = current.version;
     listeners.forEach((l) => l());
   }
@@ -79,10 +146,25 @@ function subscribe(l: () => void) {
 export function useUpdater(): { update: UpdateState; dismissed: boolean } {
   const update = useSyncExternalStore(subscribe, () => current);
   const hidden = useSyncExternalStore(subscribe, () => dismissed);
-  return { update, dismissed: update.state === "available" && hidden === update.version };
+  return { update, dismissed: (update.state === "available" || update.state === "ready") && hidden === update.version };
 }
 
 if (hasTracker) {
+  // Restarted by an update that was installed while the app sat in the tray: back to the tray.
+  if (localStorage.getItem(BACK_TO_TRAY) === "1") {
+    localStorage.removeItem(BACK_TO_TRAY);
+    void getCurrentWindow().hide().catch(() => {});
+  }
+  onTrackerStatus((s) => {
+    const was = flying;
+    flying = Boolean(s?.flight);
+    if (was && !flying) void maybeInstall(); // the flight just ended
+  });
   setTimeout(() => void checkForUpdate(), FIRST_CHECK_MS);
   setInterval(() => void checkForUpdate(), RECHECK_MS);
+  setInterval(() => void maybeInstall(), WAIT_MS);
+  // Hidden to the tray or minimised: a good moment.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) void maybeInstall();
+  });
 }

@@ -16,7 +16,7 @@ export function AirlineMark({ code, size = 28 }: { code: string | null; size?: n
   const text = code ?? "✈";
   let h = 0;
   for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const bg = code ? MARK_COLORS[h % MARK_COLORS.length] : "#2a2a2d";
+  const bg = code ? MARK_COLORS[h % MARK_COLORS.length] : "#363636";
   return (
     <span
       className="inline-flex shrink-0 items-center justify-center rounded-full font-mono font-semibold text-white"

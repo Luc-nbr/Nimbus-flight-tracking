@@ -82,21 +82,21 @@ function Search() {
   };
 
   return (
-    <div ref={box} className="relative w-full max-w-md">
-      <SearchIcon width={15} height={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+    <div ref={box} className="relative w-full max-w-[500px]">
+      <SearchIcon width={15} height={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onFocus={() => results.length && setOpen(true)}
         onKeyDown={(e) => e.key === "Enter" && results[0] && go(results[0])}
         placeholder="Search for airports, flights or pilots"
-        className="h-7 w-full rounded-sm border border-line bg-panel-2 pl-8 pr-3 text-body placeholder:text-muted/80 focus:border-accent focus:outline-none"
+        className="h-8 w-full rounded-full border border-transparent bg-panel-3 pl-9 pr-4 text-[12.5px] placeholder:text-muted/80 focus:border-accent focus:outline-none"
       />
       {open && results.length > 0 && (
-        <ul className="pop-enter absolute left-0 right-0 top-9 z-50 overflow-hidden rounded-sm border border-line bg-panel shadow-2xl">
+        <ul className="pop-enter lift absolute left-0 right-0 top-10 z-50 overflow-hidden rounded-xl border border-line bg-panel p-1">
           {results.map((r) => (
             <li key={`${r.kind}-${r.id}`}>
-              <button onClick={() => go(r)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-panel-2">
+              <button onClick={() => go(r)} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-panel-3">
                 <span className="label w-14 shrink-0">{r.kind}</span>
                 <span className="min-w-0">
                   <span className="block truncate text-body">{r.title}</span>
@@ -135,13 +135,13 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
   const { profile } = useAuth();
   const connected = Boolean(status?.sim);
   return (
-    <header data-tauri-drag-region className="relative z-30 flex h-10 shrink-0 items-center gap-4 border-b border-line bg-bg pl-3">
+    <header data-tauri-drag-region className="frame relative z-30 flex h-12 shrink-0 items-center gap-4 bg-bg pl-4">
       <Link to="/" className="flex items-center gap-2" title={connected ? status?.simDescription ?? "" : "No simulator connected"}>
         <Logo className="h-6 w-6" />
         <Wordmark />
         {hasTracker ? (
-          <span className={`ml-1 flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] ${connected ? "bg-good/15 text-good" : "bg-panel-3 text-muted"}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-good" : "bg-muted/60"}`} aria-hidden />
+          <span className={`ml-1 flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${connected ? "bg-accent text-accent-ink" : "bg-panel-3 text-muted"}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-[#161616]" : "bg-muted/60"}`} aria-hidden />
             {connected ? "Sim connected" : "No sim"}
           </span>
         ) : (
@@ -157,14 +157,14 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
             ↑ {status.pendingUploads}
           </span>
         )}
-        <span className="tabular text-lead text-text max-md:hidden">
+        <span className="tabular text-body text-muted max-md:hidden">
           {clock.text}
-          {clock.utc && <span className="text-accent">Z</span>}
+          {clock.utc && "Z"}
         </span>
         {profile && (
           <Link
             to={`/pilots/${profile.username}`}
-            className="display grid h-7 w-7 place-items-center rounded-full border border-line bg-panel-2 text-[13px] uppercase text-accent hover:border-accent"
+            className="display grid h-8 w-8 place-items-center rounded-full bg-lavender text-[13px] uppercase text-[#161616] ring-2 ring-transparent hover:ring-accent"
             title={profile.username}
           >
             {profile.username.slice(0, 1)}

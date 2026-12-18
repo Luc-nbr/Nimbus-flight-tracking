@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Kronos Flight",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "identifier": "app.nimbus.tracker",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run pack --prefix ../streamdeck && npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run pack --prefix ../streamdeck && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
@@ -19,7 +19,8 @@
         "minWidth": 1024,
         "minHeight": 640,
         "decorations": false,
-        "center": true
+        "center": true,
+        "backgroundThrottling": "disabled"
       }
     ],
     "security": {
@@ -38,6 +39,9 @@
     ],
     "shortDescription": "Free flight tracking for MSFS and X-Plane",
     "category": "SimulationGame",
+    "resources": {
+      "../../streamdeck/dist/com.kronosflight.flight.streamDeckPlugin": "resources/com.kronosflight.flight.streamDeckPlugin"
+    },
     "createUpdaterArtifacts": true
   },
   "plugins": {

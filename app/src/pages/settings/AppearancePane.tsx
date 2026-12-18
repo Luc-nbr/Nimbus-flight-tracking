@@ -2,15 +2,18 @@ import { Button } from "../../components/ui";
 import { ColorWheel } from "../../components/ColorWheel";
 import { ACCENT_PRESETS, DEFAULT_ACCENT, hexToRgb, setAccent, useAccent } from "../../lib/accent";
 import { BASE_MAPS } from "../../lib/map";
+import { DEFAULT_PLANE_COLOR, PLANE_PRESETS, setPlaneColor, usePlaneColor } from "../../lib/planeColor";
 import { setLayer, useLayers } from "../../lib/networks";
 import { resolvedTheme, setPref, usePrefs } from "../../lib/prefs";
+import { AltitudeColors } from "./AltitudeColors";
 import { Group, Row, Segmented, Toggle } from "./controls";
 
 export function AppearancePane() {
   const accent = useAccent();
   const rgb = hexToRgb(accent) ?? [59, 130, 246];
-  const { basemap } = useLayers();
+  const { basemap, globe, dayNight } = useLayers();
   const p = usePrefs();
+  const plane = usePlaneColor();
 
   return (
     <div className="space-y-6">
@@ -50,7 +53,7 @@ export function AppearancePane() {
               />
             ))}
             {accent !== DEFAULT_ACCENT && (
-              <button onClick={() => setAccent(DEFAULT_ACCENT)} className="ml-auto rounded-full px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+              <button onClick={() => setAccent(DEFAULT_ACCENT)} className="ml-auto rounded-sm px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
                 Reset
               </button>
             )}
@@ -62,6 +65,37 @@ export function AppearancePane() {
             </span>
           </div>
         </div>
+      </Group>
+
+      <Group title="Your aircraft" description="The colour of your own aircraft on the map and in the 3D view.">
+        <div className="flex flex-wrap items-center gap-2 py-3">
+          {PLANE_PRESETS.map((c) => (
+            <button
+              key={c}
+              onClick={() => setPlaneColor(c)}
+              className={`h-6 w-6 rounded-full ${c === plane ? "ring-2 ring-text ring-offset-2 ring-offset-[var(--card)]" : "ring-1 ring-hair-strong"}`}
+              style={{ background: c }}
+              aria-label={`Aircraft colour ${c}`}
+              aria-pressed={c === plane}
+            />
+          ))}
+          <label className="relative ml-1 h-6 w-6 cursor-pointer overflow-hidden rounded-full ring-1 ring-hair-strong" title="Any colour">
+            <span className="absolute inset-0" style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }} aria-hidden />
+            <input type="color" value={plane} onChange={(e) => setPlaneColor(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Pick any aircraft colour" />
+          </label>
+          {plane !== DEFAULT_PLANE_COLOR && (
+            <button onClick={() => setPlaneColor(DEFAULT_PLANE_COLOR)} className="ml-auto rounded-sm px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+              Reset
+            </button>
+          )}
+        </div>
+      </Group>
+
+      <Group
+        title="Flight path colours"
+        description="The colour of your flown path at each altitude: the live line behind your aircraft, recorded flights and the 3D view. Colours blend between the altitudes you set."
+      >
+        <AltitudeColors />
       </Group>
 
       <Group title="Map style" description="Also available from the layers button on the map.">
@@ -79,6 +113,12 @@ export function AppearancePane() {
             </button>
           ))}
         </div>
+        <Row label="Globe" hint="Show the world as a globe instead of the flat chart. Zoomed in close, and in the 3D view, the map is flat.">
+          <Toggle checked={globe} onChange={(v) => setLayer("globe", v)} label="Globe" />
+        </Row>
+        <Row label="Day and night" hint="Shade the night side of the world, with twilight, the line where the sun sets and the sun itself. Follows the time in UTC.">
+          <Toggle checked={dayNight} onChange={(v) => setLayer("dayNight", v)} label="Day and night" />
+        </Row>
       </Group>
 
       <Group title="Motion">

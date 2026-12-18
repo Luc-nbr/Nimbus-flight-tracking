@@ -8,7 +8,7 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
   return (
     <div className="tile px-3 py-2.5">
       <div className="label">{label}</div>
-      <div className="tabular mt-1 text-lead text-text">{value}</div>
+      <div className="tabular mt-1 text-[20px] leading-tight text-text">{value}</div>
       {hint && <div className="mt-0.5 text-micro text-muted">{hint}</div>}
     </div>
   );
@@ -36,7 +36,7 @@ export function LandingRate({ fpm, withLabel = false }: { fpm: number | null | u
 
 /** Simulator tag. */
 export function SimBadge({ sim }: { sim: string }) {
-  return <span className="pill !text-muted">{SIM_LABEL[sim] ?? sim}</span>;
+  return <span className="pill pill-lime">{SIM_LABEL[sim] ?? sim}</span>;
 }
 
 export function PhasePill({ phase, live = false }: { phase: FlightPhase; live?: boolean }) {
@@ -58,23 +58,24 @@ export function Button({
 }: {
   children: ReactNode;
   onClick?: () => void;
-  variant?: "primary" | "secondary" | "ghost" | "danger";
+  variant?: "primary" | "secondary" | "outline" | "ghost" | "danger";
   disabled?: boolean;
   type?: "button" | "submit";
   className?: string;
 }) {
   const styles = {
-    primary: "bg-accent text-accent-ink hover:bg-accent-strong",
-    secondary: "bg-panel-3 text-text hover:bg-[var(--primary-hover)]",
-    ghost: "text-muted hover:text-text",
-    danger: "bg-bad/10 text-bad hover:bg-bad/20",
+    primary: "border border-transparent bg-solid text-solid-ink hover:opacity-90",
+    secondary: "border border-transparent bg-panel-3 text-text hover:bg-[var(--primary-hover)]",
+    outline: "border border-info bg-transparent text-info hover:bg-info/10",
+    ghost: "border border-transparent text-muted hover:text-text",
+    danger: "border border-bad bg-transparent text-bad hover:bg-bad/10",
   }[variant];
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`press display inline-flex h-9 items-center justify-center gap-2 rounded-md px-4 text-[13px] disabled:pointer-events-none disabled:opacity-40 ${styles} ${className}`}
+      className={`press inline-flex h-10 items-center justify-center gap-2 rounded-full px-5 text-[13px] font-medium disabled:pointer-events-none disabled:opacity-40 ${styles} ${className}`}
     >
       {children}
     </button>
@@ -82,7 +83,7 @@ export function Button({
 }
 
 export const inputClass =
-  "w-full rounded-md border border-transparent bg-panel-3 px-3 py-2 text-body text-text placeholder:text-muted/70 focus:border-accent focus:outline-none";
+  "w-full rounded-lg border border-transparent bg-panel-3 px-4 py-2.5 text-body text-text placeholder:text-muted/80 focus:border-solid focus:outline-none";
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -111,7 +112,7 @@ export function Spinner() {
 export function SectionTitle({ children, aside, hidden = false }: { children: ReactNode; aside?: ReactNode; hidden?: boolean }) {
   return (
     <div className={`mb-2 flex items-center gap-3 px-1 ${hidden ? "justify-end" : "justify-between"}`}>
-      {!hidden && <span className="text-body font-medium text-text">{children}</span>}
+      {!hidden && <span className="caps">{children}</span>}
       {aside}
     </div>
   );

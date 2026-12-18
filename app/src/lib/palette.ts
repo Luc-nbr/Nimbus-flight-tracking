@@ -3,33 +3,35 @@
  * icons and Recharts. Keep in sync with the tokens in styles.css.
  */
 export const palette = {
-  background: "#0e0e0f",
-  chrome: "#0b0b0c",
-  card: "#161617",
-  tile: "#202022",
-  tileStrong: "#2a2a2d",
-  divider: "#2a2a2d",
-  border: "#3a3a3e",
-  text: "#f4f4f5",
-  muted: "#9a9aa0",
-  accent: "#3b82f6", // routes, progress, selection (blue, like the logo)
-  highlight: "#f5b82e", // flight numbers, the route badge
-  good: "#4ade80",
-  caution: "#f59e0b",
-  bad: "#ef4444",
+  background: "#141416",
+  chrome: "#222124",
+  card: "#222124",
+  tile: "#2b2a2e",
+  tileStrong: "#343337",
+  divider: "#2f2e32",
+  border: "#343337",
+  text: "#f5f5f5",
+  muted: "#a6a6ab",
+  accent: "#d9f064", // badges, bars, selection (lime)
+  highlight: "#ffffff", // flight numbers
+  route: "#8f7ff2", // planned and flown routes (lavender)
+  lavender: "#bbb2f5",
+  good: "#6fd37b",
+  caution: "#f5b83d",
+  bad: "#ff6b6f",
   plane: "#f4f4f5", // Kronos Flight traffic and the selected aircraft
   planeOther: "#b9b9be",
   vatsim: "#38bdf8",
   ivao: "#a78bfa",
-  ai: "#9a9aa0",
-  airport: "#c58fb4",
-  airportHighlight: "#f0c4e2",
-  halo: "#0b0b0c",
-  labelText: "#d4d4d8",
+  ai: "#9b9b9b",
+  airport: "#af7da3",
+  airportHighlight: "#e7b9dc",
+  halo: "#141416",
+  labelText: "#bdbdbd",
 } as const;
 
 /** Recharts tooltip in the app's colours. */
 export const chartTooltip = {
-  contentStyle: { background: "var(--muted)", color: "var(--foreground)", border: "1px solid var(--divider)", borderRadius: 10, fontSize: 12, fontFamily: "Geist Mono Variable, monospace" },
+  contentStyle: { background: "var(--muted)", color: "var(--foreground)", border: "1px solid var(--border)", borderRadius: 12, fontSize: 12, fontFamily: "Poppins, sans-serif" },
   cursor: { fill: "var(--hair)" },
 };

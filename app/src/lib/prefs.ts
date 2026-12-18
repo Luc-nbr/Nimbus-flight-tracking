@@ -24,6 +24,10 @@ export interface Prefs {
   reduceMotion: boolean;
   /** Attach the latest SimBrief plan automatically when a flight starts from its departure. */
   simbriefAutoAttach: boolean;
+  /** End a flight with one click instead of holding the button. */
+  endWithClick: boolean;
+  /** Download new versions by themselves and install them when not flying (desktop app). */
+  autoUpdate: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -34,17 +38,30 @@ export const DEFAULT_PREFS: Prefs = {
   vspeed: "fpm",
   time: "utc",
   chaseCam: false,
-  theme: "dark",
+  theme: "light",
   aircraftPhotos: true,
   reduceMotion: false,
   simbriefAutoAttach: true,
+  endWithClick: false,
+  autoUpdate: true,
 };
 
 const KEY = "kronos.prefs";
 
+const RESTYLE_KEY = "kronos.restyle.theme";
+
 function load(): Prefs {
   try {
-    return { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>) };
+    const stored = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>;
+    // The light-first restyle (December 2026): switch to the light theme once; the pilot can switch back.
+    if (localStorage.getItem(RESTYLE_KEY) !== "1") {
+      localStorage.setItem(RESTYLE_KEY, "1");
+      if (stored.theme === "dark") {
+        stored.theme = "light";
+        localStorage.setItem(KEY, JSON.stringify(stored));
+      }
+    }
+    return { ...DEFAULT_PREFS, ...stored };
   } catch {
     return DEFAULT_PREFS;
   }

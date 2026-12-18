@@ -6,12 +6,13 @@ import { useAuth } from "../lib/auth";
 import { useAirports } from "../lib/queries";
 import { supabase } from "../lib/supabase";
 import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type PlanImport } from "../lib/tracker";
-import { RoutesLayer, TrackLayer } from "../map/layers";
+import { PlanRouteLayer, RoutesLayer } from "../map/layers";
+import { FlightPapers } from "../components/FlightPapers";
+import { NotActiveNotice, PlannedFlight } from "../components/PlannedFlight";
 import { Panel, PanelStack } from "../shell/Panel";
-import { fmtClock, fmtDist } from "../lib/units";
+import { fmtDist } from "../lib/units";
 
 const NEW_PLAN_URL = "https://dispatch.simbrief.com/options/new";
-const hhmm = (unix: number | null) => (unix ? fmtClock(unix * 1000) : "-");
 
 export function Plan() {
   const { profile, refreshProfile } = useAuth();
@@ -72,7 +73,7 @@ export function Plan() {
 
   return (
     <>
-      {plan && <TrackLayer positions={[]} planned={plan.path} cursor={null} />}
+      <PlanRouteLayer plan={plan} />
       {plan && <RoutesLayer routes={[{ from: plan.origin, to: plan.destination }]} airports={airports} highlight={{ from: plan.origin, to: plan.destination }} />}
       <PanelStack>
         <Panel eyebrow="Dispatch" title="Plan a flight" subtitle="Plan with SimBrief, then import it: Kronos Flight uses it for the route, T/C and T/D, the schedule and the phase bar.">
@@ -95,33 +96,17 @@ export function Plan() {
 
             {plan && state === "idle" && (
               <div className="space-y-3">
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center text-center">
-                  <div>
-                    <div className="display text-h2">{plan.origin}</div>
-                    <div className="truncate text-micro text-muted">{airports?.get(plan.origin)?.municipality}</div>
-                    <div className="tabular text-micro">{hhmm(plan.schedOut)}</div>
-                  </div>
-                  <div className="text-micro text-muted">{fmtDist(plan.distanceNm)}</div>
-                  <div>
-                    <div className="display text-h2">{plan.destination}</div>
-                    <div className="truncate text-micro text-muted">{airports?.get(plan.destination)?.municipality}</div>
-                    <div className="tabular text-micro">{hhmm(plan.schedIn)}</div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <Stat label="Callsign" value={plan.callsign ?? "-"} />
-                  <Stat label="Aircraft" value={plan.aircraftIcao ?? "-"} />
-                  <Stat label="Reg" value={plan.registration ?? "-"} />
+                <PlannedFlight
+                  plan={plan}
+                  airports={airports}
+                  notice={hasTracker && !flying ? <NotActiveNotice origin={plan.origin} connected={Boolean(status?.sim)} /> : null}
+                />
+                <div className="tile grid grid-cols-3 gap-2 px-3 py-2.5">
                   <Stat label="Cruise" value={plan.cruiseAltitudeFt ? `FL${Math.round(plan.cruiseAltitudeFt / 100)}` : "-"} />
                   <Stat label="Top of climb" value={plan.tocNm != null ? `${fmtDist(plan.tocNm)}` : "-"} />
                   <Stat label="Top of descent" value={plan.todNm != null ? `${fmtDist(plan.todNm)}` : "-"} />
                 </div>
-                {plan.route && (
-                  <div className="rounded-sm bg-panel-2 p-3">
-                    <div className="text-micro text-muted">Route</div>
-                    <div className="selectable mt-1 font-mono text-micro leading-relaxed">{plan.route}</div>
-                  </div>
-                )}
+                <FlightPapers phase={status?.flight?.summary?.phase} />
                 {hasTracker ? (
                   <div className="space-y-2">
                     <Button className="w-full" disabled={imported.busy} onClick={() => void importPlan()}>

@@ -1,0 +1,210 @@
+// Persistent map cache. Every map request (style, tile JSON, vector and
+// satellite tiles, terrain, fonts, sprites) goes through the "kcache://"
+// protocol: tiles come from the browser's Cache Storage when they were seen
+// before (instant, also offline) and from the network otherwise. The world's
+// first zoom levels and the next zoom level around the view are fetched ahead,
+// so zooming and panning seldom wait on the network.
+import { addProtocol, type Map as MlMap, type RequestParameters } from "maplibre-gl";
+
+const CACHE = "kronos-map-v1";
+const PROTOCOL = "kcache";
+/** Tiles older than this are still shown, then refreshed in the background. */
+const REFRESH_AFTER_MS = 30 * 24 * 3600_000;
+/** Style and tile JSON change when a new map version is published: prefer the network, briefly. */
+const JSON_TIMEOUT_MS = 1500;
+
+const hasCache = typeof caches !== "undefined";
+let cachePromise: Promise<Cache> | null = null;
+const openCache = () => (cachePromise ??= caches.open(CACHE));
+
+async function store(url: string, res: Response) {
+  if (!res.ok || !hasCache) return;
+  const body = await res.clone().arrayBuffer();
+  const headers = new Headers(res.headers);
+  headers.set("x-kronos-cached", String(Date.now()));
+  await (await openCache()).put(url, new Response(body, { status: 200, headers }));
+}
+
+async function fromNetwork(url: string, signal?: AbortSignal): Promise<Response> {
+  const res = await fetch(url, { signal });
+  if (res.ok) void store(url, res.clone()).catch(() => {});
+  return res;
+}
+
+const refreshing = new Set<string>();
+function refreshLater(url: string) {
+  if (refreshing.has(url)) return;
+  refreshing.add(url);
+  setTimeout(() => void fromNetwork(url).catch(() => {}).finally(() => refreshing.delete(url)), 2000);
+}
+
+/** Cache first for tiles and fonts; network first (with a short timeout) for JSON. */
+async function cachedFetch(url: string, kind: RequestParameters["type"], signal?: AbortSignal): Promise<Response> {
+  if (!hasCache) return fetch(url, { signal });
+  const cache = await openCache();
+  if (kind === "json") {
+    const timeout = new AbortController();
+    const timer = setTimeout(() => timeout.abort(), JSON_TIMEOUT_MS);
+    signal?.addEventListener("abort", () => timeout.abort());
+    try {
+      const res = await fromNetwork(url, timeout.signal);
+      if (res.ok) return res;
+    } catch {
+      /* slow or offline: use the stored copy */
+    } finally {
+      clearTimeout(timer);
+    }
+    const hit = await cache.match(url);
+    if (hit) return hit;
+    return fetch(url, { signal });
+  }
+  const hit = await cache.match(url);
+  if (hit) {
+    const at = Number(hit.headers.get("x-kronos-cached") ?? 0);
+    if (Date.now() - at > REFRESH_AFTER_MS) refreshLater(url);
+    return hit;
+  }
+  return fromNetwork(url, signal);
+}
+
+let installed = false;
+
+/** Register the protocol once. Use transformRequest (below) to route requests through it. */
+export function installTileCache() {
+  if (installed) return;
+  installed = true;
+  addProtocol(PROTOCOL, async (params, abort) => {
+    const url = params.url.slice(PROTOCOL.length + 3);
+    const res = await cachedFetch(url, params.type, abort.signal);
+    if (!res.ok) {
+      // MapLibre treats missing tiles (404/204) as empty, not as errors.
+      if (res.status === 404 || res.status === 204) return { data: params.type === "json" ? {} : new ArrayBuffer(0) };
+      throw new Error(`${res.status} ${url}`);
+    }
+    const cacheControl = res.headers.get("cache-control");
+    const expires = res.headers.get("expires");
+    if (params.type === "json") return { data: await res.json(), cacheControl, expires };
+    if (params.type === "string") return { data: await res.text(), cacheControl, expires };
+    return { data: await res.arrayBuffer(), cacheControl, expires };
+  });
+}
+
+/** For new Map({ transformRequest }): send every http(s) request through the cache. */
+export function cacheRequest(url: string) {
+  return /^https?:\/\//.test(url) ? { url: `${PROTOCOL}://${url}` } : { url };
+}
+
+// ---------------------------------------------------------------------------
+// Prefetching
+
+const queue: string[] = [];
+const queued = new Set<string>();
+let active = 0;
+const PARALLEL = 4;
+
+function pump() {
+  while (active < PARALLEL && queue.length) {
+    const url = queue.shift()!;
+    active++;
+    void (async () => {
+      try {
+        const cache = await openCache();
+        if (!(await cache.match(url))) await fromNetwork(url);
+      } catch {
+        /* best effort */
+      } finally {
+        active--;
+        queued.delete(url);
+        // Leave the network to the visible tiles first.
+        setTimeout(pump, 25);
+      }
+    })();
+  }
+}
+
+function enqueue(urls: string[]) {
+  if (!hasCache) return;
+  for (const u of urls) {
+    if (queued.has(u)) continue;
+    queued.add(u);
+    queue.push(u);
+  }
+  pump();
+}
+
+const tileUrl = (template: string, z: number, x: number, y: number) => template.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
+
+function lonToX(lon: number, z: number) {
+  return Math.floor(((lon + 180) / 360) * 2 ** z);
+}
+function latToY(lat: number, z: number) {
+  const r = (Math.max(-85.05, Math.min(85.05, lat)) * Math.PI) / 180;
+  return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z);
+}
+
+/** Tile templates of the sources that are on screen now (the vector chart, plus imagery or relief when shown). */
+function visibleTemplates(map: MlMap): { template: string; maxzoom: number }[] {
+  const out: { template: string; maxzoom: number }[] = [];
+  const seen = new Set<string>();
+  for (const layer of map.getStyle()?.layers ?? []) {
+    if (!("source" in layer) || map.getLayoutProperty(layer.id, "visibility") === "none") continue;
+    const id = String(layer.source);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const src = map.getSource(id) as { tiles?: string[]; maxzoom?: number } | undefined;
+    const t = src?.tiles?.[0];
+    if (t && /^https?:\/\//.test(t)) out.push({ template: t, maxzoom: src?.maxzoom ?? 14 });
+  }
+  return out;
+}
+
+/** The whole world at zoom 0-4 (341 tiles per source), once per start. */
+function prefetchWorld(map: MlMap) {
+  const urls: string[] = [];
+  for (const { template, maxzoom } of visibleTemplates(map)) {
+    for (let z = 0; z <= Math.min(4, maxzoom); z++) {
+      const n = 2 ** z;
+      for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) urls.push(tileUrl(template, z, x, y));
+    }
+  }
+  enqueue(urls);
+}
+
+/** The view one zoom level deeper (and one level out), so the next zoom step is already there. */
+function prefetchAround(map: MlMap) {
+  const b = map.getBounds();
+  const zoom = Math.floor(map.getZoom());
+  const urls: string[] = [];
+  for (const { template, maxzoom } of visibleTemplates(map)) {
+    for (const z of [zoom + 1, zoom - 1]) {
+      if (z < 0 || z > maxzoom) continue;
+      const n = 2 ** z;
+      const x0 = lonToX(b.getWest(), z);
+      const x1 = lonToX(b.getEast(), z);
+      const y0 = latToY(b.getNorth(), z);
+      const y1 = latToY(b.getSouth(), z);
+      const tiles: string[] = [];
+      for (let x = x0; x <= x1; x++) for (let y = Math.max(0, y0); y <= Math.min(n - 1, y1); y++) tiles.push(tileUrl(template, z, ((x % n) + n) % n, y));
+      // A very wide view at a deep zoom would be too many: skip it.
+      if (tiles.length <= 96) urls.push(...tiles);
+    }
+  }
+  enqueue(urls);
+}
+
+/** Start prefetching for this map: the world once, then around every view. */
+export function prefetchTiles(map: MlMap) {
+  if (!hasCache) return () => {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const onIdle = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => prefetchAround(map), 300);
+  };
+  const first = setTimeout(() => prefetchWorld(map), 1500);
+  map.on("idle", onIdle);
+  return () => {
+    clearTimeout(first);
+    clearTimeout(timer);
+    map.off("idle", onIdle);
+  };
+}

@@ -62,7 +62,7 @@ export function Pilot() {
   const { data: following } = useFollowing(session?.user.id);
   const { data: airports } = useAirports(flights.flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
   const routes = useMemo(
-    () => flights.filter((f) => f.status === "completed" && f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! })),
+    () => flights.filter((f) => f.status === "completed" && f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
     [flights],
   );
 
@@ -144,7 +144,7 @@ function NetworkBadge({ name, id, url, color }: { name: string; id: string; url:
   return (
     <button
       onClick={() => openLink(url)}
-      className="inline-flex items-center gap-1.5 rounded-full border border-hair bg-panel-2 px-2.5 py-1 text-[12px] hover:border-hair-strong"
+      className="inline-flex items-center gap-1.5 rounded-sm border border-edge bg-panel-2 px-2.5 py-1 text-[12px] hover:border-hair-strong"
       title={`${name} statistics`}
     >
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} aria-hidden />

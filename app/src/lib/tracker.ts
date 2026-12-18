@@ -17,7 +17,21 @@ export interface SimSample {
   onGround: boolean;
   parkingBrake: boolean;
   enginesRunning: boolean;
+  /** How many engines run (0 when unknown). */
+  enginesRunningCount?: number;
   fuelKg: number | null;
+  /** Cabin and switch state for the cabin PA; null where the simulator does not report it. */
+  cabin?: CabinState;
+}
+
+/** Mirrors nimbus_core::types::CabinState. */
+export interface CabinState {
+  indicatedAltitudeFt: number | null;
+  pushback: boolean | null;
+  gearDown: boolean | null;
+  strobe: boolean | null;
+  seatbeltSign: boolean | null;
+  doorOpen: boolean | null;
 }
 
 export interface FlightSummary {
@@ -56,6 +70,92 @@ export interface FlightPlan {
   /** Top of climb and top of descent, as distance from the origin along the route. */
   tocNm: number | null;
   todNm: number | null;
+  /** Every navlog fix (missing on plans saved by older versions). */
+  fixes?: PlanFix[];
+  /** Departure and arrival procedures, e.g. ANDIK1S and LOGAN2H. */
+  sid?: string | null;
+  star?: string | null;
+  originRunway?: string | null;
+  destinationRunway?: string | null;
+  /** ILS of the planned landing runway (MHz) and its magnetic course, when it has one. */
+  landingIlsMhz?: number | null;
+  landingIlsCourse?: number | null;
+  /** SimBrief's runway analysis was in the plan: no ILS above really means none. */
+  runwayAnalysis?: boolean;
+}
+
+export const sameRunway = (a: string, b: string) => a.trim().replace(/^0+/, "").toUpperCase() === b.trim().replace(/^0+/, "").toUpperCase();
+
+/** Same as nimbus_core::simbrief::runway_ils: the ILS of a runway in SimBrief's runway analysis. */
+function runwayIls(section: { runway?: unknown } | undefined, rwy: string | null) {
+  if (!rwy || !section?.runway) return { mhz: null, course: null };
+  const all = (Array.isArray(section.runway) ? section.runway : [section.runway]) as { identifier?: string; ils_frequency?: string; magnetic_course?: string }[];
+  const r = all.find((x) => x.identifier && sameRunway(x.identifier, rwy));
+  let f = Number(r?.ils_frequency);
+  if (f > 1000) f /= 100;
+  const mhz = f >= 108 && f <= 112 ? f : null;
+  return { mhz, course: mhz != null && r?.magnetic_course ? Number(r.magnetic_course) : null };
+}
+
+/** One fix of a planned route. */
+export interface PlanFix {
+  ident: string;
+  lon: number;
+  lat: number;
+  /** wpt, vor, ndb, apt, ltlg; "toc" / "tod" for top of climb / descent. */
+  kind: string;
+  /** Airway or procedure flown to this fix. */
+  via: string | null;
+  /** The part of the route the leg to this fix belongs to. */
+  part: "sid" | "enroute" | "star";
+  altitudeFt: number | null;
+}
+
+interface OfpFix {
+  ident?: string;
+  type?: string;
+  via_airway?: string;
+  is_sid_star?: string | number | boolean;
+  altitude_feet?: string;
+  distance?: string;
+  pos_long: string;
+  pos_lat: string;
+}
+
+/** Same as nimbus_core::simbrief::plan_fixes, for the web preview. */
+function planFixes(fixes: OfpFix[]): { fixes: PlanFix[]; sid: string | null; star: string | null } {
+  const pseudo = (f: OfpFix) => f.ident === "TOC" || f.ident === "TOD";
+  const onProc = (f: OfpFix) => f.is_sid_star === true || Number(f.is_sid_star) === 1;
+  const real = fixes.map((_, i) => i).filter((i) => !pseudo(fixes[i]));
+  const enroute = real.filter((i) => !onProc(fixes[i]));
+  const [a, b] = [enroute[0], enroute[enroute.length - 1]];
+  const firstVia = real.length ? fixes[real[0]].via_airway : undefined;
+  const partOf = (i: number): PlanFix["part"] =>
+    !onProc(fixes[i]) ? "enroute" : a != null ? (i < a ? "sid" : i > b ? "star" : "enroute") : fixes[i].via_airway === firstVia ? "sid" : "star";
+  const parts = fixes.map((f, i) => {
+    if (!pseudo(f)) return partOf(i);
+    const next = real.find((j) => j > i) ?? [...real].reverse().find((j) => j < i);
+    return next != null ? partOf(next) : "enroute";
+  });
+  const proc = (v?: string) => (v && !["DCT", "SID", "STAR"].includes(v) ? v : null);
+  const sidAt = fixes.findIndex((f, i) => parts[i] === "sid" && !pseudo(f));
+  let starAt = -1;
+  fixes.forEach((f, i) => {
+    if (parts[i] === "star" && !pseudo(f)) starAt = i;
+  });
+  return {
+    fixes: fixes.map((f, i) => ({
+      ident: f.ident ?? "",
+      lon: Number(f.pos_long),
+      lat: Number(f.pos_lat),
+      kind: f.ident === "TOC" ? "toc" : f.ident === "TOD" ? "tod" : f.type || "wpt",
+      via: f.via_airway || null,
+      part: parts[i],
+      altitudeFt: Number(f.altitude_feet) || null,
+    })),
+    sid: sidAt >= 0 ? proc(fixes[sidAt].via_airway) : null,
+    star: starAt >= 0 ? proc(fixes[starAt].via_airway) : null,
+  };
 }
 
 /** What happened to an imported plan: attached to the flight in progress, or kept for the next one. */
@@ -68,6 +168,8 @@ export interface CurrentFlight {
   departure: string | null;
   arrival: string | null;
   plan: FlightPlan | null;
+  /** Unix ms when the simulator went away mid-flight; it carries on when the flight is loaded again. */
+  pausedAt: number | null;
 }
 
 export interface TrackerStatus {
@@ -109,6 +211,16 @@ export interface TrackerSettings {
   simbriefUsername: string | null;
   screenshotDetection: boolean;
   screenshotFolders: string[];
+  /** Start a flight by itself when the engines start or the aircraft moves. */
+  autoStart: boolean;
+  /** With autoStart: start as soon as the simulator is in a flight, even cold and dark. */
+  startOnConnect: boolean;
+  /** End the flight by itself once parked after landing. */
+  autoEnd: boolean;
+  /** End the flight when the aircraft is moved to another place. */
+  endOnTeleport: boolean;
+  /** Keep the flight when the simulator closes or crashes. */
+  pauseOnDisconnect: boolean;
 }
 
 /** An image found in a screenshot folder (nimbus_core::screenshots). */
@@ -141,6 +253,10 @@ export const tracker = {
   saveSettings: (settings: TrackerSettings) => (hasTracker ? invoke("save_settings", { settings }) : Promise.resolve()),
   startDemo: (speed: number) => (hasTracker ? invoke("start_demo", { speed }) : Promise.resolve()),
   stopDemo: () => (hasTracker ? invoke("stop_demo") : Promise.resolve()),
+  /** Start a flight now, at the aircraft's position (rejects with a reason). */
+  startFlight: () => invoke<void>("start_flight"),
+  /** End the flight in progress now: completed when it has landed, else aborted. */
+  endFlight: () => invoke<void>("end_flight"),
   fetchSimbrief: async (username: string): Promise<FlightPlan | null> => {
     if (hasTracker) return invoke<FlightPlan | null>("fetch_simbrief", { username });
     // A SimBrief Pilot ID is all digits; anything else is a (Navigraph) username.
@@ -150,7 +266,11 @@ export const tracker = {
     const o = await res.json();
     if (!o?.origin?.icao_code) return null;
     const pt = (x: { pos_long: string; pos_lat: string }) => [Number(x.pos_long), Number(x.pos_lat)] as [number, number];
-    const fixes: { ident?: string; distance?: string; pos_long: string; pos_lat: string }[] = Array.isArray(o.navlog?.fix) ? o.navlog.fix : [];
+    const fixes: OfpFix[] = Array.isArray(o.navlog?.fix) ? o.navlog.fix : o.navlog?.fix ? [o.navlog.fix] : [];
+    const route = planFixes(fixes);
+    const originRunway: string | null = o.origin?.plan_rwy || o.tlr?.takeoff?.conditions?.planned_runway || null;
+    const destinationRunway: string | null = o.destination?.plan_rwy || o.tlr?.landing?.conditions?.planned_runway || null;
+    const ils = runwayIls(o.tlr?.landing, destinationRunway);
     let run = 0;
     let tocNm: number | null = null;
     let todNm: number | null = null;
@@ -174,6 +294,12 @@ export const tracker = {
       cruiseAltitudeFt: Number(o.general?.initial_altitude) || null,
       tocNm,
       todNm,
+      ...route,
+      originRunway,
+      destinationRunway,
+      landingIlsMhz: ils.mhz,
+      landingIlsCourse: ils.course,
+      runwayAnalysis: Boolean(o.tlr?.landing?.runway),
     };
   },
   /**
@@ -227,6 +353,13 @@ if (hasTracker) {
   void tracker.status().then((s) => s && statusStore.set(s));
   void listen<TrackerStatus>("tracker://status", (e) => statusStore.set(e.payload));
   void listen<LogLine>("tracker://log", (e) => logStore.set([...logStore.get().slice(-(LOG_LIMIT - 1)), e.payload]));
+}
+
+/** Every tracker status update, outside React (for app-wide stores such as lib/ownTrack). */
+export function onTrackerStatus(f: (s: TrackerStatus | null) => void): () => void {
+  const off = statusStore.subscribe(() => f(statusStore.get()));
+  f(statusStore.get());
+  return () => void off();
 }
 
 /** Live tracker status (null outside the desktop app). */

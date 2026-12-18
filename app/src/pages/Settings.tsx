@@ -7,6 +7,7 @@ import { AppearancePane } from "./settings/AppearancePane";
 import { ConnectionsPane } from "./settings/ConnectionsPane";
 import { DataPane } from "./settings/DataPane";
 import { PreferencesPane } from "./settings/PreferencesPane";
+import { PrinterPane } from "./settings/PrinterPane";
 import { SimulatorPane } from "./settings/SimulatorPane";
 
 const SECTIONS = [
@@ -15,6 +16,7 @@ const SECTIONS = [
   { id: "appearance", label: "Appearance", hint: "Colour, map style, motion", pane: AppearancePane },
   { id: "connections", label: "Connections", hint: "SimBrief, VATSIM, IVAO…", pane: ConnectionsPane },
   { id: "simulator", label: "Simulator", hint: "Connection, screenshots", pane: SimulatorPane },
+  { id: "printer", label: "Printer", hint: "Flight papers, Stream Deck", pane: PrinterPane },
   { id: "data", label: "Data", hint: "Import and export", pane: DataPane },
   { id: "about", label: "About", hint: "Version, updates, credits", pane: AboutPane },
 ] as const;
@@ -42,8 +44,8 @@ export function Settings() {
                   <NavLink
                     to={`/settings/${s.id}`}
                     className={() =>
-                      `block rounded-xl px-3 py-2 transition-colors max-md:rounded-full max-md:px-3.5 max-md:py-1.5 ${
-                        s.id === current.id ? "bg-panel-3 text-text" : "text-muted hover:bg-panel-2 hover:text-text"
+                      `block rounded-2xl px-4 py-2 transition-colors max-md:rounded-full max-md:py-1.5 ${
+                        s.id === current.id ? "bg-solid text-solid-ink [&_span]:!text-current" : "text-text hover:bg-panel-2"
                       }`
                     }
                     aria-current={s.id === current.id ? "page" : undefined}

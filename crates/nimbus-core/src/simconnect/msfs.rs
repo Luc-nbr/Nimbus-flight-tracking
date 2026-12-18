@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::protocol::{self as p, DataType, Period, Reader, Recv};
 use crate::geo::distance_nm;
-use crate::types::{now_ms, AiAircraft, AircraftInfo, SimMessage, SimName, SimSample, Touchdown};
+use crate::types::{now_ms, AiAircraft, AircraftInfo, CabinState, SimMessage, SimName, SimSample, Touchdown};
 
 const LB_TO_KG: f64 = 0.453_592_37;
 #[cfg(windows)]
@@ -19,10 +19,16 @@ const DEF_MAIN: u32 = 0;
 const DEF_AIRCRAFT: u32 = 1;
 const DEF_TOUCHDOWN: u32 = 2;
 const DEF_TRAFFIC: u32 = 3;
+const DEF_CABIN: u32 = 4;
+const DEF_SEATBELT: u32 = 5;
+const DEF_DOOR: u32 = 6;
 const REQ_MAIN: u32 = 0;
 const REQ_AIRCRAFT: u32 = 1;
 const REQ_TOUCHDOWN: u32 = 2;
 const REQ_TRAFFIC: u32 = 3;
+const REQ_CABIN: u32 = 4;
+const REQ_SEATBELT: u32 = 5;
+const REQ_DOOR: u32 = 6;
 /// Radius for other aircraft around the user (about 80 nm).
 const TRAFFIC_RADIUS_M: u32 = 150_000;
 const EVENT_PAUSE: u32 = 0;
@@ -74,6 +80,7 @@ pub fn parse_atc_model(raw: &str) -> Option<String> {
 
 struct Session {
     paused: bool,
+    cabin: CabinState,
     last_on_ground: Option<bool>,
     touchdown_wanted: Option<Instant>,
     last_touchdown_value: Option<f64>,
@@ -121,6 +128,22 @@ async fn setup(w: &mut (impl AsyncWrite + Unpin), send_id: &mut u32) -> std::io:
     packets.push(p::request_data_on_sim_object(REQ_MAIN, DEF_MAIN, p::OBJECT_ID_USER, Period::SimFrame, 0, 0, 3, 0, next()));
     packets.push(p::request_data_on_sim_object(REQ_AIRCRAFT, DEF_AIRCRAFT, p::OBJECT_ID_USER, Period::Second, p::DATA_REQUEST_FLAG_CHANGED, 0, 0, 0, next()));
     packets.push(p::request_data_on_sim_object(REQ_TOUCHDOWN, DEF_TOUCHDOWN, p::OBJECT_ID_USER, Period::VisualFrame, p::DATA_REQUEST_FLAG_CHANGED, 0, 0, 0, next()));
+    // Cabin state for the cabin announcements. Seatbelt sign and door each in
+    // their own definition: not every sim version or aircraft knows them.
+    let cabin: [(&str, &str, DataType); 4] = [
+        ("INDICATED ALTITUDE", "feet", DataType::Float64),
+        ("PUSHBACK STATE", "enum", DataType::Int32),
+        ("GEAR HANDLE POSITION", "bool", DataType::Int32),
+        ("LIGHT STROBE", "bool", DataType::Int32),
+    ];
+    for (name, unit, t) in cabin {
+        packets.push(p::add_to_data_definition(DEF_CABIN, name, Some(unit), t, next()));
+    }
+    packets.push(p::add_to_data_definition(DEF_SEATBELT, "CABIN SEATBELTS ALERT SWITCH", Some("bool"), DataType::Int32, next()));
+    packets.push(p::add_to_data_definition(DEF_DOOR, "EXIT OPEN:0", Some("percent"), DataType::Float64, next()));
+    for (req, def) in [(REQ_CABIN, DEF_CABIN), (REQ_SEATBELT, DEF_SEATBELT), (REQ_DOOR, DEF_DOOR)] {
+        packets.push(p::request_data_on_sim_object(req, def, p::OBJECT_ID_USER, Period::Second, 0, 0, 0, 0, next()));
+    }
     // Other aircraft (AI, SayIntentions, multiplayer), requested every few seconds.
     let traffic: [(&str, Option<&str>, DataType); 8] = [
         ("PLANE LATITUDE", Some("degrees"), DataType::Float64),
@@ -179,8 +202,19 @@ pub fn parse_main(data: &[u8], time: i64, paused: bool) -> SimSample {
     s.fuel_kg = Some(r.f64() * LB_TO_KG);
     s.on_ground = r.i32() == 1;
     s.parking_brake = r.i32() == 1;
-    s.engines_running = (0..4).map(|_| r.i32()).any(|e| e == 1);
+    s.engines_running_count = (0..4).map(|_| r.i32()).filter(|e| *e == 1).count() as u8;
+    s.engines_running = s.engines_running_count > 0;
     s
+}
+
+/// Parse the cabin block (same order as the DEF_CABIN definition) into `cabin`.
+pub fn parse_cabin(data: &[u8], cabin: &mut CabinState) {
+    let mut r = Reader::new(data);
+    cabin.indicated_altitude_ft = Some(r.f64());
+    // PUSHBACK STATE: 0 straight, 1 left, 2 right, 3 no pushback.
+    cabin.pushback = Some(r.i32() != 3);
+    cabin.gear_down = Some(r.i32() == 1);
+    cabin.strobe = Some(r.i32() == 1);
 }
 
 async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &CancellationToken, opened: &mut bool) -> anyhow::Result<()> {
@@ -190,7 +224,7 @@ async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &Can
     let mut send_id = 1u32;
     wr.write_all(&p::open("Kronos Flight Tracker", 0)).await?;
 
-    let mut st = Session { paused: false, last_on_ground: None, touchdown_wanted: None, last_touchdown_value: None, pending_touchdown: None };
+    let mut st = Session { paused: false, cabin: CabinState::default(), last_on_ground: None, touchdown_wanted: None, last_touchdown_value: None, pending_touchdown: None };
     let open_deadline = tokio::time::sleep(Duration::from_secs(10));
     tokio::pin!(open_deadline);
     let mut traffic_tick = tokio::time::interval(Duration::from_secs(4));
@@ -249,8 +283,12 @@ async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &Can
                     }
                     st.last_on_ground = Some(sample.on_ground);
                     sample.touchdown = st.pending_touchdown.take();
+                    sample.cabin = st.cabin;
                     let _ = tx.send(SimMessage::Sample { sim, sample }).await;
                 }
+                REQ_CABIN => parse_cabin(&data, &mut st.cabin),
+                REQ_SEATBELT => st.cabin.seatbelt_sign = Some(Reader::new(&data).i32() == 1),
+                REQ_DOOR => st.cabin.door_open = Some(Reader::new(&data).f64() > 5.0),
                 REQ_AIRCRAFT => {
                     let mut r = Reader::new(&data);
                     let title = r.string(256).trim().to_string();
@@ -324,6 +362,20 @@ mod tests {
         assert_eq!(s.latitude, 52.3);
         assert_eq!(s.pitch_deg, 3.0);
         assert!(!s.on_ground && !s.parking_brake && s.engines_running);
+        assert_eq!(s.engines_running_count, 2);
         assert!((s.fuel_kg.unwrap() - 4535.9237).abs() < 1e-6);
+    }
+
+    #[test]
+    fn cabin_block_parsing() {
+        let mut data = f64::to_le_bytes(10_120.0).to_vec();
+        for v in [3i32, 1, 0] {
+            data.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut c = CabinState::default();
+        parse_cabin(&data, &mut c);
+        assert_eq!(c.indicated_altitude_ft, Some(10_120.0));
+        assert_eq!((c.pushback, c.gear_down, c.strobe), (Some(false), Some(true), Some(false)));
+        assert_eq!(c.seatbelt_sign, None);
     }
 }

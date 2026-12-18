@@ -1,8 +1,10 @@
 # Kronos Flight design system
 
-Graphite cards floating over a darkened satellite map, one blue accent for
+Deep navy cards floating over a darkened satellite map, one cyan accent for
 everything that means "route", "progress" or "selected", amber for flight
-numbers. Lexend Exa for headings and airport codes, Lexend for text, Geist Mono for figures. Few boxes:
+numbers. Flat and crisp: depth comes from 1 px borders and small steps in
+brightness, never from drop shadows or blur; corners are small (4–8 px).
+Geist for text and headings, JetBrains Mono for figures. Few boxes:
 related lines share one tile, separated by hairlines. Tokens live in
 `app/src/styles.css`; places that cannot read CSS variables (MapLibre paint,
 canvas icons, Recharts) use the same values from `app/src/lib/palette.ts`.
@@ -12,33 +14,35 @@ Components only use the semantic names.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--background` | `#0e0e0f` | app background behind the map |
-| `--chrome` | `#0b0b0c` | title bar, icon rail, panel header tile |
-| `--card` | `#161617` | panels and floating cards |
-| `--muted` | `#202022` | tiles inside a card (`.tile`) |
-| `--primary` | `#2a2a2d` | inputs, pills, round icon buttons |
-| `--border` / `--divider` | `#3a3a3e` / `#2a2a2d` | edges and separators (used sparingly) |
-| `--foreground` | `#f4f4f5` | text |
-| `--muted-foreground` | `#9a9aa0` | labels and secondary text (6.9:1 on card) |
-| `--accent` | `#3b82f6` (pilot's choice) | route lines, progress, selected/live card border, primary button. Set per computer in Settings → Appearance (`lib/accent.ts` derives `--accent-strong` and the text colour on it, and recolours map layers and charts) |
+| `--background` | `#03080f` | app background behind the map |
+| `--chrome` | `#050b12` | title bar, icon rail, panel header tile |
+| `--card` | `#070e16` | panels and floating cards |
+| `--muted` | `#0f1720` | tiles inside a card (`.tile`), inputs, secondary buttons |
+| `--primary` | `#18212b` | pills, pressed tiles, round icon buttons |
+| `--border` / `--divider` | `#262f38` / `#1a222b` | 1 px edges of cards, inputs and buttons / separators |
+| `--foreground` | `#f7f8fa` | text |
+| `--muted-foreground` | `#95a0ab` | labels and secondary text (7.4:1 on card) |
+| `--accent` | `#009ed8` (pilot's choice) | route lines, progress, selected/live card border, primary button (dark text on it). Set per computer in Settings → Appearance (`lib/accent.ts` derives `--accent-strong` and the text colour on it, and recolours map layers and charts) |
 | `--highlight` | `#f5b82e` | flight numbers in headers, the route badge between two airports |
 | `--good` | `#4ade80` | soft landings, early arrivals |
 | `--destructive` / `--caution` | `#ef4444` / `#f59e0b` | aborted flights, hard landings / warnings |
-| `--t-vatsim` / `--t-ivao` / `--t-ai` | `#38bdf8` / `#a78bfa` / `#9a9aa0` | traffic source colours (always with a label or legend) |
+| `--t-vatsim` / `--t-ivao` / `--t-ai` | `#38bdf8` / `#a78bfa` / `#95a0ab` | traffic source colours (always with a label or legend) |
 | `--airport` | `#c58fb4` | aerodrome markers |
 
-Type: Lexend Exa (variable, wide) for titles, buttons and large airport codes
-(`.display`, `.code`); Lexend (variable) for text; Geist Mono for numbers,
-times (`.tabular`) and pills. Scale 11 / 13.5 / 15 / 20 / 28 px.
+Type: Geist (variable) for text, titles, buttons and large airport codes
+(`.display` is medium weight set tight, `.code` semibold); JetBrains Mono for
+numbers, times (`.tabular`) and pills. Scale 11 / 13.5 / 15 / 20 / 28 px.
 Labels are small and sentence case ("Scheduled", "Amsterdam"), never tracked caps.
-Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
+Radii: 4px pills and tags (rectangular, not round), 5px buttons and inputs,
+6px tiles, 8px panels and cards. Round shapes only for dots, avatars and icon buttons.
+Buttons: primary is an accent fill; secondary is `--muted` with a 1 px border.
 
 ## Building blocks
 
-- **Panel** (`shell/Panel.tsx`): rounded graphite card with a quiet header
+- **Panel** (`shell/Panel.tsx`): navy card with a 1 px border and a quiet header
   (eyebrow, title, subtitle) and ghost icon buttons. Body: groups of tiles,
   each group with a plain heading above it (`SectionTitle`).
-- **Tile** (`.tile`): `--muted` block, 10px radius. Related lines share one tile
+- **Tile** (`.tile`): `--muted` block, 6px radius. Related lines share one tile
   (label left, value right, hairline between lines) instead of a box each.
 - **Pill** (`.pill`): aircraft type, registration, simulator.
 - **Flight card** (`components/FlightCard.tsx`): airline monogram and flight
@@ -79,7 +83,7 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
 - Base: Sentinel-2 cloudless 2024 by EOX, darkened (brightness 0.62,
   saturation -0.35), with country borders and place labels from OpenFreeMap
   on top. Labels show one name (English or Latin script); regions, hamlets,
-  street and water names are hidden. The map button above `3D` picks the view: Satellite, Dark (graphite chart), Light (daylight chart) or Terrain (shaded relief on the graphite chart); the app's own labels switch to dark text on the light view.
+  street and water names are hidden. The map button above `3D` picks the view: Satellite, Dark (navy chart), Light (daylight chart) or Terrain (shaded relief on the navy chart); the app's own labels switch to dark text on the light view.
   The EOX mosaic is CC BY-NC-SA 4.0: fine for personal, non-commercial use.
 - Airports scale with zoom and size: large airports from zoom 2 (and they give
   way to each other when crowded), medium from 5.5, small from 8; markers grow
@@ -99,7 +103,7 @@ Radii: 6px pills, 10px tiles, 12px cards in lists, 20px panels.
 
 ## Website (kronosflight.nl)
 
-`website/` shares the app's graphite and blue but uses wider type: headings
+`website/` still has the app's earlier graphite and blue and wider type: headings
 in **Lexend Exa**, text in **Lexend**, figures in **JetBrains Mono**. Hero: a
 canvas globe of land dots (Natural Earth 110m, `scripts/land-dots.mjs`) with
 lifted great-circle routes and glowing aircraft, draggable, still under
@@ -142,8 +146,9 @@ filled with a blue-to-cyan gradient (`#60a5fa` → `#22d3ee`). It is a fixed
 brand colour, not the pilot's accent. App icon: the mark on a rounded navy
 tile (`#0d1a36` → `#060a14`), `brand/app-icon.svg`; the Tauri icons are
 generated from `brand/app-icon-1024.png` with `npx tauri icon`.
-The default accent is blue `#3b82f6` (strong `#60a5fa`, white text on it), in
-the app and on the website; pilots can still pick their own accent.
+The default accent in the app is cyan `#009ed8` (strong `#3fbcf0`, dark navy
+text on it); the website still uses blue `#3b82f6`. Pilots can still pick
+their own accent.
 
 ## Light theme
 

@@ -7,7 +7,7 @@ export function Group({ title, description, children, action }: { title: string;
     <section className="space-y-2">
       <div className="flex items-end justify-between gap-3 px-1">
         <div>
-          <h3 className="text-body font-medium text-text">{title}</h3>
+          <h3 className="caps">{title}</h3>
           {description && <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{description}</p>}
         </div>
         {action}
@@ -38,9 +38,9 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${checked ? "bg-accent" : "bg-panel-3 ring-1 ring-inset ring-hair-strong"}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${checked ? "bg-solid" : "bg-panel-3 ring-1 ring-inset ring-hair-strong"}`}
     >
-      <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+      <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full shadow transition-transform ${checked ? "translate-x-[22px] bg-[var(--on-solid)]" : "translate-x-0.5 bg-white"}`} />
     </button>
   );
 }
@@ -48,14 +48,14 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 /** A few mutually exclusive choices as one segmented control. */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg bg-panel-3 p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex gap-0.5 rounded-full bg-panel-3 p-1">
       {options.map(([v, text]) => (
         <button
           key={v}
           role="radio"
           aria-checked={v === value}
           onClick={() => onChange(v)}
-          className={`rounded-md px-3 py-1 text-[12px] transition-colors ${v === value ? "bg-panel-2 text-text shadow-[0_1px_2px_rgb(0_0_0/0.4)]" : "text-muted hover:text-text"}`}
+          className={`rounded-full px-3.5 py-1 text-[12px] font-medium transition-colors ${v === value ? "bg-panel text-text shadow-[0_1px_3px_rgb(0_0_0/0.12)]" : "text-muted hover:text-text"}`}
         >
           {text}
         </button>
@@ -94,12 +94,12 @@ export function ConnectionCard({
   return (
     <section className="tile p-4">
       <div className="flex items-start gap-3">
-        <span className="display grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[13px] font-semibold text-black" style={{ background: color }} aria-hidden>
+        <span className="display grid h-10 w-10 shrink-0 place-items-center rounded-full text-[13px] font-semibold text-black" style={{ background: color }} aria-hidden>
           {mark}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-body font-medium text-text">{name}</h3>
+            <h3 className="caps">{name}</h3>
             {status}
           </div>
           <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{description}</p>

@@ -94,7 +94,7 @@ function Friends({ me }: { me: string }) {
                 {name(f)}
                 <button
                   onClick={() => window.confirm("Remove this friend?") && void actions.removeFriend(me, otherPilot(f, me)?.id ?? "")}
-                  className="rounded-full px-2 py-0.5 text-[12px] text-muted hover:bg-panel-3 hover:text-bad"
+                  className="rounded-sm px-2 py-0.5 text-[12px] text-muted hover:bg-panel-3 hover:text-bad"
                 >
                   Remove
                 </button>
@@ -110,7 +110,7 @@ function Friends({ me }: { me: string }) {
             {sent.map((f) => (
               <li key={f.addressee_id} className={row}>
                 {name(f)}
-                <button onClick={() => void actions.removeFriend(me, f.addressee_id)} className="rounded-full px-2 py-0.5 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+                <button onClick={() => void actions.removeFriend(me, f.addressee_id)} className="rounded-sm px-2 py-0.5 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
                   Cancel
                 </button>
               </li>
@@ -167,7 +167,7 @@ export function Community() {
   const { data: flights, isLoading } = useFlightList(tab, following, me);
   const { data: airports } = useAirports((flights ?? []).flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
   const routes = useMemo(
-    () => (flights ?? []).filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! })),
+    () => (flights ?? []).filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
     [flights],
   );
   const tabs: [Tab, string][] = [
@@ -183,7 +183,7 @@ export function Community() {
       {tab !== "pilots" && tab !== "friends" && <RoutesLayer key={tab} routes={routes} airports={airports} />}
       <PanelStack>
         <Panel eyebrow="Network" title="Community" subtitle="Your friends and the pilots you follow, the latest arrivals and the smoothest landings." className="min-h-0">
-          <div className="sticky top-0 z-10 flex gap-1 border-b border-line bg-panel/95 p-2 backdrop-blur">
+          <div className="sticky top-0 z-10 flex gap-1 border-b border-line bg-panel p-2">
             {tabs.map(([t, label]) => (
               <button
                 key={t}

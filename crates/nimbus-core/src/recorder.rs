@@ -132,6 +132,16 @@ pub struct FlightRecorder {
     was_airborne_ever: bool,
     /// After a flight ends, only movement (not running engines) starts the next one.
     require_movement: bool,
+    /// Start flights by themselves (engines on or moving). Off: only [`FlightRecorder::start_now`].
+    auto_start: bool,
+    /// With auto start: start as soon as the simulator sends a position, even cold and dark.
+    start_on_connect: bool,
+    /// End the flight by itself once parked after landing (brake set or engines off).
+    auto_end: bool,
+    /// End the flight when the aircraft is moved to another place (slew, teleport, new flight loaded).
+    end_on_teleport: bool,
+    /// Started by the pilot: not aborted for standing cold and dark at the gate.
+    manual: bool,
     out: Vec<RecorderOutput>,
 }
 
@@ -161,12 +171,60 @@ impl FlightRecorder {
             fuel_at_start: None,
             was_airborne_ever: false,
             require_movement: false,
+            auto_start: true,
+            start_on_connect: false,
+            auto_end: true,
+            end_on_teleport: true,
+            manual: false,
             out: Vec::new(),
         }
     }
 
     pub fn is_tracking(&self) -> bool {
         self.tracking
+    }
+
+    /// Whether flights start by themselves when the engines run or the aircraft moves.
+    pub fn set_auto_start(&mut self, on: bool) {
+        self.auto_start = on;
+    }
+
+    /// With auto start on: start right away when the simulator connects, even cold and dark.
+    pub fn set_start_on_connect(&mut self, on: bool) {
+        self.start_on_connect = on;
+    }
+
+    /// Whether a flight ends by itself once parked after landing.
+    pub fn set_auto_end(&mut self, on: bool) {
+        self.auto_end = on;
+    }
+
+    /// Whether moving the aircraft to another place ends the flight.
+    pub fn set_end_on_teleport(&mut self, on: bool) {
+        self.end_on_teleport = on;
+    }
+
+    /// Too far between two samples to have flown it: a slew, teleport or newly loaded flight.
+    fn is_teleport(&self, prev: &SimSample, cur: &SimSample) -> bool {
+        let d = distance_nm(prev.latitude, prev.longitude, cur.latitude, cur.longitude);
+        if d < 2.0 {
+            return false;
+        }
+        let dt_h = (cur.time - prev.time) as f64 / 3_600_000.0;
+        dt_h <= 0.0 || d / dt_h > self.opts.teleport_speed_kt
+    }
+
+    /// Start a flight now, at the latest sample (the pilot pressed Start).
+    /// Empty when a flight is already running or no sample has arrived yet.
+    pub fn start_now(&mut self) -> Vec<RecorderOutput> {
+        if self.tracking {
+            return Vec::new();
+        }
+        let Some(sample) = self.last.clone() else { return Vec::new() };
+        self.begin(&sample);
+        self.manual = true;
+        self.record_position(&sample);
+        std::mem::take(&mut self.out)
     }
 
     /// The current (or last finished) flight.
@@ -182,10 +240,14 @@ impl FlightRecorder {
         if sample.paused || !sample.latitude.is_finite() || !sample.longitude.is_finite() {
             return Vec::new();
         }
+        let just_started = !self.tracking;
         if !self.tracking {
             let moving = sample.ground_speed_kt > 3.0 || !sample.on_ground;
-            if moving || (sample.engines_running && !self.require_movement) {
+            let ready = sample.engines_running || self.start_on_connect;
+            if self.auto_start && (moving || (ready && !self.require_movement)) {
                 self.begin(&sample);
+                // Started at the gate before the engines run: wait for the pilot, like a manual start.
+                self.manual = self.start_on_connect;
             } else {
                 self.last = Some(sample);
                 return Vec::new();
@@ -193,6 +255,22 @@ impl FlightRecorder {
         }
 
         let prev = self.last.clone();
+        if self.end_on_teleport && !just_started && prev.as_ref().is_some_and(|p| self.is_teleport(p, &sample)) {
+            if self.pending_touchdown.is_some() {
+                self.finalize_touchdown();
+            }
+            let status = if self.summ().landing_at.is_some() { FlightStatus::Completed } else { FlightStatus::Aborted };
+            let ended_at = prev.as_ref().map_or(sample.time, |p| p.time);
+            self.end(status, ended_at);
+            if let Some(FlightEvent { data, .. }) = self.out.iter_mut().rev().find_map(|o| match o {
+                RecorderOutput::Event(e) if matches!(e.kind, FlightEventType::FlightCompleted | FlightEventType::FlightAborted) => Some(e),
+                _ => None,
+            }) {
+                data["reason"] = json!("teleport");
+            }
+            self.last = Some(sample);
+            return std::mem::take(&mut self.out);
+        }
         self.recent.push_back(sample.clone());
         while self.recent.front().is_some_and(|r| r.time < sample.time - 20_000) {
             self.recent.pop_front();
@@ -242,6 +320,7 @@ impl FlightRecorder {
 
     fn begin(&mut self, sample: &SimSample) {
         self.tracking = true;
+        self.manual = false;
         self.recent.clear();
         self.last_recorded = None;
         self.candidate_phase = None;
@@ -578,17 +657,21 @@ impl FlightRecorder {
             if stopped && (cur.parking_brake || !cur.engines_running) {
                 let since = *self.parked_since.get_or_insert(cur.time);
                 if cur.time - since >= self.opts.arrived_hold_ms {
-                    self.summ_mut().block_on_at = Some(since);
-                    self.set_phase(FlightPhase::Arrived, cur);
-                    self.emit(FlightEventType::BlockOn, cur, json!({}));
-                    self.end(FlightStatus::Completed, cur.time);
+                    if self.summ().phase != FlightPhase::Arrived {
+                        self.summ_mut().block_on_at = Some(since);
+                        self.set_phase(FlightPhase::Arrived, cur);
+                        self.emit(FlightEventType::BlockOn, cur, json!({}));
+                    }
+                    if self.auto_end {
+                        self.end(FlightStatus::Completed, cur.time);
+                    }
                 }
             } else {
                 self.parked_since = None;
             }
             return;
         }
-        if !self.was_airborne_ever && stopped && !cur.engines_running {
+        if !self.was_airborne_ever && !self.manual && stopped && !cur.engines_running {
             let since = *self.engine_off_since.get_or_insert(cur.time);
             if cur.time - since >= self.opts.abandon_hold_ms {
                 self.end(FlightStatus::Aborted, cur.time);

@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script>
+  </head>
+  <body>
+    <sdpi-item label="Print">
+      <sdpi-select setting="doc" default="phase">
+        <option value="phase">Papers for the current phase</option>
+        <optgroup label="Phase">
+          <option value="preflight">Preflight: OFP and loadsheet</option>
+          <option value="departure">Departure: ATIS and takeoff</option>
+          <option value="arrival">Arrival: ATIS and runway analysis</option>
+        </optgroup>
+        <optgroup label="One paper">
+          <option value="ofp">OFP summary</option>
+          <option value="loadsheet">Loadsheet</option>
+          <option value="dep-atis">Departure ATIS</option>
+          <option value="takeoff">Takeoff performance</option>
+          <option value="arr-atis">Arrival ATIS</option>
+          <option value="landing">Runway analysis</option>
+        </optgroup>
+        <option value="all">All papers</option>
+      </sdpi-select>
+    </sdpi-item>
+    <sdpi-item>
+      <p style="margin: 0; color: #969696; font-size: 9pt; line-height: 1.4">
+        From your latest SimBrief plan. Choose the receipt printer in Kronos Flight: Settings, Printer.
+      </p>
+    </sdpi-item>
+  </body>
+</html>

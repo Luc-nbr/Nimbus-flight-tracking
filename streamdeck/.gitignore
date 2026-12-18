@@ -1,0 +1,5 @@
+# Built by build.mjs / npm run pack
+dist/
+com.kronosflight.flight.sdPlugin/bin/
+com.kronosflight.flight.sdPlugin/imgs/
+com.kronosflight.flight.sdPlugin/logs/

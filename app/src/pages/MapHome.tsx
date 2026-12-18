@@ -1,17 +1,19 @@
-import { useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { FlightStatusBar } from "../components/FlightStatusBar";
 import { scheduleStatus } from "../lib/schedule";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { FlightCard } from "../components/FlightCard";
+import { FlightPapers } from "../components/FlightPapers";
 import { RouteProgress, cityOf, countryOf, shortCode } from "../components/FlightBits";
-import { Button, Empty, LandingRate, PhasePill, Spinner, Stat } from "../components/ui";
+import { Button, Empty, LandingRate, Spinner, Stat } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { DOWNLOAD_URL } from "../lib/supabase";
-import { formatDuration, formatNumber, pilotName } from "../lib/format";
+import { formatDuration, formatNumber } from "../lib/format";
 import { LayerBar } from "../components/LayerBar";
+import { StartFlightPanel } from "../components/StartFlight";
+import { NetworkPanel, TrafficPanel } from "../components/TrafficDetail";
 import { useLayers, useNetworkTraffic, type TrafficTarget } from "../lib/networks";
 import { AirportsLayer } from "../map/AirportsLayer";
 import { AirportFocus, NetworkLayer, OwnshipLayer, RoutesLayer, TrafficLayer, type RoutePair } from "../map/layers";
@@ -19,24 +21,24 @@ import { useAirports, useFlight, useLiveTraffic, usePilotFlights, usePositions }
 import { useFlightMedia } from "../lib/media";
 import { addScreenshotsToFlight, markHandled, screenshotKey, screenshotTarget, useNewScreenshots } from "../lib/screenshots";
 import { MediaGallery } from "../components/MediaGallery";
+import { PlanProcedures } from "../components/PlanProcedures";
+import { BlockTimes } from "../components/BlockTimes";
 import { useThumbnails } from "../components/ScreenshotPrompt";
 import { useQueryClient } from "@tanstack/react-query";
-import { hasTracker, tracker, useTrackerLog, useTrackerStatus, type TrackerStatus } from "../lib/tracker";
+import { hasTracker, tracker, useTrackerLog, useTrackerStatus, type FlightPlan, type TrackerStatus } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
 import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs } from "../lib/units";
-import { getPrefs } from "../lib/prefs";
+import { getPrefs, usePrefs } from "../lib/prefs";
 
-/** Home without a flight in progress: your own flights first, starting a flight below. */
+/** Home without a flight in progress: starting a flight first, your recent flights below. */
 function HomePanel({ status }: { status: TrackerStatus | null }) {
-  const navigate = useNavigate();
   const { session } = useAuth();
-  const [speed, setSpeed] = useState(20);
   const { data: flights, isLoading } = usePilotFlights(session?.user.id);
-  const recent = useMemo(() => (flights ?? []).slice(0, 8), [flights]);
+  const recent = useMemo(() => (flights ?? []).slice(0, 5), [flights]);
   const { data: airports } = useAirports(recent.flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
   const [hover, setHover] = useState<RoutePair | null>(null);
   const routes = useMemo(
-    () => recent.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! })),
+    () => recent.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
     [recent],
   );
   const total = flights?.length ?? 0;
@@ -46,7 +48,8 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
   return (
     <>
       <RoutesLayer routes={routes} airports={airports} highlight={hover} fit={false} />
-      <Panel eyebrow="Home" title="Your flights" subtitle={total ? `${total} ${total === 1 ? "flight" : "flights"} in your logbook` : undefined} className="min-h-0">
+      {!flying && <StartFlightPanel status={status} />}
+      <Panel eyebrow="Logbook" title="Your flights" subtitle={total ? `${total} ${total === 1 ? "flight" : "flights"} in your logbook` : undefined} width="w-[440px]" className="min-h-0">
         <div className="space-y-2">
           {flying && (
             <Link to={`/flights/${flying.id}`} className="tile flex items-center gap-3 px-4 py-3 ring-1 ring-accent/40 hover:bg-panel-3">
@@ -66,7 +69,7 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
           {isLoading ? (
             <Spinner />
           ) : recent.length === 0 ? (
-            <Empty title="No flights yet">Start MSFS or X-Plane with Kronos Flight open, or fly the demo flight below.</Empty>
+            <Empty title="No flights yet">Your flights appear here once you have flown one.</Empty>
           ) : (
             recent.map((f) => (
               <FlightCard
@@ -82,50 +85,6 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
               All {total} flights →
             </Link>
           )}
-
-          <div className="tile mt-2 space-y-3 p-4">
-            <div className="text-body">
-              {status?.sim ? (
-                <>
-                  Connected to <span className="font-medium text-good">{status.simDescription}</span>
-                  <span className="mt-0.5 block text-[12px] text-muted">Your flight starts by itself when you start the engines or taxi.</span>
-                </>
-              ) : (
-                <>
-                  Start a new flight
-                  <span className="mt-0.5 block text-[12px] text-muted">
-                    {hasTracker ? "Start MSFS 2020 / 2024 or X-Plane 11 / 12; Kronos Flight picks it up automatically." : "Install the desktop app to track flights from your simulator."}
-                  </span>
-                </>
-              )}
-            </div>
-            {!hasTracker ? (
-              <div className="flex gap-2">
-                <a href={DOWNLOAD_URL} className="display inline-flex h-9 flex-1 items-center justify-center rounded-md bg-accent px-4 text-[13px] text-accent-ink hover:bg-accent-strong">
-                  Download the desktop app
-                </a>
-                <Button variant="secondary" onClick={() => navigate("/plan")}>
-                  Plan a flight
-                </Button>
-              </div>
-            ) : (
-            <div className="flex gap-2">
-              <Button className="flex-1" onClick={() => navigate("/plan")}>
-                Plan a flight
-              </Button>
-              <Button variant="secondary" disabled={!hasTracker || Boolean(status?.flight)} onClick={() => void tracker.startDemo(speed)}>
-                Demo
-              </Button>
-              <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="rounded-md bg-panel-3 px-2 text-[12px]" title="Demo speed" disabled={!hasTracker}>
-                {[1, 10, 20, 50].map((x) => (
-                  <option key={x} value={x}>
-                    {x}x
-                  </option>
-                ))}
-              </select>
-            </div>
-            )}
-          </div>
         </div>
       </Panel>
     </>
@@ -180,8 +139,8 @@ function NewScreenshots({ flightId }: { flightId: string }) {
   );
 }
 
-/** No plan on the flight in progress: pull the latest SimBrief plan onto it. */
-function SimbriefImport() {
+/** The flight plan of the flight in progress: link your latest SimBrief plan, or replace it. */
+function SimbriefLink({ plan }: { plan: FlightPlan | null }) {
   const { profile } = useAuth();
   const username = profile?.simbrief_username;
   const [state, setState] = useState<{ busy: boolean; message: string | null }>({ busy: false, message: null });
@@ -195,23 +154,115 @@ function SimbriefImport() {
       setState({ busy: false, message: String(e) });
     }
   };
+  const action = username ? (
+    <button onClick={() => void run()} disabled={state.busy} className="shrink-0 text-accent hover:underline disabled:opacity-50">
+      {state.busy ? "Linking…" : plan ? "Use latest SimBrief plan" : "Link SimBrief plan"}
+    </button>
+  ) : (
+    <Link to="/settings/connections" className="shrink-0 text-accent hover:underline">
+      Set up SimBrief
+    </Link>
+  );
+  if (!plan) {
+    return (
+      <div className="tile flex items-center justify-between gap-3 px-3 py-2.5 text-[12px]">
+        <span className="min-w-0 text-muted">{state.message ?? "No flight plan linked yet"}</span>
+        {action}
+      </div>
+    );
+  }
   return (
-    <div className="tile flex items-center justify-between gap-3 px-3 py-2 text-[12px]">
-      <span className="min-w-0 text-muted">{state.message ?? "No flight plan yet"}</span>
-      {username ? (
-        <button onClick={() => void run()} disabled={state.busy} className="shrink-0 text-accent hover:underline disabled:opacity-50">
-          {state.busy ? "Importing…" : "Import from SimBrief"}
-        </button>
-      ) : (
-        <Link to="/settings/connections" className="shrink-0 text-accent hover:underline">
-          Set up SimBrief
-        </Link>
-      )}
+    <div className="tile px-3 py-2 text-[12px]">
+      <div className="flex items-baseline justify-between gap-2 text-muted">
+        <span>
+          Flight plan · <span className="code text-text">{plan.origin}</span> → <span className="code text-text">{plan.destination}</span>
+          {plan.cruiseAltitudeFt ? <span className="tabular"> · FL{Math.round(plan.cruiseAltitudeFt / 100)}</span> : null}
+        </span>
+        {action}
+      </div>
+      {plan.route && <div className="selectable mt-1 line-clamp-2 font-mono">{plan.route}</div>}
+      {state.message && <div className="mt-1 text-bad">{state.message}</div>}
     </div>
   );
 }
 
-function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStatus; follow: boolean; setFollow: (v: boolean) => void }) {
+const HOLD_MS = 1200;
+
+/**
+ * End the flight in progress: hold the button (it fills up) so a stray click
+ * can't end a long flight. Settings → Preferences can make it a single click.
+ */
+function EndFlightButton({ landed }: { landed: boolean }) {
+  const { endWithClick } = usePrefs();
+  const [error, setError] = useState<string | null>(null);
+  const [holding, setHolding] = useState(false);
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (timer.current) window.clearTimeout(timer.current);
+  }, []);
+  if (!hasTracker) return null;
+  const end = async () => {
+    setHolding(false);
+    try {
+      await tracker.endFlight();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  const start = () => {
+    if (endWithClick) return;
+    setHolding(true);
+    timer.current = window.setTimeout(() => void end(), HOLD_MS);
+  };
+  const cancel = () => {
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = null;
+    setHolding(false);
+  };
+  const label = landed ? "End flight" : "End flight (not landed: saved as aborted)";
+  return (
+    <div className="space-y-1">
+      <button
+        onClick={endWithClick ? () => void end() : undefined}
+        onPointerDown={start}
+        onPointerUp={cancel}
+        onPointerLeave={cancel}
+        onKeyDown={(e) => {
+          if ((e.key === " " || e.key === "Enter") && !e.repeat && !endWithClick) {
+            e.preventDefault();
+            start();
+          }
+        }}
+        onKeyUp={cancel}
+        aria-label={endWithClick ? label : `Hold to ${label.toLowerCase()}`}
+        className="press relative h-9 w-full select-none overflow-hidden rounded-md border border-bad/40 bg-bad/10 text-[12px] font-medium text-bad hover:bg-bad/15"
+      >
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-0 bg-bad/30"
+          style={{ width: holding ? "100%" : "0%", transition: holding ? `width ${HOLD_MS}ms linear` : "width 150ms ease-out" }}
+        />
+        <span className="relative">{endWithClick ? label : holding ? "Keep holding…" : `Hold to ${label.toLowerCase()}`}</span>
+      </button>
+      {error && <div className="text-[12px] text-bad">{error}</div>}
+    </div>
+  );
+}
+
+/** The simulator went away mid-flight: the flight waits for it. */
+function PausedNotice({ since }: { since: number }) {
+  const mins = Math.max(0, Math.round((Date.now() - since) / 60_000));
+  return (
+    <div role="status" className="tile border-warn/40 bg-warn/10 px-3 py-2.5 text-[12px]">
+      <div className="font-medium text-warn">Flight paused · simulator closed {mins ? `${mins} min ago` : "just now"}</div>
+      <p className="mt-0.5 text-muted">
+        Start the simulator and load this flight where you left it; tracking carries on by itself. Somewhere else, the flight ends where it was.
+      </p>
+    </div>
+  );
+}
+
+export function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStatus; follow: boolean; setFollow: (v: boolean) => void }) {
   const f = status.flight!;
   const s = f.summary;
   const x = f.sample;
@@ -245,7 +296,7 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
   const banner = useFlightBanner({ registration, aircraft: status.aircraft?.title, screenshot: media.find((m) => m.id === row?.banner_media_id) });
   return (
     <Panel
-      eyebrow={<>Live · {status.simDescription}</>}
+      eyebrow={f.pausedAt ? <>Paused · waiting for the simulator</> : <>Live · {status.simDescription}</>}
       title={plan?.flightNumber || plan?.callsign || status.aircraft?.callsign || "Current flight"}
       titleClassName="text-highlight"
       subtitle={[registration, status.aircraft?.title ?? "Unknown aircraft"].filter(Boolean).join(" · ")}
@@ -299,6 +350,7 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
           </div>
         ) : (
         <>
+        {f.pausedAt && <PausedNotice since={f.pausedAt} />}
         <div className="tile px-4 py-4">
           <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5">
             <span className="code text-h2">{shortCode(f.departure, airports) ?? "····"}</span>
@@ -332,6 +384,12 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
             </span>
           </div>
         </div>
+        {s && <BlockTimes summary={s} plan={plan} sample={x} destination={dest ? airports?.get(dest) : null} />}
+        {plan && (
+          <div className="tile px-3 py-2.5">
+            <PlanProcedures plan={plan} />
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-2">
           <Stat label="Altitude" value={`${fmtAlt(x?.altitudeFt)}`} />
           <Stat label="Ground speed" value={`${fmtSpeed(x?.groundSpeedKt)}`} />
@@ -348,19 +406,10 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
             </span>
           </div>
         )}
-        {!plan ? (
-          <SimbriefImport />
-        ) : plan.route ? (
-          <div className="tile px-3 py-2 text-[12px]">
-            <div className="flex items-baseline justify-between gap-2 text-muted">
-              <span>Flight plan (SimBrief)</span>
-              {plan.cruiseAltitudeFt ? <span className="tabular">FL{Math.round(plan.cruiseAltitudeFt / 100)}</span> : null}
-            </div>
-            <div className="selectable mt-1 line-clamp-2 font-mono">{plan.route}</div>
-          </div>
-        ) : null}
-        <div className="flex items-center justify-between px-1 text-[12px] text-muted">
-          <span>{status.pendingUploads > 2 ? `${status.pendingUploads} updates waiting to upload` : "Live on the map"}</span>
+        <SimbriefLink plan={plan} />
+        {plan && !status.demoRunning && <FlightPapers phase={s?.phase} compact />}
+        <div className="flex items-center justify-between gap-3 px-1 text-[12px] text-muted">
+          <span>{status.pendingUploads > 2 ? `${status.pendingUploads} updates waiting to upload` : f.pausedAt ? "Paused" : "Live on the map"}</span>
           <button onClick={() => setFollow(!follow)} aria-pressed={follow} className={`cursor-pointer ${follow ? "text-accent" : "hover:text-text"}`}>
             {follow ? "Following" : "Chase cam"}
           </button>
@@ -370,6 +419,7 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
             </button>
           )}
         </div>
+        {!status.demoRunning && <EndFlightButton landed={Boolean(s?.landingAt)} />}
         </>
         )}
       </div>
@@ -377,58 +427,11 @@ function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStat
   );
 }
 
-function TrafficPanel({ id, onClose }: { id: string; onClose: () => void }) {
-  const { data } = useLiveTraffic();
-  const f = data?.find((x) => x.id === id);
-  if (!f) return null;
-  return (
-    <Panel eyebrow="Traffic · Kronos Flight" title={f.callsign || f.flight_number || pilotName(f.pilot)} subtitle={`${f.departure_icao ?? "????"} → ${f.planned_arrival_icao ?? "…"}`} onClose={onClose}>
-      <div className="space-y-3 p-4">
-        <div className="flex items-center justify-between text-body">
-          {f.pilot ? (
-            <Link to={`/pilots/${f.pilot.username}`} className="text-accent hover:underline">
-              {pilotName(f.pilot)}
-            </Link>
-          ) : (
-            <span />
-          )}
-          <PhasePill phase={f.phase} live />
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <Stat label="Altitude" value={`${fmtAlt(f.altitude_ft)}`} />
-          <Stat label="GS" value={`${fmtSpeed(f.ground_speed_kt)}`} />
-          <Stat label="Aircraft" value={f.aircraft_icao ?? "?"} />
-        </div>
-        <Link to={`/flights/${f.id}`} className="block text-center text-body text-accent hover:underline">
-          Open flight →
-        </Link>
-      </div>
-    </Panel>
-  );
-}
-
-const SOURCE_NAME: Record<TrafficTarget["source"], string> = { vatsim: "VATSIM", ivao: "IVAO", ai: "Sim AI traffic" };
-
-function NetworkPanel({ t, onClose }: { t: TrafficTarget; onClose: () => void }) {
-  return (
-    <Panel eyebrow={`Traffic · ${SOURCE_NAME[t.source]}`} title={t.callsign} subtitle={`${t.departure ?? "····"} › ${t.arrival ?? "····"}`} onClose={onClose}>
-      <div className="space-y-3 p-4">
-        {t.pilotName && <div className="text-body text-muted">{t.pilotName}</div>}
-        <div className="grid grid-cols-3 gap-2">
-          <Stat label="Altitude" value={`${fmtAlt(t.altitudeFt)}`} />
-          <Stat label="GS" value={`${fmtSpeed(t.groundSpeedKt)}`} />
-          <Stat label="Type" value={t.aircraft ?? "?"} />
-        </div>
-      </div>
-    </Panel>
-  );
-}
-
-function LogPanel() {
+export function LogPanel() {
   const lines = useTrackerLog(6);
   if (!lines.length) return null;
   return (
-    <div className="pointer-events-auto w-[384px] rounded-xl border border-hair bg-panel/90 px-3 py-2 text-[12px] text-muted backdrop-blur">
+    <div className="pointer-events-auto w-[384px] rounded-xl border border-edge bg-panel px-3 py-2 text-[12px] text-muted">
       {lines.map((l) => (
         <div key={`${l.time}-${l.message}`} className="truncate">
           <span className="tabular mr-2 opacity-60">{fmtClock(l.time)}</span>
@@ -476,6 +479,12 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
     setSelected(null);
     setSelectedNet(t);
   };
+  // The open panel follows the feed: the latest data for the selected aircraft.
+  const liveNet = useMemo(() => {
+    if (!selectedNet) return null;
+    const pool = selectedNet.source === "vatsim" ? vatsim.data : selectedNet.source === "ivao" ? ivao.data : aiTargets;
+    return pool?.find((t) => t.id === selectedNet.id) ?? selectedNet;
+  }, [selectedNet, vatsim.data, ivao.data, aiTargets]);
 
   return (
     <>
@@ -515,11 +524,11 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
       <PanelStack>
         {status?.flight ? <CurrentFlightPanel status={status} follow={follow} setFollow={setFollow} /> : <HomePanel status={status} />}
         {selected && selected !== ownId && <TrafficPanel id={selected} onClose={() => setSelected(null)} />}
-        {selectedNet && <NetworkPanel t={selectedNet} onClose={() => setSelectedNet(null)} />}
+        {liveNet && <NetworkPanel key={liveNet.id} t={liveNet} onClose={() => setSelectedNet(null)} />}
         <div className="mt-auto space-y-2 max-md:hidden">
           <LogPanel />
           <div
-            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-hair bg-panel/90 px-3 py-1 text-[12px] backdrop-blur-md"
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-sm border border-edge bg-panel px-3 py-1 text-[12px]"
             role="status"
             aria-live="polite"
           >
@@ -534,7 +543,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
         </div>
       </PanelStack>
       {status?.sample && !status.flight && (
-        <div className="pointer-events-none absolute bottom-4 right-16 z-10 max-md:hidden rounded-xl border border-hair bg-panel/90 px-3 py-2 text-[12px] backdrop-blur-md">
+        <div className="pointer-events-none absolute bottom-4 right-16 z-10 max-md:hidden rounded-xl border border-edge bg-panel px-3 py-2 text-[12px]">
           <div className="text-muted">{status.aircraft?.title ?? "Aircraft"}</div>
           <div className="tabular">
             {fmtAlt(status.sample.altitudeFt)} · {fmtSpeed(status.sample.groundSpeedKt)} · {status.sample.onGround ? "on ground" : "airborne"}

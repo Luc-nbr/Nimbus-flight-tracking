@@ -204,7 +204,7 @@ export function Stats() {
     return order.map((g) => [g, m.get(g) ?? 0] as [string, number]);
   }, [done]);
 
-  const routes = useMemo(() => done.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! })), [done]);
+  const routes = useMemo(() => done.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })), [done]);
 
   const exportCsv = async () => {
     const csv = [CSV_COLUMNS.join(","), ...flights.map((f) => CSV_COLUMNS.map((c) => cell(f[c])).join(","))].join("\n");
@@ -260,7 +260,7 @@ export function Stats() {
                 <Section title="Countries" aside={`${countries.length} visited`}>
                   <ul className="tile flex flex-wrap gap-1.5 px-3 py-3">
                     {countries.map(([c, n]) => (
-                      <li key={c} className="flex items-center gap-1.5 rounded-full bg-panel-3 px-2.5 py-1 text-[12px]" title={`${countryName(c)}: ${n} ${n === 1 ? "visit" : "visits"}`}>
+                      <li key={c} className="flex items-center gap-1.5 rounded-sm bg-panel-3 px-2.5 py-1 text-[12px]" title={`${countryName(c)}: ${n} ${n === 1 ? "visit" : "visits"}`}>
                         <Flag code={c} />
                         {countryName(c)}
                       </li>

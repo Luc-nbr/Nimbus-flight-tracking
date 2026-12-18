@@ -47,6 +47,27 @@ pub struct TrackerSettings {
     pub screenshot_detection: bool,
     /// Extra folders to look in, besides the ones found automatically.
     pub screenshot_folders: Vec<String>,
+    /// Start a flight by itself when the engines start or the aircraft moves.
+    /// Off: only the pilot's Start button starts one.
+    pub auto_start: bool,
+    /// With auto start: start as soon as the simulator is in a flight, even cold and dark.
+    pub start_on_connect: bool,
+    /// End the flight by itself once parked after landing.
+    pub auto_end: bool,
+    /// End the flight when the aircraft is moved to another place.
+    pub end_on_teleport: bool,
+    /// Keep the flight when the simulator closes or crashes; it carries on
+    /// when the same flight is loaded again.
+    pub pause_on_disconnect: bool,
+}
+
+impl TrackerSettings {
+    fn apply(&self, r: &mut FlightRecorder) {
+        r.set_auto_start(self.auto_start);
+        r.set_start_on_connect(self.start_on_connect);
+        r.set_auto_end(self.auto_end);
+        r.set_end_on_teleport(self.end_on_teleport);
+    }
 }
 
 impl Default for TrackerSettings {
@@ -61,6 +82,11 @@ impl Default for TrackerSettings {
             simbrief_username: None,
             screenshot_detection: true,
             screenshot_folders: Vec::new(),
+            auto_start: true,
+            start_on_connect: false,
+            auto_end: true,
+            end_on_teleport: true,
+            pause_on_disconnect: true,
         }
     }
 }
@@ -74,6 +100,9 @@ pub struct CurrentFlight {
     pub departure: Option<String>,
     pub arrival: Option<String>,
     pub plan: Option<FlightPlan>,
+    /// Unix ms when the simulator went away with this flight still running;
+    /// it carries on when the same flight is loaded again.
+    pub paused_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -113,6 +142,8 @@ enum Command {
     StartDemo(f64, Option<(replay::Airport, replay::Airport)>),
     StopDemo,
     ImportPlan(FlightPlan, oneshot::Sender<PlanImport>),
+    StartFlight(oneshot::Sender<Result<(), String>>),
+    EndFlight(oneshot::Sender<Result<(), String>>),
     Shutdown(oneshot::Sender<bool>),
 }
 
@@ -132,6 +163,7 @@ pub struct Tracker {
     cmd: mpsc::Sender<Command>,
     status: watch::Receiver<TrackerStatus>,
     logs: broadcast::Sender<LogLine>,
+    samples: broadcast::Sender<(SimName, SimSample)>,
     pub auth: Arc<Auth>,
 }
 
@@ -143,11 +175,14 @@ impl Tracker {
         let (cmd_tx, cmd_rx) = mpsc::channel(32);
         let (status_tx, status_rx) = watch::channel(TrackerStatus::default());
         let (log_tx, _) = broadcast::channel(256);
+        let (sample_tx, _) = broadcast::channel(256);
         let queue_path = data_dir.map(|d| {
             let _ = std::fs::create_dir_all(&d);
             d.join("upload-queue.json")
         });
         let (uploader, notices) = Uploader::new(queue_path, Arc::clone(&auth));
+        let mut recorder = FlightRecorder::default();
+        settings.apply(&mut recorder);
         let runtime = Runtime {
             settings,
             backend,
@@ -156,7 +191,8 @@ impl Tracker {
             notices,
             status: status_tx,
             logs: log_tx.clone(),
-            recorder: FlightRecorder::default(),
+            samples: sample_tx.clone(),
+            recorder,
             active_sim: None,
             sim_description: None,
             aircraft: None,
@@ -172,7 +208,7 @@ impl Tracker {
             armed_plan: None,
         };
         tokio::spawn(runtime.run(cmd_rx));
-        Self { cmd: cmd_tx, status: status_rx, logs: log_tx, auth }
+        Self { cmd: cmd_tx, status: status_rx, logs: log_tx, samples: sample_tx, auth }
     }
 
     pub fn status(&self) -> TrackerStatus {
@@ -185,6 +221,12 @@ impl Tracker {
 
     pub fn subscribe_logs(&self) -> broadcast::Receiver<LogLine> {
         self.logs.subscribe()
+    }
+
+    /// Every sample from the active simulator, as it arrives (the status only
+    /// carries the latest one, twice a second).
+    pub fn subscribe_samples(&self) -> broadcast::Receiver<(SimName, SimSample)> {
+        self.samples.subscribe()
     }
 
     pub async fn set_settings(&self, s: TrackerSettings) {
@@ -215,6 +257,20 @@ impl Tracker {
         let _ = self.cmd.send(Command::StopDemo).await;
     }
 
+    /// Start a flight now (the pilot pressed Start), at the aircraft's current position.
+    pub async fn start_flight(&self) -> Result<(), String> {
+        let (tx, rx) = oneshot::channel();
+        self.cmd.send(Command::StartFlight(tx)).await.map_err(|_| "The tracker is not running.".to_string())?;
+        rx.await.unwrap_or_else(|_| Err("The tracker is not running.".into()))
+    }
+
+    /// End the flight in progress now: completed when it has landed, else aborted.
+    pub async fn end_flight(&self) -> Result<(), String> {
+        let (tx, rx) = oneshot::channel();
+        self.cmd.send(Command::EndFlight(tx)).await.map_err(|_| "The tracker is not running.".to_string())?;
+        rx.await.unwrap_or_else(|_| Err("The tracker is not running.".into()))
+    }
+
     /// Close the current flight and wait (up to 15 s) for uploads to finish.
     /// Returns false when some uploads are still queued (they are kept on disk).
     pub async fn shutdown(&self) -> bool {
@@ -234,6 +290,7 @@ struct Runtime {
     notices: mpsc::UnboundedReceiver<UploadNotice>,
     status: watch::Sender<TrackerStatus>,
     logs: broadcast::Sender<LogLine>,
+    samples: broadcast::Sender<(SimName, SimSample)>,
     recorder: FlightRecorder,
     active_sim: Option<SimName>,
     sim_description: Option<String>,
@@ -321,6 +378,7 @@ impl Runtime {
                         let sims_changed = s.sim != self.settings.sim || s.xplane_host != self.settings.xplane_host
                             || s.xplane_port != self.settings.xplane_port || s.msfs_host != self.settings.msfs_host
                             || s.msfs_port != self.settings.msfs_port;
+                        s.apply(&mut self.recorder);
                         self.settings = s;
                         if sims_changed && self.active_sim != Some(SimName::Replay) {
                             self.disconnect_active(now_ms(), "Simulator settings changed").await;
@@ -348,6 +406,35 @@ impl Runtime {
                     }
                     Command::ImportPlan(plan, reply) => {
                         let _ = reply.send(self.import_plan(plan).await);
+                    }
+                    Command::StartFlight(reply) => {
+                        let r = if self.active_sim.is_none() {
+                            Err("Start your simulator first.".to_string())
+                        } else if self.recorder.is_tracking() {
+                            Err("A flight is already running.".to_string())
+                        } else {
+                            let out = self.recorder.start_now();
+                            if out.is_empty() {
+                                Err("Waiting for data from the simulator; try again in a moment.".to_string())
+                            } else {
+                                self.handle_outputs(out).await;
+                                self.log("Flight started by hand.");
+                                self.publish().await;
+                                Ok(())
+                            }
+                        };
+                        let _ = reply.send(r);
+                    }
+                    Command::EndFlight(reply) => {
+                        let r = if self.recorder.is_tracking() {
+                            let out = self.recorder.finish(now_ms());
+                            self.handle_outputs(out).await;
+                            self.publish().await;
+                            Ok(())
+                        } else {
+                            Err("No flight is running.".to_string())
+                        };
+                        let _ = reply.send(r);
                     }
                     Command::Shutdown(done) => {
                         self.sims_cancel.cancel();
@@ -384,6 +471,20 @@ impl Runtime {
         self.handle_outputs(out).await;
     }
 
+    /// The simulator went away mid-flight: keep the flight, wait for it to come back.
+    async fn pause_active(&mut self, reason: &str) {
+        self.active_sim = None;
+        self.ai_traffic.clear();
+        self.ai_traffic_at = None;
+        self.say_intentions = None;
+        self.sim_description = None;
+        self.flush_positions().await;
+        if let Some(f) = self.flight.as_mut() {
+            f.paused_at = Some(now_ms());
+        }
+        self.log(format!("Disconnected: {reason}. Flight paused: load it again in the simulator and it carries on."));
+    }
+
     async fn on_sim(&mut self, m: SimMessage, sim_tx: &mpsc::Sender<SimMessage>) {
         match m {
             SimMessage::Connected { sim, description } => {
@@ -395,7 +496,11 @@ impl Runtime {
             }
             SimMessage::Disconnected { sim, reason } => {
                 if self.active_sim == Some(sim) {
-                    self.disconnect_active(now_ms(), &reason).await;
+                    if self.settings.pause_on_disconnect && sim != SimName::Replay && self.recorder.is_tracking() {
+                        self.pause_active(&reason).await;
+                    } else {
+                        self.disconnect_active(now_ms(), &reason).await;
+                    }
                     self.aircraft = None;
                     if sim == SimName::Replay {
                         self.demo_cancel = None;
@@ -435,6 +540,10 @@ impl Runtime {
                 }
                 if self.active_sim != Some(sim) {
                     return;
+                }
+                let _ = self.samples.send((sim, sample.clone()));
+                if self.flight.as_mut().and_then(|f| f.paused_at.take()).is_some() {
+                    self.log("Simulator back: the paused flight carries on (it ends by itself if you are somewhere else now).");
                 }
                 let out = self.recorder.update(sample.clone());
                 self.handle_outputs(out).await;

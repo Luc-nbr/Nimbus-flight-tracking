@@ -33,7 +33,7 @@ export function PasswordRecoveryDialog() {
   };
   return (
     <div className="absolute inset-0 z-50 grid place-items-center bg-bg/70 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Choose a new password">
-      <form onSubmit={(e) => void save(e)} className="w-full max-w-sm space-y-3 rounded-2xl border border-line bg-panel p-6 shadow-2xl">
+      <form onSubmit={(e) => void save(e)} className="w-full max-w-sm space-y-3 rounded-2xl border border-line bg-panel p-6">
         <h2 className="text-h3 font-semibold">Choose a new password</h2>
         <p className="text-body text-muted">You opened a reset link. Pick a new password for your account.</p>
         <Field label="New password">
@@ -192,7 +192,7 @@ export function PilotNameDialog() {
 
   return (
     <div className="fade-enter absolute inset-0 z-50 grid place-items-center bg-bg/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Choose your pilot name">
-      <form onSubmit={(e) => void save(e)} className="pop-enter w-full max-w-sm space-y-3 rounded-2xl border border-line bg-panel p-6 shadow-2xl">
+      <form onSubmit={(e) => void save(e)} className="pop-enter w-full max-w-sm space-y-3 rounded-2xl border border-line bg-panel p-6">
         {profile.avatar_url && <img src={profile.avatar_url} alt="" className="h-12 w-12 rounded-full object-cover" referrerPolicy="no-referrer" />}
         <h2 className="text-h3 font-semibold">Welcome{profile.display_name ? `, ${profile.display_name}` : ""}</h2>
         <p className="text-body text-muted">Choose your pilot name. Other pilots see it on the live map, in the community and on your profile. You can change it later in Settings.</p>
@@ -220,7 +220,7 @@ export function SignInMethods() {
     <div className="flex flex-wrap items-center gap-2 text-[12px]">
       <span className="text-muted">Sign in with</span>
       {providers.map((p) => (
-        <span key={p} className="rounded-full bg-panel-3 px-2.5 py-0.5 text-text">
+        <span key={p} className="rounded-sm bg-panel-3 px-2.5 py-0.5 text-text">
           {PROVIDER_LABEL[p] ?? p}
         </span>
       ))}

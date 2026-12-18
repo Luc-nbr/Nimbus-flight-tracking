@@ -15,6 +15,75 @@ interface Row {
 /** Zoom from which each airport size is loaded: the further out, the fewer and bigger. */
 export const AIRPORT_MIN_ZOOM = { large_airport: 2, medium_airport: 5.5, small_airport: 8 } as const;
 
+// Large and medium airports (a few thousand) are loaded once and kept on this
+// device for a week, so they are on the map at once at every zoom. Small
+// fields are loaded per 2° cell when zoomed in, and kept for the session.
+const BIG_KEY = "kronos.airports.big.v1";
+const BIG_MAX_AGE = 7 * 24 * 3600_000;
+const CELL = 2;
+let bigRows: Row[] | null = null;
+let bigLoading: Promise<Row[]> | null = null;
+const smallCells = new Map<string, Row[] | Promise<Row[]>>();
+
+function loadBig(): Promise<Row[]> {
+  if (bigRows) return Promise.resolve(bigRows);
+  return (bigLoading ??= (async () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(BIG_KEY) ?? "null") as { at: number; rows: [string, string, number, number][] } | null;
+      if (saved && Date.now() - saved.at < BIG_MAX_AGE && saved.rows.length) {
+        bigRows = saved.rows.map(([ident, type, latitude, longitude]) => ({ ident, type, latitude, longitude }));
+        return bigRows;
+      }
+    } catch {
+      /* no or broken copy: load it */
+    }
+    const rows: Row[] = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase
+        .from("airports")
+        .select("ident, type, latitude, longitude")
+        .in("type", ["large_airport", "medium_airport"])
+        .order("ident")
+        .range(from, from + 999);
+      if (error) break;
+      rows.push(...((data as Row[]) ?? []));
+      if (!data || data.length < 1000) break;
+    }
+    if (rows.length) {
+      bigRows = rows;
+      try {
+        localStorage.setItem(BIG_KEY, JSON.stringify({ at: Date.now(), rows: rows.map((r) => [r.ident, r.type, r.latitude, r.longitude]) }));
+      } catch {
+        /* storage full: keep it in memory */
+      }
+    }
+    bigLoading = null;
+    return rows;
+  })());
+}
+
+function loadCell(x: number, y: number): Row[] | Promise<Row[]> {
+  const key = `${x},${y}`;
+  const have = smallCells.get(key);
+  if (have) return have;
+  const p = (async () => {
+    const { data } = await supabase
+      .from("airports")
+      .select("ident, type, latitude, longitude")
+      .eq("type", "small_airport")
+      .gte("latitude", y * CELL)
+      .lt("latitude", (y + 1) * CELL)
+      .gte("longitude", x * CELL)
+      .lt("longitude", (x + 1) * CELL)
+      .limit(2000);
+    const rows = (data as Row[]) ?? [];
+    smallCells.set(key, rows);
+    return rows;
+  })();
+  smallCells.set(key, p);
+  return p;
+}
+
 /**
  * Airports in view, scaled to the zoom and to their size: zoomed out only the
  * large airports (which also give way to each other), medium fields from zoom
@@ -25,31 +94,27 @@ export function AirportsLayer() {
   const navigate = useNavigate();
   const [rows, setRows] = useState<Row[]>([]);
 
+  // Start loading the big airports before the map is even ready.
+  useEffect(() => void loadBig(), []);
   useEffect(() => {
     if (!map) return;
     let seq = 0;
     const load = async () => {
-      const z = map.getZoom();
-      const types = Object.entries(AIRPORT_MIN_ZOOM)
-        .filter(([, min]) => z >= min)
-        .map(([type]) => type);
-      if (!types.length) {
-        setRows([]);
-        return;
-      }
-      const b = map.getBounds();
       const mine = ++seq;
-      const { data } = await supabase
-        .from("airports")
-        .select("ident, type, latitude, longitude")
-        .gte("latitude", b.getSouth())
-        .lte("latitude", b.getNorth())
-        .gte("longitude", b.getWest())
-        .lte("longitude", b.getEast())
-        .in("type", types)
-        .order("type")
-        .limit(1500);
-      if (mine === seq) setRows((data as Row[]) ?? []);
+      const z = map.getZoom();
+      const big = (bigRows ?? (await loadBig())).filter((r) => (r.type === "large_airport" ? z >= AIRPORT_MIN_ZOOM.large_airport : z >= AIRPORT_MIN_ZOOM.medium_airport));
+      let small: Row[] = [];
+      if (z >= AIRPORT_MIN_ZOOM.small_airport) {
+        const b = map.getBounds();
+        const cells: (Row[] | Promise<Row[]>)[] = [];
+        for (let x = Math.floor(b.getWest() / CELL); x <= Math.floor(b.getEast() / CELL); x++)
+          for (let y = Math.floor(b.getSouth() / CELL); y <= Math.floor(b.getNorth() / CELL); y++) if (cells.length < 24) cells.push(loadCell(x, y));
+        // Cells already loaded show at once; new ones follow.
+        small = cells.filter((c): c is Row[] => Array.isArray(c)).flat();
+        if (mine === seq) setRows([...big, ...small]);
+        if (cells.some((c) => !Array.isArray(c))) small = (await Promise.all(cells)).flat();
+      }
+      if (mine === seq) setRows([...big, ...small]);
     };
     void load();
     map.on("moveend", load);
@@ -85,11 +150,13 @@ export function AirportsLayer() {
             ["linear"],
             ["zoom"],
             2,
-            ["match", ["get", "rank"], 0, 0.42, 1, 0.32, 0.26],
-            6,
-            ["match", ["get", "rank"], 0, 0.75, 1, 0.55, 0.4],
-            10,
-            ["match", ["get", "rank"], 0, 1.1, 1, 0.9, 0.7],
+            ["match", ["get", "rank"], 0, 0.45, 1, 0.34, 0.28],
+            5,
+            ["match", ["get", "rank"], 0, 0.85, 1, 0.62, 0.45],
+            8,
+            ["match", ["get", "rank"], 0, 1.25, 1, 1.0, 0.75],
+            11,
+            ["match", ["get", "rank"], 0, 1.6, 1, 1.35, 1.05],
           ],
           // Markers give way instead of piling up; bigger airports win the space.
           "icon-allow-overlap": false,

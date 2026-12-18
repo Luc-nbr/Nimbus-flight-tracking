@@ -59,7 +59,7 @@ export function Leaderboard({ scope, teamId = null, me }: { scope: "friends" | "
             key={p}
             onClick={() => setPeriod(p)}
             aria-pressed={period === p}
-            className={`rounded-full px-2.5 py-0.5 text-[12px] ${period === p ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
+            className={`rounded-sm px-2.5 py-0.5 text-[12px] ${period === p ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
           >
             {label}
           </button>

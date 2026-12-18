@@ -1,0 +1,89 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Name": "Kronos Flight",
+  "Author": "Kronos Flight",
+  "Description": "Print your flight papers from SimBrief on a receipt printer, reload your plan and start your flight with Kronos Flight.",
+  "URL": "https://kronosflight.nl",
+  "Version": "1.0.0.0",
+  "UUID": "com.kronosflight.flight",
+  "Icon": "imgs/plugin",
+  "Category": "Kronos Flight",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Nodejs": {
+    "Version": "24"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "Actions": [
+    {
+      "Name": "Print flight papers",
+      "UUID": "com.kronosflight.flight.print",
+      "Icon": "imgs/actions/print",
+      "Tooltip": "Print papers from your latest SimBrief plan: the ones for this phase, a phase or one paper.",
+      "PropertyInspectorPath": "ui/print.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/print",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Reload SimBrief",
+      "UUID": "com.kronosflight.flight.reload",
+      "Icon": "imgs/actions/reload",
+      "Tooltip": "Fetch your latest SimBrief plan and use it for this or your next flight.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/reload",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Flight status",
+      "UUID": "com.kronosflight.flight.status",
+      "Icon": "imgs/actions/status",
+      "Tooltip": "Your callsign, phase of flight and route.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/status",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Start flight",
+      "UUID": "com.kronosflight.flight.start",
+      "Icon": "imgs/actions/start",
+      "Tooltip": "Start the flight now, at your aircraft's position.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/start",
+          "ShowTitle": false
+        }
+      ]
+    }
+  ]
+}

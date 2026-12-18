@@ -46,7 +46,7 @@ export function AuthScreen() {
 
   return (
     <div className="absolute inset-0 z-40 grid place-items-center bg-bg/70 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-sm border border-line bg-panel p-6 shadow-2xl">
+      <div className="w-full max-w-sm rounded-sm border border-line bg-panel p-6">
         <div className="mb-5 text-center">
           <Logo className="mx-auto h-11 w-11" />
           <h1 className="mt-3 text-h3 font-semibold">{mode === "login" ? "Welcome back, captain" : mode === "signup" ? "Create your pilot account" : "Reset your password"}</h1>
@@ -154,14 +154,21 @@ function ProviderButtons({ onError }: { onError: (e: string | null) => void }) {
     }
   };
   const base = "flex h-10 w-full items-center justify-center gap-2.5 rounded-md text-body font-medium transition-colors disabled:opacity-60";
+  // Only providers switched on in Supabase get a button (both while the settings load).
+  const shown = (p: Provider) => !enabled || enabled[p];
+  if (enabled && !enabled.google && !enabled.discord) return null;
   return (
     <div className="space-y-2">
-      <button type="button" onClick={() => void go("google")} disabled={Boolean(busy)} className={`${base} bg-white text-[#1f1f1f] hover:bg-[#f2f2f2]`}>
-        <GoogleMark /> {busy === "google" ? (hasTracker ? "Continue in your browser…" : "One moment…") : "Continue with Google"}
-      </button>
-      <button type="button" onClick={() => void go("discord")} disabled={Boolean(busy)} className={`${base} bg-[#5865F2] text-white hover:bg-[#4752c4]`}>
-        <DiscordMark /> {busy === "discord" ? (hasTracker ? "Continue in your browser…" : "One moment…") : "Continue with Discord"}
-      </button>
+      {shown("google") && (
+        <button type="button" onClick={() => void go("google")} disabled={Boolean(busy)} className={`${base} bg-white text-[#1f1f1f] hover:bg-[#f2f2f2]`}>
+          <GoogleMark /> {busy === "google" ? (hasTracker ? "Continue in your browser…" : "One moment…") : "Continue with Google"}
+        </button>
+      )}
+      {shown("discord") && (
+        <button type="button" onClick={() => void go("discord")} disabled={Boolean(busy)} className={`${base} bg-[#5865F2] text-white hover:bg-[#4752c4]`}>
+          <DiscordMark /> {busy === "discord" ? (hasTracker ? "Continue in your browser…" : "One moment…") : "Continue with Discord"}
+        </button>
+      )}
       {busy && hasTracker && <p className="text-center text-[12px] text-muted">Finish signing in in the browser window that opened, then come back here.</p>}
       <div className="flex items-center gap-3 py-1 text-[12px] text-muted" aria-hidden>
         <span className="h-px flex-1 bg-hair-strong" />

@@ -1,81 +1,111 @@
 import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodInput, type Map as MlMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef } from "react";
-import { altScale, pxMetres, unwrap } from "../lib/map";
+import { altitudeRgb, getAltitudeStops, useAltitudeStops, type AltitudeStop } from "../lib/altitudeColors";
+import { altScale, planeImage, unwrap } from "../lib/map";
 import { useMapInstance } from "./MapProvider";
 
 /**
- * The flight path in 3D, drawn with WebGL in a custom map layer: a smooth
- * curtain from the ground up to the altitude flown, coloured by altitude and
- * fading towards the ground, with a crisp top edge (the path itself) and thin
- * vertical lines. Altitudes are exaggerated by zoom (altScale), so a whole
- * route reads in 3D; works on the flat map and on the globe.
+ * The flight path in 3D, drawn with WebGL in a custom map layer: a solid
+ * curtain from the ground up to the altitude flown, coloured by altitude (the
+ * pilot's colours, lib/altitudeColors) and darker towards the ground, thin
+ * vertical lines, and on top the path itself as a ribbon of constant screen
+ * width with soft edges and a dark outline, so it stays visible from every
+ * camera angle (also looking along the path, where the curtain is edge-on)
+ * and never shows jagged edges. The aircraft sits on the path. Altitudes are
+ * exaggerated a little when zoomed out (altScale) so a route reads in 3D.
+ *
+ * The layer stays on the map while its screen is open and only draws when
+ * `visible`, so tilting into 3D never waits for shaders or a style change.
  */
 
 type Pt = { lon: number; lat: number; alt: number };
+/** The aircraft. `extend`: it is newer than the last point, so the path runs on to it (live flight). */
+export type Head = { lon: number; lat: number; alt: number; heading: number; color: string; extend?: boolean };
 
-/** Same stops as ALTITUDE_COLOR (feet → colour). */
-const STOPS: [number, [number, number, number]][] = [
-  [0, [0x22, 0xc5, 0x5e]],
-  [5000, [0xa3, 0xe6, 0x35]],
-  [15000, [0xfa, 0xcc, 0x15]],
-  [25000, [0xf9, 0x73, 0x16]],
-  [35000, [0xef, 0x44, 0x44]],
-  [45000, [0xa7, 0x8b, 0xfa]],
-];
-function colour(ft: number): [number, number, number] {
-  if (ft <= STOPS[0][0]) return STOPS[0][1].map((c) => c / 255) as [number, number, number];
-  for (let i = 1; i < STOPS.length; i++) {
-    const [f1, c1] = STOPS[i];
-    const [f0, c0] = STOPS[i - 1];
-    if (ft <= f1) {
-      const k = (ft - f0) / (f1 - f0);
-      return [0, 1, 2].map((j) => (c0[j] + (c1[j] - c0[j]) * k) / 255) as [number, number, number];
+/** Width of the path ribbon in CSS pixels (outline included). */
+const RIBBON_PX = 6;
+
+// Curtain, lines and aircraft, per vertex: x, y (mercator 0..1), altitude ft, top (0 ground / 1 path), r, g, b, kind (0 curtain, 2 line, 3 aircraft)
+const STRIDE = 8;
+// Ribbon, per vertex: x, y, alt, prev x, y, alt, next x, y, alt, side (-1 / 1), r, g, b
+const RSTRIDE = 13;
+
+function mercator(lon: number, lat: number) {
+  const m = MercatorCoordinate.fromLngLat([lon, Math.max(-85, Math.min(85, lat))]);
+  return [m.x, m.y];
+}
+
+function build(points: Pt[], head: Head | null, stops: AltitudeStop[]) {
+  const all = head?.extend ? [...points, head] : points;
+  const coords = unwrap(all.map((p) => [p.lon, p.lat]));
+  const xy = coords.map(([lon, lat]) => mercator(lon, lat));
+  // The aircraft, on the same side of the date line as the path.
+  let headXy: number[] | null = null;
+  if (head?.extend) headXy = xy[xy.length - 1];
+  else if (head) {
+    const last = coords.at(-1);
+    const [lon] = unwrap(last ? [last, [head.lon, head.lat]] : [[head.lon, head.lat]]).at(-1)!;
+    headXy = mercator(lon, head.lat);
+  }
+  const alts = all.map((p) => Math.max(0, p.alt));
+  const colours = alts.map((a) => altitudeRgb(a, stops));
+  const curtain: number[] = [];
+  const lines: number[] = [];
+  const ribbon: number[] = [];
+  const v = (out: number[], i: number, top: number, kind: number) => out.push(xy[i][0], xy[i][1], alts[i], top, ...colours[i], kind);
+  for (let i = 0; i < all.length; i++) {
+    v(curtain, i, 0, 0);
+    v(curtain, i, 1, 0);
+    const p = Math.max(0, i - 1);
+    const n = Math.min(all.length - 1, i + 1);
+    for (const side of [-1, 1]) {
+      ribbon.push(xy[i][0], xy[i][1], alts[i], xy[p][0], xy[p][1], alts[p], xy[n][0], xy[n][1], alts[n], side, ...colours[i]);
     }
   }
-  return STOPS[STOPS.length - 1][1].map((c) => c / 255) as [number, number, number];
+  // A vertical line every few points (about 40 along a long flight).
+  const every = Math.max(1, Math.round(all.length / 40));
+  for (let i = 0; i < all.length; i += every) {
+    if (alts[i] <= 0) continue;
+    v(lines, i, 0, 2);
+    v(lines, i, 1, 2);
+  }
+  const plane: number[] = [];
+  if (head && headXy) plane.push(headXy[0], headXy[1], Math.max(0, head.alt), 1, 1, 1, 1, 3);
+  return { curtain: new Float32Array(curtain), lines: new Float32Array(lines), plane: new Float32Array(plane), ribbon: new Float32Array(ribbon) };
 }
 
-// Per vertex: x, y (mercator 0..1), altitude ft, top (0 ground / 1 path), band (1 = lower edge of the top band), r, g, b, kind (0 curtain, 1 band, 2 line)
-const STRIDE = 9;
-
-function build(points: Pt[]) {
-  const coords = unwrap(points.map((p) => [p.lon, p.lat]));
-  const xy = coords.map(([lon, lat]) => {
-    const m = MercatorCoordinate.fromLngLat([lon, Math.max(-85, Math.min(85, lat))]);
-    return [m.x, m.y];
-  });
-  const curtain: number[] = [];
-  const band: number[] = [];
-  const lines: number[] = [];
-  const v = (out: number[], i: number, top: number, b: number, kind: number) => {
-    const alt = Math.max(0, points[i].alt);
-    out.push(xy[i][0], xy[i][1], alt, top, b, ...colour(alt), kind);
-  };
-  for (let i = 0; i < points.length; i++) {
-    v(curtain, i, 0, 0, 0);
-    v(curtain, i, 1, 0, 0);
-    v(band, i, 1, 1, 1);
-    v(band, i, 1, 0, 1);
-  }
-  // A vertical line every few points (about every 25 in long flights).
-  const every = Math.max(1, Math.round(points.length / 40));
-  for (let i = 0; i < points.length; i += every) {
-    if (points[i].alt <= 0) continue;
-    v(lines, i, 0, 0, 2);
-    v(lines, i, 1, 0, 2);
-  }
-  return { curtain: new Float32Array(curtain), band: new Float32Array(band), lines: new Float32Array(lines) };
-}
+/** Height above the ground for the projection: metres on the globe, mercator units on the flat map. */
+const ELEVATION = `
+float elevation(vec2 pos, float alt) {
+  float e = alt * 0.3048 * u_exag;
+  #ifndef GLOBE
+  e *= cosh(3.14159265 * (1.0 - 2.0 * pos.y)) / 40075016.686;
+  #endif
+  return e;
+}`;
 
 const FRAG = `#version 300 es
 precision mediump float;
 in vec3 v_color;
 in float v_top;
 in float v_kind;
+uniform sampler2D u_icon;
+uniform float u_rot;
 out vec4 fragColor;
 void main() {
-  float a = v_kind < 0.5 ? mix(0.06, 0.42, v_top * v_top) : v_kind < 1.5 ? 0.95 : 0.22 * v_top;
-  fragColor = vec4(v_color * a, a);
+  if (v_kind > 2.5) {
+    // The aircraft, turned to its heading on screen.
+    vec2 p = gl_PointCoord - 0.5;
+    float c = cos(u_rot), s = sin(u_rot);
+    vec2 q = vec2(p.x * c + p.y * s, -p.x * s + p.y * c) + 0.5;
+    if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) discard;
+    vec4 t = texture(u_icon, q);
+    if (t.a < 0.02) discard;
+    fragColor = t;
+    return;
+  }
+  vec3 col = v_kind < 0.5 ? v_color * mix(0.22, 0.72, v_top * v_top) : v_color * 0.42;
+  fragColor = vec4(col, 1.0);
 }`;
 
 const vert = (prelude: string, define: string) => `#version 300 es
@@ -84,63 +114,154 @@ ${define}
 in vec2 a_pos;
 in float a_alt;
 in float a_top;
-in float a_band;
 in vec3 a_color;
 in float a_kind;
 uniform float u_exag;
-uniform float u_band;
+uniform float u_point;
 out vec3 v_color;
 out float v_top;
 out float v_kind;
+${ELEVATION}
 void main() {
-  float h = a_alt * 0.3048 * u_exag;
-  float e = max(0.0, a_top * h - a_band * min(u_band, h));
-  #ifndef GLOBE
-  // On the flat map the height is in mercator units, not metres.
-  e *= cosh(3.14159265 * (1.0 - 2.0 * a_pos.y)) / 40075016.686;
-  #endif
-  gl_Position = projectTileFor3D(a_pos, e);
+  gl_Position = projectTileFor3D(a_pos, a_top * elevation(a_pos, a_alt));
+  gl_PointSize = u_point;
   v_color = a_color;
   v_top = a_top;
   v_kind = a_kind;
 }`;
 
-type Program = { program: WebGLProgram; loc: Record<string, WebGLUniformLocation | null>; attr: Record<string, number> };
+/**
+ * The path ribbon: each point is projected with its neighbours, and the two
+ * vertices of a point are pushed apart on screen, square to the path, by half
+ * the ribbon width (mitred at bends). v_dist is the distance from the centre
+ * line in pixels, for the soft edge and the outline.
+ */
+const ribbonVert = (prelude: string, define: string) => `#version 300 es
+${prelude}
+${define}
+in vec2 a_pos;
+in float a_alt;
+in vec2 a_prev;
+in float a_prev_alt;
+in vec2 a_next;
+in float a_next_alt;
+in float a_side;
+in vec3 a_color;
+uniform float u_exag;
+uniform vec2 u_viewport;
+uniform float u_half;
+out vec3 v_color;
+out float v_dist;
+${ELEVATION}
+vec2 toScreen(vec4 c) { return c.xy / c.w * u_viewport * 0.5; }
+void main() {
+  vec4 c = projectTileFor3D(a_pos, elevation(a_pos, a_alt));
+  vec4 p = projectTileFor3D(a_prev, elevation(a_prev, a_prev_alt));
+  vec4 n = projectTileFor3D(a_next, elevation(a_next, a_next_alt));
+  v_color = a_color;
+  float half_w = u_half + 1.0; // one pixel more for the soft edge
+  v_dist = a_side * half_w;
+  if (c.w <= 0.0) { gl_Position = c; return; }
+  vec2 sc = toScreen(c);
+  vec2 d1 = p.w > 0.0 ? sc - toScreen(p) : vec2(0.0);
+  vec2 d2 = n.w > 0.0 ? toScreen(n) - sc : vec2(0.0);
+  vec2 t1 = length(d1) > 1e-3 ? normalize(d1) : vec2(0.0);
+  vec2 t2 = length(d2) > 1e-3 ? normalize(d2) : vec2(0.0);
+  vec2 t = t1 + t2;
+  if (length(t) < 1e-3) t = length(t1) > 0.0 ? t1 : (length(t2) > 0.0 ? t2 : vec2(1.0, 0.0));
+  t = normalize(t);
+  vec2 nrm = vec2(-t.y, t.x);
+  vec2 ref = length(t1) > 0.0 ? t1 : (length(t2) > 0.0 ? t2 : t);
+  // Mitre: wider at a bend so the ribbon keeps its width, at most twice.
+  float miter = 1.0 / max(0.5, dot(nrm, vec2(-ref.y, ref.x)));
+  vec2 off = nrm * a_side * half_w * miter;
+  c.xy += off / (u_viewport * 0.5) * c.w;
+  gl_Position = c;
+}`;
 
-class FlightPathLayer implements CustomLayerInterface {
+const RIBBON_FRAG = `#version 300 es
+precision mediump float;
+in vec3 v_color;
+in float v_dist;
+uniform float u_half;
+uniform float u_outline;
+out vec4 fragColor;
+void main() {
+  float d = abs(v_dist);
+  // Soft outer edge over one pixel, then a dark outline, then the colour.
+  float alpha = clamp(u_half + 0.5 - d, 0.0, 1.0);
+  float core = clamp(u_half - u_outline + 0.5 - d, 0.0, 1.0);
+  vec3 col = mix(vec3(0.04, 0.05, 0.08), mix(v_color, vec3(1.0), 0.12), core);
+  float a = alpha * mix(0.75, 1.0, core);
+  fragColor = vec4(col * a, a);
+}`;
+
+type Program = { program: WebGLProgram; loc: Record<string, WebGLUniformLocation | null>; attr: Record<string, number> };
+type Buffers = { curtain: WebGLBuffer; lines: WebGLBuffer; plane: WebGLBuffer; ribbon: WebGLBuffer };
+const KINDS = ["curtain", "lines", "plane", "ribbon"] as const;
+
+const PROJECTION_UNIFORMS = [
+  "u_projection_matrix",
+  "u_projection_tile_mercator_coords",
+  "u_projection_clipping_plane",
+  "u_projection_tile_origin",
+  "u_projection_tile_origin_position",
+  "u_projection_transition",
+  "u_projection_fallback_matrix",
+];
+
+export class FlightPathLayer implements CustomLayerInterface {
   type = "custom" as const;
   renderingMode = "3d" as const;
   private map: MlMap | null = null;
   private programs = new Map<string, Program>();
-  private buffers: { curtain: WebGLBuffer; band: WebGLBuffer; lines: WebGLBuffer } | null = null;
-  private counts = { curtain: 0, band: 0, lines: 0 };
+  private buffers: Buffers | null = null;
+  private counts = { curtain: 0, lines: 0, plane: 0, ribbon: 0 };
   private data: ReturnType<typeof build> | null = null;
   private dirty = false;
+  private visible = false;
+  private heading = 0;
+  private texture: WebGLTexture | null = null;
+  private textureColor: string | null = null;
+  private wantColor: string | null = null;
 
   constructor(public id: string) {}
 
-  setPoints(points: Pt[]) {
-    this.data = build(points);
+  setPoints(points: Pt[], head: Head | null, stops: AltitudeStop[] = getAltitudeStops()) {
+    this.data = build(points, head, stops);
+    this.heading = head?.heading ?? 0;
+    this.wantColor = head?.color ?? null;
     this.dirty = true;
+    if (this.visible) this.map?.triggerRepaint();
+  }
+
+  setVisible(v: boolean) {
+    if (v === this.visible) return;
+    this.visible = v;
     this.map?.triggerRepaint();
   }
 
   onAdd(map: MlMap, gl: WebGLRenderingContext | WebGL2RenderingContext) {
     this.map = map;
-    this.buffers = { curtain: gl.createBuffer()!, band: gl.createBuffer()!, lines: gl.createBuffer()! };
+    this.buffers = { curtain: gl.createBuffer()!, lines: gl.createBuffer()!, plane: gl.createBuffer()!, ribbon: gl.createBuffer()! };
+    this.texture = gl.createTexture();
+    this.textureColor = null;
     this.dirty = true;
   }
 
   onRemove(_map: MlMap, gl: WebGLRenderingContext | WebGL2RenderingContext) {
     for (const p of this.programs.values()) gl.deleteProgram(p.program);
     if (this.buffers) for (const b of Object.values(this.buffers)) gl.deleteBuffer(b);
+    if (this.texture) gl.deleteTexture(this.texture);
     this.programs.clear();
     this.buffers = null;
+    this.texture = null;
     this.map = null;
   }
 
-  private program(gl: WebGL2RenderingContext, shader: CustomRenderMethodInput["shaderData"]): Program | null {
-    const cached = this.programs.get(shader.variantName);
+  private program(gl: WebGL2RenderingContext, shader: CustomRenderMethodInput["shaderData"], kind: "main" | "ribbon"): Program | null {
+    const key = `${shader.variantName}:${kind}`;
+    const cached = this.programs.get(key);
     if (cached) return cached;
     const compile = (type: number, src: string) => {
       const s = gl.createShader(type)!;
@@ -152,8 +273,9 @@ class FlightPathLayer implements CustomLayerInterface {
       }
       return s;
     };
-    const vs = compile(gl.VERTEX_SHADER, vert(shader.vertexShaderPrelude, shader.define));
-    const fs = compile(gl.FRAGMENT_SHADER, FRAG);
+    const ribbon = kind === "ribbon";
+    const vs = compile(gl.VERTEX_SHADER, (ribbon ? ribbonVert : vert)(shader.vertexShaderPrelude, shader.define));
+    const fs = compile(gl.FRAGMENT_SHADER, ribbon ? RIBBON_FRAG : FRAG);
     if (!vs || !fs) return null;
     const program = gl.createProgram()!;
     gl.attachShader(program, vs);
@@ -163,40 +285,33 @@ class FlightPathLayer implements CustomLayerInterface {
       console.error("FlightPath3D link:", gl.getProgramInfoLog(program));
       return null;
     }
-    const names = [
-      "u_projection_matrix",
-      "u_projection_tile_mercator_coords",
-      "u_projection_clipping_plane",
-      "u_projection_tile_origin",
-      "u_projection_tile_origin_position",
-      "u_projection_transition",
-      "u_projection_fallback_matrix",
-      "u_exag",
-      "u_band",
-    ];
+    const names = [...PROJECTION_UNIFORMS, "u_exag", ...(ribbon ? ["u_viewport", "u_half", "u_outline"] : ["u_point", "u_icon", "u_rot"])];
+    const attrs = ribbon
+      ? ["a_pos", "a_alt", "a_prev", "a_prev_alt", "a_next", "a_next_alt", "a_side", "a_color"]
+      : ["a_pos", "a_alt", "a_top", "a_color", "a_kind"];
     const loc = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)]));
-    const attr = Object.fromEntries(["a_pos", "a_alt", "a_top", "a_band", "a_color", "a_kind"].map((n) => [n, gl.getAttribLocation(program, n)]));
+    const attr = Object.fromEntries(attrs.map((n) => [n, gl.getAttribLocation(program, n)]));
     const p = { program, loc, attr };
-    this.programs.set(shader.variantName, p);
+    this.programs.set(key, p);
     return p;
   }
 
-  render(gl: WebGLRenderingContext | WebGL2RenderingContext, args: CustomRenderMethodInput) {
-    const g = gl as WebGL2RenderingContext;
-    if (!this.map || !this.buffers || !this.data) return;
-    if (this.dirty) {
-      for (const k of ["curtain", "band", "lines"] as const) {
-        g.bindBuffer(g.ARRAY_BUFFER, this.buffers[k]);
-        g.bufferData(g.ARRAY_BUFFER, this.data[k], g.STATIC_DRAW);
-        this.counts[k] = this.data[k].length / STRIDE;
-      }
-      this.dirty = false;
-    }
-    if (this.counts.curtain < 4) return;
-    const p = this.program(g, args.shaderData);
-    if (!p) return;
-    const d = args.defaultProjectionData;
-    const zoom = this.map.getZoom();
+  private uploadIcon(gl: WebGL2RenderingContext) {
+    if (!this.texture || !this.wantColor || this.wantColor === this.textureColor) return;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, planeImage(this.wantColor, 128));
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.textureColor = this.wantColor;
+  }
+
+  private setProjection(g: WebGL2RenderingContext, p: Program, d: CustomRenderMethodInput["defaultProjectionData"], exag: number) {
     g.useProgram(p.program);
     g.uniformMatrix4fv(p.loc.u_projection_matrix, false, d.mainMatrix as Float32Array);
     g.uniform4f(p.loc.u_projection_tile_mercator_coords, ...d.tileMercatorCoords);
@@ -205,60 +320,127 @@ class FlightPathLayer implements CustomLayerInterface {
     g.uniform2f(p.loc.u_projection_tile_origin_position, ...d.tileOriginPosition);
     g.uniform1f(p.loc.u_projection_transition, d.projectionTransition);
     g.uniformMatrix4fv(p.loc.u_projection_fallback_matrix, false, d.fallbackMatrix as Float32Array);
-    g.uniform1f(p.loc.u_exag, altScale(zoom));
-    g.uniform1f(p.loc.u_band, pxMetres(zoom, 3));
+    g.uniform1f(p.loc.u_exag, exag);
+  }
+
+  render(gl: WebGLRenderingContext | WebGL2RenderingContext, args: CustomRenderMethodInput) {
+    const g = gl as WebGL2RenderingContext;
+    if (!this.map || !this.buffers || !this.data) return;
+    // Ready the shaders, buffers and icon even while hidden, so showing is instant.
+    const p = this.program(g, args.shaderData, "main");
+    const r = this.program(g, args.shaderData, "ribbon");
+    if (!p || !r) return;
+    if (this.dirty) {
+      for (const k of KINDS) {
+        g.bindBuffer(g.ARRAY_BUFFER, this.buffers[k]);
+        g.bufferData(g.ARRAY_BUFFER, this.data[k], g.STATIC_DRAW);
+        this.counts[k] = this.data[k].length / (k === "ribbon" ? RSTRIDE : STRIDE);
+      }
+      this.dirty = false;
+    }
+    this.uploadIcon(g);
+    if (!this.visible || (this.counts.curtain < 4 && !this.counts.plane)) return;
+
+    const d = args.defaultProjectionData;
+    const exag = altScale(this.map.getZoom());
+    const dpr = window.devicePixelRatio || 1;
 
     g.enable(g.BLEND);
     g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
     g.enable(g.DEPTH_TEST);
     g.depthFunc(g.LEQUAL);
-    g.depthMask(false);
+    g.depthMask(true);
     g.disable(g.CULL_FACE);
 
-    const draw = (buf: WebGLBuffer, mode: number, count: number) => {
+    const draw = (prog: Program, buf: WebGLBuffer, mode: number, count: number, layout: [string, number][], stride: number) => {
       g.bindBuffer(g.ARRAY_BUFFER, buf);
-      const f = 4;
-      const set = (name: string, size: number, offset: number) => {
-        const l = p.attr[name];
-        if (l < 0) return;
-        g.enableVertexAttribArray(l);
-        g.vertexAttribPointer(l, size, g.FLOAT, false, STRIDE * f, offset * f);
-      };
-      set("a_pos", 2, 0);
-      set("a_alt", 1, 2);
-      set("a_top", 1, 3);
-      set("a_band", 1, 4);
-      set("a_color", 3, 5);
-      set("a_kind", 1, 8);
+      let offset = 0;
+      for (const [name, size] of layout) {
+        const l = prog.attr[name];
+        if (l >= 0) {
+          g.enableVertexAttribArray(l);
+          g.vertexAttribPointer(l, size, g.FLOAT, false, stride * 4, offset * 4);
+        }
+        offset += size;
+      }
       g.drawArrays(mode, 0, count);
+      for (const l of Object.values(prog.attr)) if (l >= 0) g.disableVertexAttribArray(l);
     };
-    draw(this.buffers.curtain, g.TRIANGLE_STRIP, this.counts.curtain);
-    if (this.counts.lines) draw(this.buffers.lines, g.LINES, this.counts.lines);
-    draw(this.buffers.band, g.TRIANGLE_STRIP, this.counts.band);
-    for (const l of Object.values(p.attr)) if (l >= 0) g.disableVertexAttribArray(l);
-    g.depthMask(true);
+    const MAIN: [string, number][] = [["a_pos", 2], ["a_alt", 1], ["a_top", 1], ["a_color", 3], ["a_kind", 1]];
+    const RIBBON: [string, number][] = [["a_pos", 2], ["a_alt", 1], ["a_prev", 2], ["a_prev_alt", 1], ["a_next", 2], ["a_next_alt", 1], ["a_side", 1], ["a_color", 3]];
+
+    this.setProjection(g, p, d, exag);
+    g.uniform1f(p.loc.u_point, 34 * dpr);
+    g.uniform1f(p.loc.u_rot, ((this.heading - this.map.getBearing()) * Math.PI) / 180);
+    g.uniform1i(p.loc.u_icon, 0);
+    if (this.counts.curtain >= 4) {
+      draw(p, this.buffers.curtain, g.TRIANGLE_STRIP, this.counts.curtain, MAIN, STRIDE);
+      if (this.counts.lines) draw(p, this.buffers.lines, g.LINES, this.counts.lines, MAIN, STRIDE);
+    }
+    if (this.counts.ribbon >= 4) {
+      // The ribbon lies at the curtain's top edge: pull it forward in depth, and
+      // keep it out of the depth buffer so its soft edges blend cleanly.
+      this.setProjection(g, r, d, exag);
+      const canvas = this.map.getCanvas();
+      g.uniform2f(r.loc.u_viewport, canvas.width, canvas.height);
+      g.uniform1f(r.loc.u_half, (RIBBON_PX / 2) * dpr);
+      g.uniform1f(r.loc.u_outline, 1.25 * dpr);
+      g.enable(g.POLYGON_OFFSET_FILL);
+      g.polygonOffset(-4, -8);
+      g.depthMask(false);
+      draw(r, this.buffers.ribbon, g.TRIANGLE_STRIP, this.counts.ribbon, RIBBON, RSTRIDE);
+      g.depthMask(true);
+      g.disable(g.POLYGON_OFFSET_FILL);
+    }
+    if (this.counts.plane && this.textureColor) {
+      // The aircraft on top of everything, so the path never hides it.
+      g.useProgram(p.program);
+      g.disable(g.DEPTH_TEST);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, this.texture);
+      draw(p, this.buffers.plane, g.POINTS, this.counts.plane, MAIN, STRIDE);
+    }
   }
 }
 
-/** Shows the 3D flight path for `points` while `visible`, under the map labels. */
-export function useFlightPath3D(id: string, points: Pt[], visible: boolean) {
+/**
+ * Shows the 3D flight path for `points` while `visible`, under the map labels,
+ * with the aircraft (`head`) sitting on its end.
+ */
+export function useFlightPath3D(id: string, points: Pt[], visible: boolean, head: Head | null = null) {
   const map = useMapInstance();
+  const stops = useAltitudeStops();
   const layer = useRef<FlightPathLayer | null>(null);
   const pts = useMemo(() => points.filter((p) => Number.isFinite(p.lon) && Number.isFinite(p.lat) && Number.isFinite(p.alt)), [points]);
+  const okHead = head && Number.isFinite(head.lon) && Number.isFinite(head.lat) && Number.isFinite(head.alt) ? head : null;
+  const headKey = okHead ? `${okHead.lon},${okHead.lat},${okHead.alt},${okHead.heading},${okHead.color}` : "";
+  const headRef = useRef(okHead);
+  headRef.current = okHead;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
 
+  // Added once per screen (not per tilt), so entering 3D needs no style change.
   useEffect(() => {
-    if (!map || !visible) return;
+    if (!map) return;
     const l = new FlightPathLayer(id);
     layer.current = l;
     const firstSymbol = map.getStyle().layers?.find((s) => s.type === "symbol")?.id;
     map.addLayer(l, firstSymbol);
+    l.setPoints(pts, headRef.current);
+    l.setVisible(visibleRef.current);
     return () => {
       layer.current = null;
       if (map.getLayer(id)) map.removeLayer(id);
     };
-  }, [map, id, visible]);
+    // points and visibility are pushed below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, id]);
 
   useEffect(() => {
-    layer.current?.setPoints(pts);
-  }, [pts, visible, map]);
+    layer.current?.setPoints(pts, headRef.current, stops);
+  }, [pts, headKey, map, stops]);
+
+  useEffect(() => {
+    layer.current?.setVisible(visible);
+  }, [visible, map]);
 }

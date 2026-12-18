@@ -22,7 +22,10 @@ export const LogbookIcon = (p: SVGProps<SVGSVGElement>) => (
 export const PlanIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><circle cx="6" cy="18" r="2" /><circle cx="18" cy="6" r="2" /><path d="M8 18h6a4 4 0 0 0 0-8h-4a4 4 0 0 1 0-8h6" /></svg>
 );
-export const PlaneIcon = (p: SVGProps<SVGSVGElement>) => (
+export const RosterIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 9.5h17M8 3v4M16 3v4M7.5 13h3M13.5 13h3M7.5 16.5h3" /></svg>
+);
+export const PlaneIcon =(p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5v5l-2 1.5V21l3.5-1 3.5 1v-1.5l-2-1.5v-5l8 2.5Z" /></svg>
 );
 export const CommunityIcon = (p: SVGProps<SVGSVGElement>) => (
@@ -82,6 +85,12 @@ export const RouteIcon = (p: SVGProps<SVGSVGElement>) => (
     <circle cx="6" cy="18" r="2.2" />
     <circle cx="18" cy="6" r="2.2" />
     <path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.8" />
+  </svg>
+);
+export const CabinPaIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M4 9.5v5h3.5L13 19V5L7.5 9.5H4Z" />
+    <path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11" />
   </svg>
 );
 export const TeamIcon = (p: SVGProps<SVGSVGElement>) => (

@@ -7,7 +7,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::geo::{bearing_deg, destination, distance_nm, heading_diff};
-use crate::types::{now_ms, AiAircraft, AircraftInfo, SimMessage, SimName, SimSample, Touchdown};
+use crate::types::{now_ms, AiAircraft, AircraftInfo, CabinState, SimMessage, SimName, SimSample, Touchdown};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Airport {
@@ -64,6 +64,10 @@ struct Sim {
     engines: bool,
     fuel: f64,
     touchdown: Option<Touchdown>,
+    door_open: bool,
+    seatbelt: bool,
+    strobe: bool,
+    gear_down: bool,
 }
 
 impl Sim {
@@ -91,9 +95,18 @@ impl Sim {
             on_ground: self.on_ground,
             parking_brake: self.brake,
             engines_running: self.engines,
+            engines_running_count: if self.engines { 2 } else { 0 },
             fuel_kg: Some(self.fuel),
             paused: false,
             touchdown: self.touchdown.take(),
+            cabin: CabinState {
+                indicated_altitude_ft: Some(self.alt),
+                pushback: Some(false),
+                gear_down: Some(self.gear_down),
+                strobe: Some(self.strobe),
+                seatbelt_sign: Some(self.seatbelt),
+                door_open: Some(self.door_open),
+            },
         });
         self.g = 1.0;
     }
@@ -142,11 +155,17 @@ pub fn generate_demo_flight(dep: Airport, arr: Airport) -> Vec<SimSample> {
         engines: false,
         fuel: 6_200.0,
         touchdown: None,
+        door_open: true,
+        seatbelt: true,
+        strobe: false,
+        gear_down: true,
     };
     let none = |_: &mut Sim| {};
 
-    // Boarding, engine start, release brakes.
-    s.step(20, none);
+    // Boarding, doors closed, engine start, release brakes.
+    s.step(10, none);
+    s.door_open = false;
+    s.step(10, none);
     s.engines = true;
     s.step(30, none);
     s.brake = false;
@@ -162,6 +181,7 @@ pub fn generate_demo_flight(dep: Airport, arr: Airport) -> Vec<SimSample> {
     s.gs = 0.0;
     s.ias = 0.0;
     s.step(15, |s| s.hdg = turn_toward(s.hdg, dep.runway_heading, 10.0));
+    s.strobe = true;
 
     // Takeoff roll and rotation.
     while s.ias < 150.0 {
@@ -183,6 +203,13 @@ pub fn generate_demo_flight(dep: Airport, arr: Airport) -> Vec<SimSample> {
             s.vs = if s.alt < 10_000.0 { 2_400.0 } else { 1_800.0 };
             s.pitch = 8.0;
             s.gs = s.tas();
+            let height = s.alt - dep.elevation_ft;
+            if height > 500.0 {
+                s.gear_down = false;
+            }
+            if s.alt > 12_000.0 {
+                s.seatbelt = false;
+            }
             if s.alt - dep.elevation_ft > 1_500.0 {
                 let next = turn_toward(s.hdg, bearing_deg(s.lat, s.lon, faf.0, faf.1), 3.0);
                 s.bank = (heading_diff(s.hdg, next) * 8.0).clamp(-25.0, 25.0);
@@ -204,19 +231,23 @@ pub fn generate_demo_flight(dep: Airport, arr: Airport) -> Vec<SimSample> {
         });
     }
 
-    // Descent to the final approach fix.
+    // Descent to the final approach fix; the seatbelt sign goes on early in the descent.
     while distance_nm(s.lat, s.lon, faf.0, faf.1) > 1.0 {
         s.step(1, |s| {
             let target = arr.elevation_ft + 3_000.0;
             s.vs = if s.alt > target + 50.0 { -1_900.0 } else { 0.0 };
             s.ias = if s.alt > 10_000.0 { 280.0 } else { (s.ias - 1.0).max(180.0) };
             s.pitch = if s.vs < 0.0 { -1.0 } else { 2.0 };
+            if s.alt < 20_000.0 {
+                s.seatbelt = true;
+            }
             s.gs = s.tas();
             s.hdg = turn_toward(s.hdg, bearing_deg(s.lat, s.lon, faf.0, faf.1), 3.0);
         });
     }
 
     // Final approach on a 3 degree glide path.
+    s.gear_down = true;
     while distance_nm(s.lat, s.lon, threshold.0, threshold.1) > 0.05 {
         s.step(1, |s| {
             let d = distance_nm(s.lat, s.lon, threshold.0, threshold.1);
@@ -250,6 +281,7 @@ pub fn generate_demo_flight(dep: Airport, arr: Airport) -> Vec<SimSample> {
     s.pitch = 0.0;
 
     // Rollout and taxi to the gate.
+    s.strobe = false;
     while s.gs > 15.0 {
         s.step(1, |s| {
             s.gs = (s.gs - 3.5).max(15.0);
@@ -270,7 +302,9 @@ pub fn generate_demo_flight(dep: Airport, arr: Airport) -> Vec<SimSample> {
     s.brake = true;
     s.step(15, none);
     s.engines = false;
-    s.step(20, none);
+    s.step(5, none);
+    s.door_open = true;
+    s.step(15, none);
     s.out
 }
 

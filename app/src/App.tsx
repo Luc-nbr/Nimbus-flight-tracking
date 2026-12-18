@@ -1,5 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HashRouter, Route, Routes } from "react-router";
+import { HashRouter, Route, Routes, useLocation } from "react-router";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+// Keeps the last errors on this device, also uncaught ones (lib/errorLog).
+import "./lib/errorLog";
 import { ScreenshotPrompt } from "./components/ScreenshotPrompt";
 import { PasswordRecoveryDialog, PilotNameDialog } from "./components/Account";
 import { AuthProvider, useAuth } from "./lib/auth";
@@ -8,6 +11,8 @@ import { WelcomeWizard } from "./components/WelcomeWizard";
 import { hasTracker, useTrackerStatus } from "./lib/tracker";
 import { MapProvider } from "./map/MapProvider";
 import { ThreeDController } from "./map/ThreeD";
+import { DayNightLayer } from "./map/DayNight";
+import { ActiveFlight } from "./pages/ActiveFlight";
 import { AirportBoard } from "./pages/AirportBoard";
 import { AuthScreen } from "./pages/AuthScreen";
 import { Community } from "./pages/Community";
@@ -16,12 +21,16 @@ import { Flights } from "./pages/Flights";
 import { MapHome } from "./pages/MapHome";
 import { Pilot } from "./pages/Pilot";
 import { Plan } from "./pages/Plan";
+import { RosterPage } from "./pages/Roster";
 import { Settings } from "./pages/Settings";
 import { Stats } from "./pages/Stats";
 import { TeamDetail, Teams } from "./pages/Teams";
 import { Sidebar } from "./shell/Sidebar";
 import { TitleBar } from "./shell/TitleBar";
 import { usePrefs } from "./lib/prefs";
+import { startOmroep } from "./lib/omroep/store";
+import { Omroep } from "./pages/Omroep";
+import { useEffect } from "react";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } } });
 
@@ -30,37 +39,55 @@ function Shell() {
   usePrefs(); // units, time zone: formatters read the current preferences
 
   const status = useTrackerStatus();
+  const location = useLocation();
+  // The cabin PA runs for the whole app (also in the tray), not only on its own screen.
+  useEffect(() => {
+    if (hasTracker) void startOmroep();
+  }, []);
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col bg-bg">
       <TitleBar status={status} />
       <div className="flex min-h-0 flex-1 max-md:flex-col-reverse">
         <Sidebar status={status} />
-        <main className="relative min-w-0 flex-1 overflow-hidden">
+        <main className="relative min-w-0 flex-1 overflow-hidden bg-[var(--background)] md:rounded-tl-[26px]">
           <MapProvider>
-            <ThreeDController />
-            {session && <ScreenshotPrompt />}
-            {session && <PasswordRecoveryDialog />}
-            {session && <PilotNameDialog />}
-            {session && <WelcomeWizard />}
-            {hasTracker && <UpdateBanner />}
+            {/* Map extras and dialogs: one that fails must not blank the whole window. */}
+            <ErrorBoundary label="map controls" silent>
+              <ThreeDController />
+            </ErrorBoundary>
+            <ErrorBoundary label="day and night" silent>
+              <DayNightLayer />
+            </ErrorBoundary>
+            <ErrorBoundary label="dialogs" silent>
+              {session && <ScreenshotPrompt />}
+              {session && <PasswordRecoveryDialog />}
+              {session && <PilotNameDialog />}
+              {session && <WelcomeWizard />}
+              {hasTracker && <UpdateBanner />}
+            </ErrorBoundary>
             {!loading && !session ? (
               <AuthScreen />
             ) : session ? (
+              <ErrorBoundary resetKey={location.pathname} label={location.pathname}>
               <Routes>
                 <Route path="/" element={<MapHome status={status} />} />
+                <Route path="/active" element={<ActiveFlight status={status} />} />
                 <Route path="/flights" element={<Flights />} />
                 <Route path="/flights/:id" element={<FlightDetail />} />
                 <Route path="/plan" element={<Plan />} />
+                <Route path="/roster" element={<RosterPage />} />
                 <Route path="/airports/:icao" element={<AirportBoard />} />
                 <Route path="/community" element={<Community />} />
                 <Route path="/pilots/:username" element={<Pilot />} />
                 <Route path="/stats" element={<Stats />} />
                 <Route path="/teams" element={<Teams />} />
                 <Route path="/teams/:id" element={<TeamDetail />} />
+                <Route path="/cabin" element={<Omroep />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/settings/:section" element={<Settings />} />
                 <Route path="*" element={<MapHome status={status} />} />
               </Routes>
+              </ErrorBoundary>
             ) : null}
           </MapProvider>
         </main>
@@ -74,7 +101,10 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <HashRouter>
-          <Shell />
+          {/* Anything outside the screens (title bar, sidebar, the map itself): a message and Reload instead of a white window. */}
+          <ErrorBoundary label="app" fullScreen>
+            <Shell />
+          </ErrorBoundary>
         </HashRouter>
       </AuthProvider>
     </QueryClientProvider>

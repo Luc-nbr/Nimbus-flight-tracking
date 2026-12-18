@@ -7,8 +7,11 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { MAP_STYLE, addCameraIcon, addAirportIcon, addPlaneIcon, tuneDarkStyle } from "../lib/map";
 import { onAccentChange } from "../lib/accent";
 import { palette } from "../lib/palette";
+import { onPlaneColorChange, planeColor } from "../lib/planeColor";
+import { cacheRequest, installTileCache, prefetchTiles } from "../lib/tilecache";
 
 setWorkerUrl(workerUrl);
+installTileCache();
 
 const MapContext = createContext<MlMap | null>(null);
 
@@ -36,13 +39,23 @@ export function MapProvider({ children }: { children: ReactNode }) {
       renderWorldCopies: true,
       // Lets the chase cam put the camera target at flight altitude.
       centerClampedToGround: false,
+      // Fast map: tiles from the persistent cache (lib/tilecache), more tiles
+      // kept in memory, no fade-in, and tiles requested mid-zoom still finish.
+      transformRequest: cacheRequest,
+      maxTileCacheSize: 4000,
+      maxTileCacheZoomLevels: 8,
+      fadeDuration: 0,
+      cancelPendingTileRequestsWhileZooming: false,
+      // Multisampling: smooth edges on the 3D flight path (curtain and lines) and the globe's rim.
+      canvasContextAttributes: { antialias: true },
     });
+    let stopPrefetch = () => {};
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     m.on("load", () => {
       tuneDarkStyle(m);
       addPlaneIcon(m, "nimbus-plane", palette.planeOther);
-      addPlaneIcon(m, "nimbus-plane-own", palette.plane);
+      addPlaneIcon(m, "nimbus-plane-own", planeColor());
       addPlaneIcon(m, "nimbus-plane-selected", palette.plane);
       addPlaneIcon(m, "nimbus-plane-track", palette.plane);
       addPlaneIcon(m, "nimbus-plane-vatsim", palette.vatsim);
@@ -51,6 +64,7 @@ export function MapProvider({ children }: { children: ReactNode }) {
       addCameraIcon(m);
       addAirportIcon(m, "nimbus-airport", palette.airport);
       addAirportIcon(m, "nimbus-airport-hl", palette.airportHighlight);
+      stopPrefetch = prefetchTiles(m);
       setMap(m);
     });
     // A new accent colour: recolour the app's layers that use the old one.
@@ -67,9 +81,14 @@ export function MapProvider({ children }: { children: ReactNode }) {
         if (json.toLowerCase().includes(prev.toLowerCase())) m.setPaintProperty(l.id, prop as never, JSON.parse(json.split(prev).join(next)) as never);
       }
     });
+    const offPlane = onPlaneColorChange(() => {
+      if (m.hasImage("nimbus-plane-own")) addPlaneIcon(m, "nimbus-plane-own", planeColor());
+    });
     (window as unknown as { __nimbusMap?: MlMap }).__nimbusMap = m;
     return () => {
       offAccent();
+      offPlane();
+      stopPrefetch();
       setMap(null);
       m.remove();
     };

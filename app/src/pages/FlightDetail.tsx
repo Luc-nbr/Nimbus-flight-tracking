@@ -49,32 +49,60 @@ const EVENT_LABEL: Record<string, string> = {
 
 const tPlus = (min: number) => `${Math.floor(min / 60)}:${String(Math.floor(min % 60)).padStart(2, "0")}`;
 
+/** Replay speeds: times real time. */
+const REPLAY_SPEEDS = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024];
+
+const clock = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${String(m).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+};
+
 function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }: { positions: Position[]; events: FlightEvent[]; cursor: number; setCursor: (n: number) => void; chase: boolean; setChase: (v: boolean) => void }) {
   const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(128);
   const accent = useAccent();
-  const start = new Date(positions[0].recorded_at).getTime();
+  const times = useMemo(() => positions.map((p) => new Date(p.recorded_at).getTime()), [positions]);
+  const start = times[0];
   const data = useMemo(
-    () => positions.map((p) => ({ t: (new Date(p.recorded_at).getTime() - start) / 60_000, alt: Math.max(0, p.altitude_ft), gs: p.ground_speed_kt ?? 0 })),
-    [positions, start],
+    () => positions.map((p, i) => ({ t: (times[i] - start) / 60_000, alt: Math.max(0, p.altitude_ft), gs: p.ground_speed_kt ?? 0 })),
+    [positions, times, start],
   );
+  // Play in flight time × speed, so 1× is the flight as it happened.
+  const cursorRef = React.useRef(cursor);
+  cursorRef.current = cursor;
   useEffect(() => {
     if (!playing) return;
-    const step = Math.max(1, Math.round(positions.length / 600));
-    const t = setInterval(() => {
-      if (cursor + step >= positions.length - 1) {
+    let raf = 0;
+    let last = performance.now();
+    let t = times[cursorRef.current];
+    const tick = (now: number) => {
+      t += (now - last) * speed;
+      last = now;
+      let i = cursorRef.current;
+      while (i < times.length - 1 && times[i + 1] <= t) i++;
+      if (i >= times.length - 1) {
+        setCursor(times.length - 1);
         setPlaying(false);
-        setCursor(positions.length - 1);
-      } else setCursor(cursor + step);
-    }, 50);
-    return () => clearInterval(t);
-  }, [playing, cursor, positions.length, setCursor]);
+        return;
+      }
+      if (i !== cursorRef.current) {
+        cursorRef.current = i;
+        setCursor(i);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, speed, times, setCursor]);
 
   const p = positions[cursor];
-  const cursorT = (new Date(p.recorded_at).getTime() - start) / 60_000;
+  const cursorT = (times[cursor] - start) / 60_000;
   const markers = events.filter((e) => ["takeoff", "touchdown", "go_around", "bounce"].includes(e.type));
 
   return (
-    <div className="pointer-events-auto absolute bottom-4 left-[412px] right-14 z-10 max-md:hidden rounded-2xl border border-hair bg-panel/95 p-3 shadow-[0_16px_48px_rgb(0_0_0/0.55)] backdrop-blur-md">
+    <div className="pointer-events-auto absolute bottom-4 left-[412px] right-14 z-10 max-md:hidden rounded-2xl border border-edge bg-panel p-3">
       <div className="flex flex-wrap items-center gap-3">
         <Button
           onClick={() => {
@@ -84,6 +112,21 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
         >
           {playing ? "Pause" : "Replay"}
         </Button>
+        <select
+          value={speed}
+          onChange={(e) => setSpeed(Number(e.target.value))}
+          aria-label="Replay speed"
+          className={`${inputClass} h-8 w-[76px] px-2 tabular`}
+        >
+          {REPLAY_SPEEDS.map((s) => (
+            <option key={s} value={s}>
+              {s}×
+            </option>
+          ))}
+        </select>
+        <span className="tabular text-micro text-muted">
+          {clock(times[cursor] - start)} / {clock(times[times.length - 1] - start)}
+        </span>
         <input
           type="range"
           min={0}
@@ -281,7 +324,7 @@ export function FlightDetail() {
 
   return (
     <>
-      <TrackLayer positions={positions} planned={f.planned_path} cursor={cursor} chase={chase} />
+      <TrackLayer positions={positions} planned={f.planned_path} cursor={cursor} chase={chase} own={mine} />
       <MediaLayer media={media} onOpen={setOpenMedia} />
       <PanelStack>
         <Panel

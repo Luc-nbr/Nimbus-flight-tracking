@@ -20,12 +20,35 @@ pub struct SimSample {
     pub on_ground: bool,
     pub parking_brake: bool,
     pub engines_running: bool,
+    /// How many engines are running (of the first four).
+    #[serde(default)]
+    pub engines_running_count: u8,
     /// Total fuel on board in kg, when the simulator reports it.
     pub fuel_kg: Option<f64>,
     pub paused: bool,
     /// Touchdown values measured by the simulator itself (MSFS); more precise
     /// than anything derived from sampled vertical speed.
     pub touchdown: Option<Touchdown>,
+    /// Cabin and systems state, for the cabin announcements (Omroep).
+    #[serde(default)]
+    pub cabin: CabinState,
+}
+
+/// Cabin and systems state. Every field is `None` when the simulator (or the
+/// aircraft) does not report it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CabinState {
+    /// Altitude on the altimeter (baro), the one the 10,000 ft calls go by.
+    pub indicated_altitude_ft: Option<f64>,
+    /// A pushback is in progress (tug attached and pushing).
+    pub pushback: Option<bool>,
+    pub gear_down: Option<bool>,
+    pub strobe: Option<bool>,
+    /// The fasten seatbelt sign is on.
+    pub seatbelt_sign: Option<bool>,
+    /// The main cabin door is open.
+    pub door_open: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

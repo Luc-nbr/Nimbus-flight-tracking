@@ -1,0 +1,21 @@
+{
+  "name": "kronos-streamdeck",
+  "private": true,
+  "description": "Kronos Flight plugin for the Elgato Stream Deck: print flight papers, reload SimBrief, start the flight",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "pack": "node build.mjs && streamdeck pack com.kronosflight.flight.sdPlugin --output dist --force",
+    "validate": "streamdeck validate com.kronosflight.flight.sdPlugin"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "^3.0.8"
+  },
+  "devDependencies": {
+    "@elgato/cli": "^1.10.7",
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "typescript": "~6.0.3"
+  }
+}

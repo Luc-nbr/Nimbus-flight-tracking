@@ -106,7 +106,7 @@ export function TeamDetail() {
   const { data: flights, isLoading: loadingFlights } = useFlightsOf(`team-${id}`, tab === "flights" ? memberIds : []);
   const { data: airports } = useAirports((flights ?? []).flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
   const routes = useMemo(
-    () => (flights ?? []).filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao! })),
+    () => (flights ?? []).filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
     [flights],
   );
 
@@ -196,9 +196,9 @@ export function TeamDetail() {
                     <Link to={`/pilots/${m.profile?.username ?? ""}`} className="min-w-0 flex-1 truncate text-body hover:text-accent">
                       {m.profile?.display_name || m.profile?.username || "Pilot"}
                     </Link>
-                    {m.role === "owner" && <span className="rounded-full bg-highlight/15 px-2 py-0.5 text-[11px] text-highlight">Owner</span>}
+                    {m.role === "owner" && <span className="rounded-sm bg-highlight/15 px-2 py-0.5 text-[11px] text-highlight">Owner</span>}
                     {owner && m.user_id !== me && (
-                      <button onClick={() => void actions.leaveTeam(team.id, m.user_id)} className="rounded-full px-2 py-0.5 text-[12px] text-muted hover:bg-panel-3 hover:text-bad">
+                      <button onClick={() => void actions.leaveTeam(team.id, m.user_id)} className="rounded-sm px-2 py-0.5 text-[12px] text-muted hover:bg-panel-3 hover:text-bad">
                         Remove
                       </button>
                     )}

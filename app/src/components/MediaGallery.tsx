@@ -99,7 +99,7 @@ export function MediaGallery({
                 aria-label={`Open screenshot${m.caption ? `: ${m.caption}` : ""}${m.id === bannerId ? " (banner)" : ""}`}
               >
                 {m.url && <img src={m.url} alt={m.caption ?? "Flight screenshot"} loading="lazy" className="h-full w-full object-cover" />}
-                {m.id === bannerId && <span className="absolute left-1 top-1 rounded-full bg-accent px-1.5 py-px text-[10px] font-medium text-accent-ink">Banner</span>}
+                {m.id === bannerId && <span className="absolute left-1 top-1 rounded-sm bg-accent px-1.5 py-px text-[10px] font-medium text-accent-ink">Banner</span>}
               </button>
             </li>
           ))}

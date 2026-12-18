@@ -68,6 +68,36 @@ function ConnectionSettings() {
   );
 }
 
+function FlightStart() {
+  const [s, save] = useTrackerSettings();
+  if (!s) return null;
+  return (
+    <>
+      <Group title="Starting a flight" description="You can always start a flight yourself under Active flight.">
+        <Row label="Start flights automatically" hint="When you start the engines or begin to taxi. Off: only the Start flight button starts one.">
+          <Toggle checked={s.autoStart !== false} onChange={(v) => void save({ autoStart: v })} label="Start flights automatically" />
+        </Row>
+        {s.autoStart !== false && (
+          <Row label="Start as soon as the simulator is connected" hint="The flight starts at the gate, cold and dark, so boarding time counts too. Off: it waits for the engines or taxiing.">
+            <Toggle checked={s.startOnConnect === true} onChange={(v) => void save({ startOnConnect: v })} label="Start as soon as the simulator is connected" />
+          </Row>
+        )}
+      </Group>
+      <Group title="During and after a flight" description="What happens when the flight is over or the simulator goes away.">
+        <Row label="End flights automatically at the gate" hint="Once you are parked after landing, with the parking brake set or the engines off. Off: you end it yourself.">
+          <Toggle checked={s.autoEnd !== false} onChange={(v) => void save({ autoEnd: v })} label="End flights automatically at the gate" />
+        </Row>
+        <Row label="End the flight when the aircraft is moved" hint="Moving the aircraft to another place (slew, teleport or loading another flight) ends the flight where it was.">
+          <Toggle checked={s.endOnTeleport !== false} onChange={(v) => void save({ endOnTeleport: v })} label="End the flight when the aircraft is moved" />
+        </Row>
+        <Row label="Pause the flight when the simulator closes" hint="After a crash or a restart, load the same flight again and it carries on. Off: closing the simulator ends the flight.">
+          <Toggle checked={s.pauseOnDisconnect !== false} onChange={(v) => void save({ pauseOnDisconnect: v })} label="Pause the flight when the simulator closes" />
+        </Row>
+      </Group>
+    </>
+  );
+}
+
 function Screenshots() {
   const [s, save] = useTrackerSettings();
   const [folders, setFolders] = useState<ScreenshotFolder[]>([]);
@@ -96,7 +126,7 @@ function Screenshots() {
                   {f.path}
                 </span>
                 {f.custom ? (
-                  <button onClick={() => void save({ screenshotFolders: s.screenshotFolders.filter((p) => p !== f.path) })} className="shrink-0 rounded-full px-2 py-0.5 text-muted hover:bg-panel-3 hover:text-text">
+                  <button onClick={() => void save({ screenshotFolders: s.screenshotFolders.filter((p) => p !== f.path) })} className="shrink-0 rounded-sm px-2 py-0.5 text-muted hover:bg-panel-3 hover:text-text">
                     Remove
                   </button>
                 ) : (
@@ -133,6 +163,7 @@ export function SimulatorPane() {
         <Connection />
         <ConnectionSettings />
       </Group>
+      <FlightStart />
       <Screenshots />
     </div>
   );

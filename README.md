@@ -38,6 +38,8 @@ Accounts and data live in Supabase.
   Settings) and asks whether to add them; nothing is uploaded without that.
 - **Map views**: Satellite, Dark, Light and Terrain from the map button above
   **3D**. Airports scale with the zoom: zoomed out only the large ones.
+  Satellite uses Sentinel-2 zoomed out and sharp MapTiler imagery from zoom 11
+  when `VITE_MAPTILER_KEY` is set (free key at maptiler.com, non-commercial).
 - **Friends and teams**: send friend requests from a pilot's page; start a
   team and share its invite code. Friends see each other's public flights,
   team mates all of each other's flights (and screenshots). Leaderboards for

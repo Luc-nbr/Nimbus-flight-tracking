@@ -20,6 +20,7 @@ import { AirportFocus, RoutesLayer } from "../map/layers";
 import { ActiveRunwaysLayer } from "../map/ActiveRunways";
 import { Panel, PanelStack } from "../shell/Panel";
 import { fmtDist } from "../lib/units";
+import { likelyType, routeTypes, toIcaoType, type RouteType } from "../lib/aircraftTypes";
 
 type Tab = "routes" | "departures" | "arrivals" | "online" | "yesterday";
 type Section = "overview" | "mine" | "scheduled" | "online";
@@ -238,130 +239,175 @@ function FilterBox({ filter, onChange, idx, showAircraftHint }: { filter: Schedu
 const openLink = (url: string) => (hasTracker ? void openUrl(url) : void window.open(url, "_blank"));
 const ms = (iso: string | null) => (iso ? Date.parse(iso) : null);
 
+/** The airline's IATA code from a flight number like "J9 128" or "KL1234". */
+const iataOf = (number: string | null) => /^([A-Z0-9]{2})\s?\d/.exec((number ?? "").toUpperCase())?.[1] ?? null;
+
 /**
- * Plan this route on SimBrief: a real flight from the live board (its own
- * airline, number, callsign and time), or an airline flying the route with a
- * number of your choice. The aircraft type is remembered.
+ * Plan this route on SimBrief with one button: pick a real flight from the live
+ * board (its airline, number, callsign, time and aircraft), or an airline that
+ * flies the route with a number of your choice. The aircraft is filled in for
+ * the chosen flight: the type seen on it, or what that airline flies on a route
+ * this long. You can change it.
  */
-function SimbriefPlanner({
+export function SimbriefPlanner({
   orig,
   dest,
   minutes,
+  nm,
   carriers,
   flights,
+  types,
   single,
   inbound = false,
 }: {
   orig: string;
   dest: string;
   minutes: number | null;
+  nm: number | null;
   carriers: Carrier[];
   /** Real flights on this route, from the live board. */
   flights: BoardFlight[];
+  /** The types that fly the route. */
+  types: RouteType[];
   /** Under a board row: only that flight. */
   single: boolean;
   /** Arrivals: the board has the arrival time; the departure is a flight time earlier. */
   inbound?: boolean;
 }) {
-  const [aircraft, setAircraft] = useState(lastAircraft);
-  const own = carriers.filter((c) => c.iata);
-  const [carrier, setCarrier] = useState(own[0]?.iata ?? "");
-  const [number, setNumber] = useState("");
   const real = flights
     .map((f) => ({ f, ...splitFlight(f.callsign, f.number) }))
     .filter((x) => x.airline && x.number)
-    .slice(0, single ? 1 : 4);
-  const plan = (p: { airline: string | null; number: string | null; departure?: number | null }) => {
+    .slice(0, single ? 1 : 6);
+  const own = carriers.filter((c) => c.iata);
+  const options = [
+    ...real.map(({ f, airline, number }, i) => {
+      const board = ms(f.revised ?? f.scheduled);
+      const at = board && inbound ? (minutes ? board - minutes * 60_000 : null) : board;
+      const iata = iataOf(f.number);
+      return {
+        key: `f${i}`,
+        label: `${f.number ?? `${airline}${number}`} · ${airline}${number}${at ? ` · ${formatTimeUtc(new Date(at).toISOString()).slice(0, 5)}Z` : ""}`,
+        airline,
+        number: number as string | null,
+        departure: at,
+        own: false,
+        type: toIcaoType(f.aircraft) ?? likelyType(iata, nm, flights, types),
+      };
+    }),
+    ...(single
+      ? []
+      : own.map((c) => ({
+          key: `c${c.iata}`,
+          label: `${c.name || c.iata} (${icaoAirline(c.iata) ?? c.iata}) · your own number`,
+          airline: icaoAirline(c.iata) ?? (c.iata.length === 3 ? c.iata : null),
+          number: null as string | null,
+          departure: null as number | null,
+          own: true,
+          type: likelyType(c.iata, nm, flights, types),
+        }))),
+  ];
+  const [choice, setChoice] = useState(options[0]?.key ?? "");
+  const picked = options.find((o) => o.key === choice) ?? options[0];
+  const [number, setNumber] = useState("");
+  // The aircraft follows the chosen flight until you type or pick one yourself.
+  const [typed, setTyped] = useState<string | null>(null);
+  const aircraft = typed ?? picked?.type ?? (picked ? lastAircraft() : (types[0]?.type ?? lastAircraft()));
+  const flightNo = picked ? (picked.own ? number || null : picked.number) : null;
+  const callsign = picked?.airline && flightNo ? `${picked.airline}${flightNo}` : null;
+
+  const plan = () => {
     const type = aircraft.trim().toUpperCase();
     rememberAircraft(type);
     openLink(
       simbriefDispatchUrl({
         orig,
         dest,
-        airline: p.airline,
-        number: p.number,
-        callsign: p.airline && p.number ? `${p.airline}${p.number}` : null,
+        airline: picked?.airline ?? null,
+        number: flightNo,
+        callsign,
         aircraft: type || null,
-        departure: p.departure,
+        departure: picked?.departure,
         minutes,
       }),
     );
   };
-  const airline = icaoAirline(carrier) ?? (carrier.length === 3 ? carrier : null);
+
+  const chips = types.slice(0, 6).map((t) => t.type);
+  if (picked?.type && !chips.includes(picked.type)) chips.unshift(picked.type);
   return (
     <div className="tile mt-3 space-y-2.5 px-3 py-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="label">Plan on SimBrief</span>
-        <label className="flex items-center gap-1.5 text-[12px] text-muted">
-          Aircraft
-          <input
-            value={aircraft}
-            onChange={(e) => setAircraft(e.target.value.toUpperCase())}
-            placeholder="A320"
-            maxLength={4}
-            className="code h-7 w-16 rounded-sm border border-line bg-panel-2 px-2 text-[12px] text-text focus:border-accent focus:outline-none"
-          />
-        </label>
-      </div>
-      {real.length > 0 && (
-        <ul className="space-y-1">
-          {real.map(({ f, airline: a, number: n }, i) => {
-            const board = ms(f.revised ?? f.scheduled);
-            const at = board && inbound ? (minutes ? board - minutes * 60_000 : null) : board;
-            return (
-              <li key={`${f.callsign ?? f.number}-${i}`} className="flex items-center justify-between gap-2 text-body">
-                <span className="min-w-0 truncate">
-                  <span className="code">{f.number ?? `${a}${n}`}</span>
-                  <span className="text-muted">
-                    {" "}
-                    · {a}
-                    {n}
-                    {at ? ` · ${formatTimeUtc(new Date(at).toISOString()).slice(0, 5)}Z` : ""}
-                  </span>
-                </span>
-                <button onClick={() => plan({ airline: a, number: n, departure: at })} className="shrink-0 text-[12px] text-accent hover:underline">
-                  Plan ↗
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {!single && own.length > 0 && (
+      <span className="label">Plan on SimBrief</span>
+      {options.length > 0 && (
         <div className="flex items-center gap-2">
           <select
-            value={carrier}
-            onChange={(e) => setCarrier(e.target.value)}
+            value={picked?.key ?? ""}
+            onChange={(e) => (setChoice(e.target.value), setTyped(null))}
             className="h-8 min-w-0 flex-1 rounded-sm border border-line bg-panel-2 px-2 text-[12px]"
-            aria-label="Airline"
+            aria-label="Flight"
           >
-            {own.map((c) => (
-              <option key={c.iata} value={c.iata}>
-                {c.name || c.iata} ({icaoAirline(c.iata) ?? c.iata})
-              </option>
-            ))}
+            {real.length > 0 && (
+              <optgroup label="Real flights (live board)">
+                {options
+                  .filter((o) => !o.own)
+                  .map((o) => (
+                    <option key={o.key} value={o.key}>
+                      {o.label}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
+            {options.some((o) => o.own) && (
+              <optgroup label="Airlines on this route">
+                {options
+                  .filter((o) => o.own)
+                  .map((o) => (
+                    <option key={o.key} value={o.key}>
+                      {o.label}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
           </select>
-          <input
-            value={number}
-            onChange={(e) => setNumber(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 5))}
-            placeholder="Flight no."
-            aria-label="Flight number"
-            className="code h-8 w-24 rounded-sm border border-line bg-panel-2 px-2 text-[12px] focus:border-accent focus:outline-none"
-          />
-          <button
-            onClick={() => plan({ airline, number: number || null })}
-            className="press h-8 shrink-0 rounded-md bg-accent px-3 text-[12px] text-accent-ink hover:bg-accent-strong"
-          >
-            Plan ↗
-          </button>
+          {picked?.own && (
+            <input
+              value={number}
+              onChange={(e) => setNumber(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 5))}
+              placeholder="Flight no."
+              aria-label="Flight number"
+              className="code h-8 w-24 rounded-sm border border-line bg-panel-2 px-2 text-[12px] focus:border-accent focus:outline-none"
+            />
+          )}
         </div>
       )}
-      {!single && (
-        <p className="text-micro text-muted">
-          {real.length ? "Real flights from the live board, or pick an airline and number." : "Pick an airline and a flight number; SimBrief fills in the rest."}
-          {carrier && !airline && ` No ICAO code known for ${carrier}: SimBrief gets the route and number only.`}
-        </p>
-      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-[12px] text-muted">Aircraft</span>
+        {chips.map((t) => (
+          <button
+            key={t}
+            onClick={() => setTyped(t)}
+            className={`code rounded-sm px-2 py-0.5 text-[12px] ${aircraft === t ? "bg-accent text-accent-ink" : "bg-panel-3 text-text hover:bg-panel-2"}`}
+            aria-pressed={aircraft === t}
+          >
+            {t}
+          </button>
+        ))}
+        <input
+          value={typed && !chips.includes(typed) ? typed : ""}
+          onChange={(e) => setTyped(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) || null)}
+          placeholder="Other"
+          maxLength={4}
+          aria-label="Other aircraft type"
+          className="code h-6 w-16 rounded-sm border border-line bg-panel-2 px-2 text-[12px] text-text focus:border-accent focus:outline-none"
+        />
+      </div>
+      <button
+        onClick={plan}
+        className="press flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-[12.5px] font-medium text-accent-ink hover:bg-accent-strong"
+      >
+        Plan {callsign ?? (picked?.airline ? `${picked.airline} (add a number)` : `${orig} → ${dest}`)}
+        {aircraft ? ` · ${aircraft}` : ""} on SimBrief ↗
+      </button>
+      {picked?.own && !picked.airline && <p className="text-micro text-muted">No ICAO code known for this airline: SimBrief gets the route and number only.</p>}
     </div>
   );
 }
@@ -398,9 +444,13 @@ function RouteDetails({
   const same = (f: BoardFlight) => (icao && f.other?.icao === icao) || (iata && f.other?.iata === iata);
   const deps = showFlights ? (board?.departures ?? []).filter(same) : [];
   const arrs = showFlights ? (board?.arrivals ?? []).filter(same) : [];
-  const aircraft = idx.aircraftFor(icao, iata);
   const nm = idx.nm(icao, iata);
   const minutes = idx.minutes(icao, iata);
+  const types = routeTypes(
+    idx.aircraftFor(icao, iata),
+    (route?.carriers ?? []).map((c) => c.iata).filter(Boolean),
+    nm,
+  );
   // An arrival flies from the other airport to this one.
   const inbound = direction === "arrivals";
   const planner = icao ? (
@@ -408,8 +458,10 @@ function RouteDetails({
       orig={inbound ? icao : code}
       dest={inbound ? code : icao}
       minutes={minutes}
+      nm={nm}
       carriers={route?.carriers ?? []}
       flights={flight ? [flight] : (board?.departures ?? []).filter(same)}
+      types={types}
       single={Boolean(flight)}
       inbound={inbound}
     />
@@ -453,14 +505,25 @@ function RouteDetails({
       )}
       <div className="mt-3">
         <div className="label mb-1.5 px-1">Aircraft on this route</div>
-        {aircraft.length ? (
-          <div className="flex flex-wrap gap-1.5 px-1">
-            {aircraft.map(([t, n]) => (
-              <span key={t} className="rounded-sm bg-panel-3 px-2.5 py-0.5 text-[12px] text-text">
-                {t} <span className="tabular text-muted">×{n}</span>
-              </span>
-            ))}
-          </div>
+        {types.length ? (
+          <>
+            <div className="flex flex-wrap gap-1.5 px-1">
+              {types.slice(0, 10).map((t) => (
+                <span
+                  key={t.type}
+                  className="rounded-sm bg-panel-3 px-2.5 py-0.5 text-[12px] text-text"
+                  title={t.seen ? `Seen ${t.seen}× on the live board` : `Flown by ${t.airlines.join(", ")} on routes this long`}
+                >
+                  <span className="code">{t.type}</span>{" "}
+                  <span className="tabular text-muted">{t.seen ? `×${t.seen}` : t.airlines.join(" · ")}</span>
+                </span>
+              ))}
+            </div>
+            <p className="mt-1.5 px-1 text-micro text-muted">
+              {types.some((t) => t.seen) ? "×n: seen on the live board. " : ""}
+              {types.some((t) => !t.seen) ? "With an airline code: that airline's fleet types that can fly this distance." : ""}
+            </p>
+          </>
         ) : (
           <p className="px-1 text-micro text-muted">None seen in the live departures and arrivals of the coming hours.</p>
         )}

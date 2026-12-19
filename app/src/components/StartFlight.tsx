@@ -1,22 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { formatDuration } from "../lib/format";
-import { legStates, simbriefUrl, useRoster, type RosterLeg } from "../lib/roster";
-import { Link, useNavigate } from "react-router";
+import { useMemo, useState } from "react";
+import { legStates, simbriefUrl, useRoster } from "../lib/roster";
+import { useNavigate } from "react-router";
 import { Flag } from "./Flag";
 import { Button } from "./ui";
 import { useAuth } from "../lib/auth";
-import { usePrefs } from "../lib/prefs";
 import { useAirports, usePilotFlights, type Airport } from "../lib/queries";
 import { DOWNLOAD_URL, supabase } from "../lib/supabase";
 import { hasTracker, tracker, type FlightPlan, type TrackerStatus } from "../lib/tracker";
-import { fmtClock, fmtDist } from "../lib/units";
+import { fmtDist } from "../lib/units";
 import { useTrackerSettings } from "../pages/settings/controls";
-import { PlanRouteLayer } from "../map/layers";
 import { PlanProcedures } from "./PlanProcedures";
 import { FlightPapers } from "./FlightPapers";
-import { NotActiveNotice, PlannedFlight } from "./PlannedFlight";
+import { NotActiveNotice } from "./PlannedFlight";
 import { clock } from "./BlockTimes";
 import { getPrefs } from "../lib/prefs";
 
@@ -115,56 +112,35 @@ function PlanSummary({ plan, airports }: { plan: FlightPlan; airports: Map<strin
 }
 
 /**
- * The start screen: start your simulator (the flight then starts by itself),
- * or plan one. Once the simulator is connected, the card fills itself in with
- * the aircraft, the airport you are parked at and your SimBrief plan.
+ * The start screen. With no simulator running there is nothing to show yet.
+ * Once an aircraft is loaded it shows that aircraft (type and registration)
+ * and where it stands, and the pilot chooses the plan: attach a SimBrief plan,
+ * or plan the flight by hand. Nothing is attached without that choice (unless
+ * the pilot switched automatic attaching on in Settings → Connections).
  */
 export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
   const navigate = useNavigate();
   const { profile } = useAuth();
-  const prefs = usePrefs();
   const username = profile?.simbrief_username ?? null;
   const sample = status?.sample ?? null;
   const connected = Boolean(status?.sim);
   const onGround = sample?.onGround ?? true;
   const { data: here } = useNearestAirport(connected && onGround ? (sample?.latitude ?? null) : null, connected && onGround ? (sample?.longitude ?? null) : null);
-
-  // The latest SimBrief plan: fetched as soon as SimBrief is linked, and again
-  // when the simulator comes up (you may have planned a new one meanwhile).
-  const [latest, setLatest] = useState<FlightPlan | null>(null);
   const [simbrief, setSimbrief] = useState<{ busy: boolean; message: string | null }>({ busy: false, message: null });
-  const fetched = useRef<string | null>(null);
-  useEffect(() => {
-    const key = `${username}:${connected}`;
-    if (!hasTracker || !username || fetched.current === key) return;
-    fetched.current = key;
-    void tracker.fetchSimbrief(username).then((p) => p && setLatest(p)).catch(() => {});
-  }, [connected, username]);
 
-  // Parked at the plan's origin: use it for this flight straight away.
-  const armedFor = useRef<string | null>(null);
-  const armed = status?.armedPlan ?? null;
-  useEffect(() => {
-    if (!hasTracker || !username || !here || !latest || armed || !prefs.simbriefAutoAttach) return;
-    if (latest.origin !== here.ident || armedFor.current === here.ident) return;
-    armedFor.current = here.ident;
-    void tracker.importSimbrief(username).catch(() => {});
-  }, [here, latest, armed, username, prefs.simbriefAutoAttach]);
-
-  const loadSimbrief = async () => {
+  const attachSimbrief = async () => {
     if (!username) return navigate("/settings/connections");
     setSimbrief({ busy: true, message: null });
     try {
       const r = await tracker.importSimbrief(username);
-      if (r.plan) setLatest(r.plan);
       setSimbrief({ busy: false, message: r.plan ? null : "No flight plan found on SimBrief." });
     } catch (e) {
       setSimbrief({ busy: false, message: String(e) });
     }
   };
 
-  // The plan for this flight: the one armed in the tracker, else the latest when it starts here.
-  const plan = armed ?? (latest && (!here || latest.origin === here.ident) ? latest : null);
+  // The plan for this flight: only one the pilot chose (SimBrief or by hand).
+  const plan = status?.armedPlan ?? null;
   // The next flight in your roster, if you have one.
   const roster = useRoster();
   const { session } = useAuth();
@@ -173,7 +149,6 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
   const rosterHere = nextLeg && (!here || nextLeg.dep === here.ident) ? nextLeg : null;
   const { data: airports } = useAirports([plan?.origin, plan?.destination, nextLeg?.dep, nextLeg?.arr]);
   const aircraft = status?.aircraft;
-  const rosterCard = nextLeg && <NextLeg leg={nextLeg} airports={airports} />;
 
   if (!hasTracker) {
     return (
@@ -192,99 +167,13 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
     );
   }
 
-  if (connected) {
+  // No simulator: nothing to show until an aircraft is loaded.
+  if (!connected) {
     return (
-      <Panel eyebrow={<>Ready · {status?.simDescription}</>} title="Your next flight" width="w-[440px]">
-        {/* The armed plan is drawn with your aircraft (OwnshipLayer); the latest one that starts here is drawn here. */}
-        <PlanRouteLayer plan={armed ? null : plan} id="next-plan" />
-        <div className="space-y-3">
-          {plan && <NotActiveNotice origin={plan.origin} connected />}
-          <div className="tile divide-y divide-line">
-            <Row label="Aircraft">
-              {aircraft?.title ?? "Loading your aircraft…"}
-              {aircraft?.icao && <span className="text-muted"> · {aircraft.icao}</span>}
-            </Row>
-            <Row label="Departure">
-              {!onGround ? (
-                <span className="text-muted">Airborne</span>
-              ) : here ? (
-                <span className="inline-flex items-center gap-1.5">
-                  {here.iso_country && <Flag code={here.iso_country} />}
-                  <span className="code">{here.ident}</span>
-                  <span className="truncate text-muted">{here.municipality || here.name}</span>
-                </span>
-              ) : (
-                <span className="text-muted">Finding your airport…</span>
-              )}
-            </Row>
-            {plan ? (
-              <PlanSummary plan={plan} airports={airports} />
-            ) : rosterHere ? (
-              <>
-                <Row label="Destination">
-                  <span className="code">{rosterHere.arr}</span> <span className="text-muted">{airports?.get(rosterHere.arr)?.municipality ?? ""}</span>
-                </Row>
-                <Row label="Flight">
-                  {rosterHere.flightNumber} <span className="text-muted">· from your roster</span>
-                </Row>
-              </>
-            ) : (
-              <Row label="Flight plan">
-                {username ? (
-                  <button onClick={() => void loadSimbrief()} disabled={simbrief.busy} className="text-accent hover:underline disabled:opacity-50">
-                    {simbrief.busy ? "Loading…" : "Load from SimBrief"}
-                  </button>
-                ) : (
-                  <Link to="/settings/connections" className="text-accent hover:underline">
-                    Set up SimBrief
-                  </Link>
-                )}
-              </Row>
-            )}
-          </div>
-          {latest && here && latest.origin !== here.ident && !armed && (
-            <p className="px-1 text-[12px] text-muted">
-              Your latest SimBrief plan starts at {latest.origin}, not {here.ident}: it is not used for this flight.
-            </p>
-          )}
-          {simbrief.message && <p className="px-1 text-[12px] text-bad">{simbrief.message}</p>}
-          {plan && <FlightPapers compact />}
-          <ManualStart />
-          {!plan && rosterHere ? (
-            <Button className="w-full" onClick={() => openLink(simbriefUrl(rosterHere))}>
-              Plan {rosterHere.flightNumber} on SimBrief
-            </Button>
-          ) : (
-            <Button variant="secondary" className="w-full" onClick={() => navigate("/plan")}>
-              {plan ? "Change the flight plan" : "Plan a flight"}
-            </Button>
-          )}
-        </div>
-      </Panel>
-    );
-  }
-
-  // Planned, but the simulator is not running yet.
-  if (plan) {
-    return (
-      <Panel eyebrow={armed ? "Ready for your next flight" : "Your latest SimBrief plan"} title="Your next flight" width="w-[440px]">
-        {/* The armed plan is drawn with your aircraft (OwnshipLayer). */}
-        <PlanRouteLayer plan={armed ? null : plan} id="next-plan" />
-        <div className="space-y-3">
-          <PlannedFlight plan={plan} airports={airports} notice={<NotActiveNotice origin={plan.origin} connected={false} />} />
-          {simbrief.message && <p className="px-1 text-[12px] text-bad">{simbrief.message}</p>}
-          <div className="flex gap-2">
-            <Button variant="secondary" className="flex-1" onClick={() => navigate("/plan")}>
-              Change the flight plan
-            </Button>
-            {username && (
-              <Button variant="secondary" className="flex-1" disabled={simbrief.busy} onClick={() => void loadSimbrief()}>
-                {simbrief.busy ? "Loading…" : "Reload from SimBrief"}
-              </Button>
-            )}
-          </div>
-          <FlightPapers compact />
-          {rosterCard}
+      <Panel title="Your next flight" width="w-[440px]">
+        <div className="space-y-3 px-1 pb-1 text-center">
+          <p className="pt-1 text-body text-text">Start your simulator and load an aircraft.</p>
+          <p className="text-[12px] text-muted">Your aircraft shows here once it is loaded. Then you choose your flight plan: from SimBrief, or planned by hand.</p>
           <DemoLink disabled={Boolean(status?.flight)} />
         </div>
       </Panel>
@@ -292,21 +181,95 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
   }
 
   return (
-    <Panel title="Start a new flight" width="w-[440px]">
-      <div className="space-y-3 px-1 pb-1 text-center">
-        <p className="pt-1 text-body text-text">Start your simulator to start a flight automatically</p>
-        <Divider />
-        <Button className="h-10 w-full" onClick={() => navigate("/plan")}>
-          Plan a flight
-        </Button>
-        <Button variant="secondary" className="h-10 w-full" disabled={simbrief.busy} onClick={() => void loadSimbrief()}>
-          {simbrief.busy ? "Loading your SimBrief plan…" : username ? "Use my latest SimBrief plan" : "Connect SimBrief"}
-        </Button>
-        {simbrief.message && <p className="text-[12px] text-bad">{simbrief.message}</p>}
-        {rosterCard}
-        <DemoLink disabled={Boolean(status?.flight)} />
+    <Panel eyebrow={<>Ready · {status?.simDescription}</>} title="Your next flight" width="w-[440px]">
+      {/* The chosen plan is drawn with your aircraft (OwnshipLayer). */}
+      <div className="space-y-3">
+        <div className="tile divide-y divide-line">
+          <div className="px-3 py-3">
+            <div className="label">Aircraft</div>
+            <div className="mt-1 truncate text-lead text-text">{aircraft?.title ?? "Loading your aircraft…"}</div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+              {aircraft?.icao && (
+                <span>
+                  Type <span className="code text-text">{aircraft.icao}</span>
+                </span>
+              )}
+              <span>
+                Registration <span className="code text-highlight">{aircraft?.callsign ?? "—"}</span>
+              </span>
+            </div>
+          </div>
+          <Row label="Departure">
+            {!onGround ? (
+              <span className="text-muted">Airborne</span>
+            ) : here ? (
+              <span className="inline-flex items-center gap-1.5">
+                {here.iso_country && <Flag code={here.iso_country} />}
+                <span className="code">{here.ident}</span>
+                <span className="truncate text-muted">{here.municipality || here.name}</span>
+              </span>
+            ) : (
+              <span className="text-muted">Finding your airport…</span>
+            )}
+          </Row>
+          {plan && <PlanSummary plan={plan} airports={airports} />}
+        </div>
+
+        {plan ? (
+          <>
+            <NotActiveNotice origin={plan.origin} connected />
+            <FlightPapers compact />
+            <ManualStart />
+            <PlanChoice username={username} busy={simbrief.busy} onSimbrief={() => void attachSimbrief()} onManual={() => navigate("/plan?by=hand")} again />
+          </>
+        ) : (
+          <>
+            <PlanChoice username={username} busy={simbrief.busy} onSimbrief={() => void attachSimbrief()} onManual={() => navigate("/plan?by=hand")} />
+            {rosterHere && (
+              <button onClick={() => openLink(simbriefUrl(rosterHere))} className="w-full text-center text-[12px] text-accent-text hover:underline">
+                Plan {rosterHere.flightNumber} from your roster on SimBrief ↗
+              </button>
+            )}
+            <ManualStart />
+          </>
+        )}
+        {simbrief.message && <p className="px-1 text-[12px] text-bad">{simbrief.message}</p>}
       </div>
     </Panel>
+  );
+}
+
+/** The pilot's choice of plan: a SimBrief plan (the big button) or one planned by hand. */
+function PlanChoice({ username, busy, onSimbrief, onManual, again = false }: { username: string | null; busy: boolean; onSimbrief: () => void; onManual: () => void; again?: boolean }) {
+  if (again) {
+    return (
+      <div className="flex gap-2">
+        <Button variant="secondary" className="flex-1" disabled={busy} onClick={onSimbrief}>
+          {busy ? "Loading…" : username ? "Use another SimBrief plan" : "Connect SimBrief"}
+        </Button>
+        <Button variant="secondary" className="flex-1" onClick={onManual}>
+          Plan by hand
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <div className="label px-1">Choose your flight plan</div>
+      <button
+        onClick={onSimbrief}
+        disabled={busy}
+        className="press flex h-16 w-full items-center justify-center gap-3 rounded-xl bg-accent px-4 text-accent-ink hover:bg-accent-strong disabled:opacity-60"
+      >
+        <span className="text-left">
+          <span className="display block text-[15px]">{busy ? "Loading your SimBrief plan…" : username ? "Attach a SimBrief plan" : "Connect SimBrief"}</span>
+          <span className="block text-[12px] opacity-75">{username ? "Your latest plan on SimBrief, with route, fuel and papers" : "Link your SimBrief account first"}</span>
+        </span>
+      </button>
+      <Button variant="secondary" className="h-11 w-full" onClick={onManual}>
+        Plan by hand
+      </Button>
+    </div>
   );
 }
 
@@ -346,34 +309,6 @@ function ManualStart() {
           </span>
         )}
       </label>
-    </div>
-  );
-}
-
-/** The next flight in your roster, with a way to plan it. */
-function NextLeg({ leg, airports }: { leg: RosterLeg; airports: Map<string, Airport> | undefined }) {
-  return (
-    <div className="tile text-left">
-      <div className="flex items-center justify-between px-3 pt-2.5">
-        <span className="label">Next in your roster</span>
-        <Link to="/roster" className="text-[11px] text-accent hover:underline">
-          Roster →
-        </Link>
-      </div>
-      <div className="flex items-center gap-3 px-3 py-2">
-        <div className="min-w-0 flex-1">
-          <div className="text-body">
-            <span className="code">{leg.dep}</span> → <span className="code">{leg.arr}</span>{" "}
-            <span className="text-muted">{airports?.get(leg.arr)?.municipality ?? ""}</span>
-          </div>
-          <div className="tabular truncate text-[11px] text-muted">
-            {[leg.flightNumber, new Date(leg.depAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }), fmtClock(leg.depAt), formatDuration(leg.minutes)].join(" · ")}
-          </div>
-        </div>
-        <button onClick={() => openLink(simbriefUrl(leg))} className="shrink-0 text-[12px] text-accent hover:underline">
-          SimBrief ↗
-        </button>
-      </div>
     </div>
   );
 }

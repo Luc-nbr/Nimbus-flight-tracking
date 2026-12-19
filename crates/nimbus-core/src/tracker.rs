@@ -684,13 +684,13 @@ impl Runtime {
     /// A plan the pilot imported: onto the flight in progress, or kept for the next one.
     async fn import_plan(&mut self, plan: FlightPlan) -> PlanImport {
         let Some(id) = self.flight.as_ref().map(|f| f.id) else {
-            self.log(format!("SimBrief plan {} → {} ready for your next flight.", plan.origin, plan.destination));
+            self.log(format!("Flight plan {} → {} ready for your next flight.", plan.origin, plan.destination));
             self.armed_plan = Some(plan);
             return PlanImport::Armed;
         };
         let mut row = json!({});
         crate::uploader::apply_plan(&mut row, &plan);
-        self.log(format!("SimBrief plan {} → {} attached to this flight.", plan.origin, plan.destination));
+        self.log(format!("Flight plan {} → {} attached to this flight.", plan.origin, plan.destination));
         if let Some(f) = self.flight.as_mut() {
             f.plan = Some(plan);
         }

@@ -307,6 +307,8 @@ export const tracker = {
    * or keep it for the next flight. Desktop app only.
    */
   importSimbrief: (username: string) => invoke<{ plan: FlightPlan | null; result: PlanImport | null }>("import_simbrief", { username }),
+  /** A plan made by hand: attached to the flight in progress, or kept for the next one. */
+  attachPlan: (plan: FlightPlan) => invoke<PlanImport | null>("attach_plan", { plan }),
   screenshotFolders: () => (hasTracker ? invoke<ScreenshotFolder[]>("screenshot_folders") : Promise.resolve([] as ScreenshotFolder[])),
   findScreenshots: (sinceMs: number) => (hasTracker ? invoke<FoundScreenshot[]>("find_screenshots", { sinceMs }) : Promise.resolve([] as FoundScreenshot[])),
   /** Raw bytes of a screenshot (only from a watched folder). */

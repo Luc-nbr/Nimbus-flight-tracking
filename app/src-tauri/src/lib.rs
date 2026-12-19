@@ -119,6 +119,20 @@ async fn import_simbrief(state: State<'_, AppState>, username: String) -> Result
     Ok(SimbriefImport { plan: Some(plan), result })
 }
 
+/// A flight plan the pilot made by hand: attached to the flight in progress,
+/// or kept for the next flight, like an imported SimBrief plan.
+#[tauri::command]
+async fn attach_plan(state: State<'_, AppState>, mut plan: nimbus_core::simbrief::FlightPlan) -> Result<Option<nimbus_core::tracker::PlanImport>, String> {
+    let code = |s: &str| s.trim().to_ascii_uppercase();
+    plan.origin = code(&plan.origin);
+    plan.destination = code(&plan.destination);
+    let valid = |s: &str| (3..=4).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric());
+    if !valid(&plan.origin) || !valid(&plan.destination) {
+        return Err("Departure and destination need an ICAO code, like EHAM.".into());
+    }
+    Ok(state.tracker.import_plan(plan).await)
+}
+
 /// Google / Discord sign-in: listen on 127.0.0.1 for the browser's redirect.
 #[tauri::command]
 async fn oauth_start(state: State<'_, oauth::OAuthLoopback>) -> Result<u16, String> {
@@ -437,6 +451,7 @@ pub fn run() {
             save_text_file,
             fetch_simbrief,
             import_simbrief,
+            attach_plan,
             oauth_start,
             oauth_finish,
             screenshot_folders,

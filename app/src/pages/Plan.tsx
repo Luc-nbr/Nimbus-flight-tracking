@@ -1,6 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { Button, Empty, Field, Spinner, Stat, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { useAirports } from "../lib/queries";
@@ -11,6 +12,8 @@ import { FlightPapers } from "../components/FlightPapers";
 import { NotActiveNotice, PlannedFlight } from "../components/PlannedFlight";
 import { Panel, PanelStack } from "../shell/Panel";
 import { fmtDist } from "../lib/units";
+import { ManualPlan } from "./ManualPlan";
+import { Segmented } from "./settings/controls";
 
 const NEW_PLAN_URL = "https://dispatch.simbrief.com/options/new";
 
@@ -19,8 +22,13 @@ export function Plan() {
   const qc = useQueryClient();
   const [username, setUsername] = useState(profile?.simbrief_username ?? "");
   const [plan, setPlan] = useState<FlightPlan | null>(null);
+  // SimBrief or by hand: the pilot's choice (Next flight opens the one they picked).
+  const [params, setParams] = useSearchParams();
+  const byHand = params.get("by") === "hand";
+  const [handPlan, setHandPlan] = useState<FlightPlan | null>(null);
+  const shown = byHand ? handPlan : plan;
   const [state, setState] = useState<"idle" | "loading" | "none" | "error">("idle");
-  const { data: airports } = useAirports([plan?.origin, plan?.destination]);
+  const { data: airports } = useAirports([shown?.origin, shown?.destination]);
   const status = useTrackerStatus();
   const flying = Boolean(status?.flight);
   const armed = status?.armedPlan ?? null;
@@ -73,10 +81,24 @@ export function Plan() {
 
   return (
     <>
-      <PlanRouteLayer plan={plan} />
-      {plan && <RoutesLayer routes={[{ from: plan.origin, to: plan.destination }]} airports={airports} highlight={{ from: plan.origin, to: plan.destination }} />}
+      <PlanRouteLayer plan={shown} />
+      {shown && <RoutesLayer routes={[{ from: shown.origin, to: shown.destination }]} airports={airports} highlight={{ from: shown.origin, to: shown.destination }} />}
       <PanelStack>
-        <Panel eyebrow="Dispatch" title="Plan a flight" subtitle="Plan with SimBrief, then import it: Kronos Flight uses it for the route, T/C and T/D, the schedule and the phase bar.">
+        <Panel eyebrow="Dispatch" title="Plan a flight" subtitle="Plan with SimBrief, or by hand. Kronos Flight uses the plan for the route, the schedule and the phase bar.">
+          <div className="px-4 pt-3">
+            <Segmented
+              label="How to plan"
+              value={byHand ? "hand" : "simbrief"}
+              onChange={(v) => setParams(v === "hand" ? { by: "hand" } : {}, { replace: true })}
+              options={[
+                ["simbrief", "SimBrief"],
+                ["hand", "By hand"],
+              ]}
+            />
+          </div>
+          {byHand ? (
+            <ManualPlan onPlan={setHandPlan} />
+          ) : (
           <div className="space-y-4 p-4">
             <Field label="SimBrief username" hint="Your SimBrief (Navigraph) username, saved to your profile.">
               <div className="flex gap-2">
@@ -124,9 +146,6 @@ export function Plan() {
                         at {armed.origin} and start the engines.
                       </p>
                     )}
-                    {!flying && !armed && !imported.result && (
-                      <p className="text-micro text-muted">Or just start flying from {plan.origin}: the latest plan is also attached automatically when the departure matches.</p>
-                    )}
                   </div>
                 ) : (
                   <p className="text-micro text-muted">
@@ -137,6 +156,7 @@ export function Plan() {
               </div>
             )}
           </div>
+          )}
         </Panel>
       </PanelStack>
     </>

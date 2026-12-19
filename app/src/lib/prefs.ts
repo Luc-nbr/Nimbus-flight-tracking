@@ -41,7 +41,7 @@ export const DEFAULT_PREFS: Prefs = {
   theme: "light",
   aircraftPhotos: true,
   reduceMotion: false,
-  simbriefAutoAttach: true,
+  simbriefAutoAttach: false,
   endWithClick: false,
   autoUpdate: true,
 };
@@ -49,6 +49,7 @@ export const DEFAULT_PREFS: Prefs = {
 const KEY = "kronos.prefs";
 
 const RESTYLE_KEY = "kronos.restyle.theme";
+const PLAN_CHOICE_KEY = "kronos.planChoice";
 
 function load(): Prefs {
   try {
@@ -58,6 +59,15 @@ function load(): Prefs {
       localStorage.setItem(RESTYLE_KEY, "1");
       if (stored.theme === "dark") {
         stored.theme = "light";
+        localStorage.setItem(KEY, JSON.stringify(stored));
+      }
+    }
+    // Choose your plan yourself (December 2026): SimBrief is attached only when
+    // the pilot picks it, unless they switch automatic attaching back on.
+    if (localStorage.getItem(PLAN_CHOICE_KEY) !== "1") {
+      localStorage.setItem(PLAN_CHOICE_KEY, "1");
+      if (stored.simbriefAutoAttach) {
+        stored.simbriefAutoAttach = false;
         localStorage.setItem(KEY, JSON.stringify(stored));
       }
     }

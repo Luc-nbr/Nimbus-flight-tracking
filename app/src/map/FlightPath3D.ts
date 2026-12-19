@@ -430,6 +430,32 @@ export class FlightPathLayer implements CustomLayerInterface {
       g.bindTexture(g.TEXTURE_2D, this.texture);
       draw(p, this.buffers.plane, g.TRIANGLE_STRIP, this.counts.plane, MAIN, STRIDE);
     }
+
+    // The globe's atmosphere haze is drawn after every layer, wherever nothing
+    // wrote depth. The ribbon, the see-through wall and the aircraft write none
+    // (for clean blending), so the haze band at the horizon covered them. Write
+    // their depth now, colour off, so the haze goes around them, not over them.
+    g.enable(g.DEPTH_TEST);
+    g.colorMask(false, false, false, false);
+    g.depthMask(true);
+    if (this.counts.curtain >= 4 && wall > 0.004) {
+      g.useProgram(p.program);
+      draw(p, this.buffers.curtain, g.TRIANGLE_STRIP, this.counts.curtain, MAIN, STRIDE);
+    }
+    if (this.counts.ribbon >= 4) {
+      g.useProgram(r.program);
+      g.enable(g.POLYGON_OFFSET_FILL);
+      g.polygonOffset(-4, -8);
+      draw(r, this.buffers.ribbon, g.TRIANGLE_STRIP, this.counts.ribbon, RIBBON, RSTRIDE);
+      g.disable(g.POLYGON_OFFSET_FILL);
+    }
+    if (this.counts.plane && this.textureColor) {
+      g.useProgram(p.program);
+      g.depthFunc(g.ALWAYS);
+      draw(p, this.buffers.plane, g.TRIANGLE_STRIP, this.counts.plane, MAIN, STRIDE);
+      g.depthFunc(g.LEQUAL);
+    }
+    g.colorMask(true, true, true, true);
   }
 }
 

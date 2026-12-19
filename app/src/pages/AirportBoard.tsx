@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RangeSlider } from "../components/RangeSlider";
 import { AtisCard } from "../components/AtisCard";
+import { AirportOverview } from "../components/AirportOverview";
 import { NO_FILTER, activeFilters, boardDest, boardMatches, routeMatches, scheduleIndex, type ScheduleFilter, type ScheduleIndex } from "../lib/scheduleFilter";
 import { Link, useNavigate, useParams } from "react-router";
 import { Empty, Spinner } from "../components/ui";
@@ -21,7 +22,7 @@ import { Panel, PanelStack } from "../shell/Panel";
 import { fmtDist } from "../lib/units";
 
 type Tab = "routes" | "departures" | "arrivals" | "online" | "yesterday";
-type Section = "mine" | "scheduled" | "online";
+type Section = "overview" | "mine" | "scheduled" | "online";
 
 function RankCard({ count, code }: { count: number; code: string }) {
   const r = airportRank(count);
@@ -509,9 +510,10 @@ export function AirportBoard() {
   const code = icao.toUpperCase();
   const navigate = useNavigate();
   const { session } = useAuth();
-  const [section, setSection] = useState<Section>("mine");
+  const [section, setSection] = useState<Section>("overview");
   const [sub, setSub] = useState<Exclude<Tab, "online">>("routes");
-  const tab: Tab | "mine" = section === "scheduled" ? sub : section;
+  // The overview shows your own flights' routes on the map, like My flights.
+  const tab: Tab | "mine" = section === "scheduled" ? sub : section === "overview" ? "mine" : section;
   const mine = useMyAirportFlights(session?.user.id, code);
   const myFlights = useMemo(() => mine.data ?? [], [mine.data]);
   const myCount = myFlights.filter((f) => f.status === "completed" && (f.departure_icao === code || f.arrival_icao === code)).length;
@@ -597,6 +599,7 @@ export function AirportBoard() {
   }, [vatsim.data, live.data, code]);
 
   const sections: [Section, string][] = [
+    ["overview", "Overview"],
     ["mine", `My flights${mine.data ? ` ${myFlights.length}` : ""}`],
     ["scheduled", "Scheduled flights"],
     ["online", "Online"],
@@ -703,7 +706,9 @@ export function AirportBoard() {
             </div>
           )}
 
-          {tab === "mine" ? (
+          {section === "overview" ? (
+            <AirportOverview code={code} airport={airport} myCount={myCount} me={session?.user.id} rank={<RankCard count={myCount} code={airport?.iata_code || code} />} />
+          ) : tab === "mine" ? (
             <div className="space-y-2 pt-3">
               <RankCard count={myCount} code={airport?.iata_code || code} />
               {mine.isLoading ? (

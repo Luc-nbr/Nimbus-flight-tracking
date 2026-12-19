@@ -447,6 +447,14 @@ textarea {
   border-top-color: var(--muted) !important;
   border-bottom-color: var(--muted) !important;
 }
+/* The airport hover card: never in the way of the pointer. */
+.airport-hover-popup {
+  pointer-events: none;
+}
+.airport-hover {
+  min-width: 140px;
+  max-width: 240px;
+}
 .maplibregl-popup-close-button {
   color: var(--muted-foreground);
   font-size: 16px;

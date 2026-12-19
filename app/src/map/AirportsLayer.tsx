@@ -1,5 +1,7 @@
+import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
 import { palette } from "../lib/palette";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useMapInstance } from "./MapProvider";
 import { useNavigate } from "react-router";
 import { supabase } from "../lib/supabase";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
@@ -136,8 +138,48 @@ const SIZES = [
   { id: "airports-small", minzoom: AIRPORT_MIN_ZOOM.small_airport, icon: [0.28, 0.45, 0.75, 1.05], label: 9 },
 ] as const;
 
+type Named = { name: string; iata: string | null; place: string | null };
+const names = new Map<string, Promise<Named | null>>();
+/** An airport's name and IATA code (asked once per airport, then kept). */
+function airportName(ident: string) {
+  let p = names.get(ident);
+  if (!p) {
+    p = Promise.resolve(
+      supabase.from("airports").select("name, iata_code, municipality, iso_country").eq("ident", ident).maybeSingle(),
+    ).then(({ data }) =>
+      data ? { name: String(data.name), iata: (data.iata_code as string | null) || null, place: [data.municipality, data.iso_country].filter(Boolean).join(", ") || null } : null,
+    );
+    names.set(ident, p);
+  }
+  return p;
+}
+
+/** The hover card: name, ICAO/IATA and a hint, in the app's popup style. */
+function hoverCard(ident: string, info: Named | null) {
+  const box = document.createElement("div");
+  box.className = "airport-hover";
+  const name = document.createElement("div");
+  name.className = "text-body font-medium text-text";
+  name.textContent = info?.name ?? ident;
+  const codes = document.createElement("div");
+  codes.className = "code text-[12px] text-accent";
+  codes.textContent = [ident, info?.iata].filter(Boolean).join(" / ");
+  box.append(name, codes);
+  if (info?.place) {
+    const place = document.createElement("div");
+    place.className = "text-[11px] text-muted";
+    place.textContent = info.place;
+    box.append(place);
+  }
+  const hint = document.createElement("div");
+  hint.className = "mt-1.5 border-t border-hair pt-1.5 text-[11px] text-muted";
+  hint.textContent = "Click to view the airport";
+  box.append(hint);
+  return box;
+}
+
 /** One size of airport: its own source, so the map only works on it from its zoom on. */
-function useAirportSize(rank: 0 | 1 | 2, data: Fc, onClick: (ident: string) => void) {
+function useAirportSize(rank: 0 | 1 | 2, data: Fc, onClick: (ident: string) => void, onHover: (e: MapLayerMouseEvent | null) => void) {
   const s = SIZES[rank];
   useGeoJsonLayer(
     s.id,
@@ -166,6 +208,7 @@ function useAirportSize(rank: 0 | 1 | 2, data: Fc, onClick: (ident: string) => v
     ],
     {
       onClick: (e) => onClick(String(e.features?.[0]?.properties?.ident)),
+      onHover,
       // Points need no deep tiles or a wide edge: past zoom 10 the map reuses
       // the zoom 10 tiles instead of cutting new ones at every step.
       source: { maxzoom: 10, buffer: 32 },
@@ -192,11 +235,39 @@ export function AirportsLayer() {
     };
   }, []);
 
-  const open = (ident: string) => navigate(`/airports/${ident}`);
+  // Hover: a card with the airport's name over its marker.
+  const map = useMapInstance();
+  const popup = useRef<Popup | null>(null);
+  const hovered = useRef<string | null>(null);
+  const hide = () => {
+    hovered.current = null;
+    popup.current?.remove();
+  };
+  useEffect(() => () => void popup.current?.remove(), []);
+  const onHover = (e: MapLayerMouseEvent | null) => {
+    const f = e?.features?.[0];
+    if (!map || !f || f.geometry.type !== "Point") return hide();
+    const ident = String(f.properties?.ident);
+    if (hovered.current === ident) return;
+    hovered.current = ident;
+    const at = f.geometry.coordinates as [number, number];
+    popup.current ??= new Popup({ closeButton: false, closeOnClick: false, offset: 12, focusAfterOpen: false, className: "airport-hover-popup" });
+    const show = (info: Named | null) => {
+      if (hovered.current !== ident) return;
+      popup.current!.setLngLat(at).setDOMContent(hoverCard(ident, info)).addTo(map);
+    };
+    show(null);
+    void airportName(ident).then(show);
+  };
+
+  const open = (ident: string) => {
+    hide();
+    navigate(`/airports/${ident}`);
+  };
   // Smallest first, so the large airports lie on top and are placed first.
-  useAirportSize(2, data[2], open);
-  useAirportSize(1, data[1], open);
-  useAirportSize(0, data[0], open);
+  useAirportSize(2, data[2], open, onHover);
+  useAirportSize(1, data[1], open, onHover);
+  useAirportSize(0, data[0], open, onHover);
   // Zoomed in: the runways in use at each airport in view.
   return <ActiveRunwaysLayer />;
 }

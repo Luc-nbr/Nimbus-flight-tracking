@@ -21,6 +21,8 @@ export function useGeoJsonLayer(
     onHover?: (e: MapLayerMouseEvent | null) => void;
     /** Which layers take clicks and hover (default: all). */
     clickLayers?: string[];
+    /** Extra GeoJSON source options (maxzoom, buffer, …), fixed per mount. */
+    source?: Omit<GeoJSONSourceSpecification, "type" | "data">;
   } = {},
 ) {
   const map = useMapInstance();
@@ -30,6 +32,7 @@ export function useGeoJsonLayer(
   const hoverRef = useRef(opts.onHover);
   hoverRef.current = opts.onHover;
   const clickLayersRef = useRef(opts.clickLayers);
+  const sourceRef = useRef(opts.source);
 
   useEffect(() => {
     if (!map) return;
@@ -38,7 +41,7 @@ export function useGeoJsonLayer(
       console.warn(`map source "${id}" is already in use; layer skipped`);
       return;
     }
-    map.addSource(id, { type: "geojson", data });
+    map.addSource(id, { ...sourceRef.current, type: "geojson", data });
     const before = opts.beforeId && map.getLayer(opts.beforeId) ? opts.beforeId : undefined;
     for (const l of layersRef.current) {
       try {

@@ -61,12 +61,27 @@ async function fetchType(type: Kind): Promise<Row[]> {
   return out.flat();
 }
 
+/** Large, medium and small fields apart: one map source each (see AirportsLayer). */
+type Split = [Fc, Fc, Fc];
+const split = (fc: Fc): Split => {
+  const out: Split = [
+    { type: "FeatureCollection", features: [] },
+    { type: "FeatureCollection", features: [] },
+    { type: "FeatureCollection", features: [] },
+  ];
+  for (const f of fc.features) out[f.properties.rank].features.push(f);
+  return out;
+};
+
 let all: Fc | null = null;
+let parts: Split | null = null;
 let loading: Promise<void> | null = null;
-const listeners = new Set<(fc: Fc) => void>();
+const listeners = new Set<(s: Split) => void>();
 const publish = (fc: Fc) => {
   all = fc;
-  listeners.forEach((l) => l(fc));
+  const s = split(fc);
+  parts = s;
+  listeners.forEach((l) => l(s));
 };
 
 /** From the device when stored this week; else large and medium first (quick), then every field. */
@@ -114,62 +129,32 @@ export function airportsIn(west: number, south: number, east: number, north: num
   return out.sort((a, b) => a[3] - b[3]).slice(0, max);
 }
 
-/**
- * Airports scaled to the zoom and to their size: zoomed out only the large
- * airports (which also give way to each other), medium fields from zoom 5.5,
- * small fields from zoom 8. Click one to open its board and routes.
- */
-export function AirportsLayer() {
-  const navigate = useNavigate();
-  const [data, setData] = useState<Fc>(() => all ?? EMPTY);
-  useEffect(() => {
-    listeners.add(setData);
-    if (all) setData(all);
-    else loadAll();
-    return () => {
-      listeners.delete(setData);
-    };
-  }, []);
+// Per size: from which zoom it shows, its marker size by zoom, and from which zoom its ICAO code shows.
+const SIZES = [
+  { id: "airports-large", minzoom: AIRPORT_MIN_ZOOM.large_airport, icon: [0.45, 0.85, 1.25, 1.6], label: 5 },
+  { id: "airports-medium", minzoom: AIRPORT_MIN_ZOOM.medium_airport, icon: [0.34, 0.62, 1.0, 1.35], label: 8 },
+  { id: "airports-small", minzoom: AIRPORT_MIN_ZOOM.small_airport, icon: [0.28, 0.45, 0.75, 1.05], label: 9 },
+] as const;
 
+/** One size of airport: its own source, so the map only works on it from its zoom on. */
+function useAirportSize(rank: 0 | 1 | 2, data: Fc, onClick: (ident: string) => void) {
+  const s = SIZES[rank];
   useGeoJsonLayer(
-    "airports-in-view",
+    s.id,
     data,
     [
       {
-        id: "airports-in-view",
+        id: s.id,
         type: "symbol",
-        // Which sizes show at this zoom (a zoom filter: the data itself never changes).
-        filter: [
-          "step",
-          ["zoom"],
-          ["==", ["get", "rank"], 0],
-          AIRPORT_MIN_ZOOM.medium_airport,
-          ["<=", ["get", "rank"], 1],
-          AIRPORT_MIN_ZOOM.small_airport,
-          true,
-        ],
-        minzoom: AIRPORT_MIN_ZOOM.large_airport,
+        minzoom: s.minzoom,
         layout: {
           "icon-image": "nimbus-airport",
           // Grows with the zoom; a large airport is always bigger than a small field.
-          "icon-size": [
-            "interpolate",
-            ["linear"],
-            ["zoom"],
-            2,
-            ["match", ["get", "rank"], 0, 0.45, 1, 0.34, 0.28],
-            5,
-            ["match", ["get", "rank"], 0, 0.85, 1, 0.62, 0.45],
-            8,
-            ["match", ["get", "rank"], 0, 1.25, 1, 1.0, 0.75],
-            11,
-            ["match", ["get", "rank"], 0, 1.6, 1, 1.35, 1.05],
-          ],
-          // Markers give way instead of piling up; bigger airports win the space.
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 2, s.icon[0], 5, s.icon[1], 8, s.icon[2], 11, s.icon[3]],
+          // Markers give way instead of piling up; bigger airports (drawn on top) win the space.
           "icon-allow-overlap": false,
           "icon-padding": ["interpolate", ["linear"], ["zoom"], 2, 16, 5, 6, 8, 2],
-          "symbol-sort-key": ["get", "rank"],
-          "text-field": ["step", ["zoom"], "", 5, ["case", ["==", ["get", "rank"], 0], ["get", "ident"], ""], 8, ["get", "ident"]],
+          "text-field": ["step", ["zoom"], "", s.label, ["get", "ident"]],
           "text-font": ["Noto Sans Regular"],
           "text-size": 10,
           "text-offset": [0, 1],
@@ -179,8 +164,39 @@ export function AirportsLayer() {
         paint: { "text-color": palette.labelText, "text-halo-color": palette.halo, "text-halo-width": 1.2, "icon-opacity": 1 },
       },
     ],
-    { onClick: (e) => navigate(`/airports/${e.features?.[0]?.properties?.ident}`) },
+    {
+      onClick: (e) => onClick(String(e.features?.[0]?.properties?.ident)),
+      // Points need no deep tiles or a wide edge: past zoom 10 the map reuses
+      // the zoom 10 tiles instead of cutting new ones at every step.
+      source: { maxzoom: 10, buffer: 32 },
+    },
   );
+}
+
+/**
+ * Airports scaled to the zoom and to their size: zoomed out only the large
+ * airports (which also give way to each other), medium fields from zoom 5.5,
+ * small fields from zoom 8. Each size is its own map source, so the 43,000
+ * small fields cost nothing until zoom 8 (zooming in and out stays smooth).
+ * Click one to open its board and routes.
+ */
+export function AirportsLayer() {
+  const navigate = useNavigate();
+  const [data, setData] = useState<Split>(() => parts ?? [EMPTY, EMPTY, EMPTY]);
+  useEffect(() => {
+    listeners.add(setData);
+    if (parts) setData(parts);
+    else loadAll();
+    return () => {
+      listeners.delete(setData);
+    };
+  }, []);
+
+  const open = (ident: string) => navigate(`/airports/${ident}`);
+  // Smallest first, so the large airports lie on top and are placed first.
+  useAirportSize(2, data[2], open);
+  useAirportSize(1, data[1], open);
+  useAirportSize(0, data[0], open);
   // Zoomed in: the runways in use at each airport in view.
   return <ActiveRunwaysLayer />;
 }

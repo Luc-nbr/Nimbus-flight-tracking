@@ -22,6 +22,22 @@ export function subsolarPoint(ms: number): { lat: number; lon: number } {
   return { lat: dec, lon };
 }
 
+/**
+ * MapLibre's light position ([radial, azimuthal, polar], anchor "map") that
+ * puts the light, and so the globe's atmosphere glow, where the sun really is:
+ * over the subsolar point, turning with the globe instead of the camera.
+ * MapLibre negates the position and turns it from the globe's frame, in which
+ * a place is [sin lon · cos lat, sin lat, cos lon · cos lat].
+ */
+export function sunLightPosition(ms: number): [number, number, number] {
+  const sun = subsolarPoint(ms);
+  const s = [Math.sin(sun.lon * RAD) * Math.cos(sun.lat * RAD), Math.sin(sun.lat * RAD), Math.cos(sun.lon * RAD) * Math.cos(sun.lat * RAD)];
+  // Solve sphericalToCartesian(position) = -s.
+  const polar = Math.acos(Math.max(-1, Math.min(1, -s[2]))) / RAD;
+  const azimuthal = Math.atan2(-s[1], -s[0]) / RAD - 90;
+  return [1.5, azimuthal, polar];
+}
+
 /** The sun's altitude above the horizon (degrees) at a place, given the subsolar point. */
 export function sunAltitude(lat: number, lon: number, sun: { lat: number; lon: number }): number {
   const s = Math.sin(lat * RAD) * Math.sin(sun.lat * RAD) + Math.cos(lat * RAD) * Math.cos(sun.lat * RAD) * Math.cos((lon - sun.lon) * RAD);

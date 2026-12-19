@@ -13,17 +13,30 @@ const REFRESH_AFTER_MS = 30 * 24 * 3600_000;
 /** Style and tile JSON change when a new map version is published: prefer the network, briefly. */
 const JSON_TIMEOUT_MS = 1500;
 
+/** A stored style or tile JSON this young is used at once (and refreshed in the background). */
+const JSON_FRESH_MS = 24 * 3600_000;
+
 const hasCache = typeof caches !== "undefined";
 let cachePromise: Promise<Cache> | null = null;
 const openCache = () => (cachePromise ??= caches.open(CACHE));
+
+/**
+ * OpenFreeMap publishes a new map every week under a new folder
+ * (/planet/20261214_190122_pt/…). Store tiles without that folder, so the
+ * cache keeps working across versions; old tiles refresh after a month.
+ */
+const VERSIONED = /(tiles\.openfreemap\.org\/planet)\/\d{8}_\d{6}_pt\//;
+export const cacheKey = (url: string) => url.replace(VERSIONED, "$1/current/");
 
 async function store(url: string, res: Response) {
   if (!res.ok || !hasCache) return;
   const body = await res.clone().arrayBuffer();
   const headers = new Headers(res.headers);
   headers.set("x-kronos-cached", String(Date.now()));
-  await (await openCache()).put(url, new Response(body, { status: 200, headers }));
+  await (await openCache()).put(cacheKey(url), new Response(body, { status: 200, headers }));
 }
+
+const age = (res: Response) => Date.now() - Number(res.headers.get("x-kronos-cached") ?? 0);
 
 async function fromNetwork(url: string, signal?: AbortSignal): Promise<Response> {
   const res = await fetch(url, { signal });
@@ -38,11 +51,19 @@ function refreshLater(url: string) {
   setTimeout(() => void fromNetwork(url).catch(() => {}).finally(() => refreshing.delete(url)), 2000);
 }
 
-/** Cache first for tiles and fonts; network first (with a short timeout) for JSON. */
+/**
+ * Cache first for tiles and fonts. JSON (the style and tile lists) from the
+ * cache when stored within a day, else network first with a short timeout.
+ */
 async function cachedFetch(url: string, kind: RequestParameters["type"], signal?: AbortSignal): Promise<Response> {
   if (!hasCache) return fetch(url, { signal });
   const cache = await openCache();
   if (kind === "json") {
+    const recent = await cache.match(url);
+    if (recent && age(recent) < JSON_FRESH_MS) {
+      refreshLater(url);
+      return recent;
+    }
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), JSON_TIMEOUT_MS);
     signal?.addEventListener("abort", () => timeout.abort());
@@ -58,13 +79,26 @@ async function cachedFetch(url: string, kind: RequestParameters["type"], signal?
     if (hit) return hit;
     return fetch(url, { signal });
   }
-  const hit = await cache.match(url);
+  const hit = await cache.match(cacheKey(url));
   if (hit) {
-    const at = Number(hit.headers.get("x-kronos-cached") ?? 0);
-    if (Date.now() - at > REFRESH_AFTER_MS) refreshLater(url);
+    if (age(hit) > REFRESH_AFTER_MS) refreshLater(url);
     return hit;
   }
   return fromNetwork(url, signal);
+}
+
+/** Tiles stored under a versioned folder by earlier versions: keep them under the stable key. */
+async function migrateVersioned() {
+  const cache = await openCache();
+  for (const req of await cache.keys()) {
+    const key = cacheKey(req.url);
+    if (key === req.url) continue;
+    if (!(await cache.match(key))) {
+      const res = await cache.match(req);
+      if (res) await cache.put(key, res);
+    }
+    await cache.delete(req);
+  }
 }
 
 let installed = false;
@@ -73,6 +107,7 @@ let installed = false;
 export function installTileCache() {
   if (installed) return;
   installed = true;
+  if (hasCache) setTimeout(() => void migrateVersioned().catch(() => {}), 5000);
   addProtocol(PROTOCOL, async (params, abort) => {
     const url = params.url.slice(PROTOCOL.length + 3);
     const res = await cachedFetch(url, params.type, abort.signal);
@@ -109,7 +144,7 @@ function pump() {
     void (async () => {
       try {
         const cache = await openCache();
-        if (!(await cache.match(url))) await fromNetwork(url);
+        if (!(await cache.match(cacheKey(url)))) await fromNetwork(url);
       } catch {
         /* best effort */
       } finally {
@@ -170,13 +205,13 @@ function prefetchWorld(map: MlMap) {
   enqueue(urls);
 }
 
-/** The view one zoom level deeper (and one level out), so the next zoom step is already there. */
+/** The view one and two zoom levels deeper (and one level out), so the next zoom steps are already there. */
 function prefetchAround(map: MlMap) {
   const b = map.getBounds();
   const zoom = Math.floor(map.getZoom());
   const urls: string[] = [];
   for (const { template, maxzoom } of visibleTemplates(map)) {
-    for (const z of [zoom + 1, zoom - 1]) {
+    for (const z of [zoom + 1, zoom - 1, zoom + 2]) {
       if (z < 0 || z > maxzoom) continue;
       const n = 2 ** z;
       const x0 = lonToX(b.getWest(), z);

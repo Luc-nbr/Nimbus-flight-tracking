@@ -69,18 +69,6 @@ async fn save_settings(state: State<'_, AppState>, settings: TrackerSettings) ->
     Ok(())
 }
 
-#[tauri::command]
-async fn start_demo(state: State<'_, AppState>, speed: f64) -> Result<(), String> {
-    state.tracker.start_demo(speed).await;
-    Ok(())
-}
-
-#[tauri::command]
-async fn stop_demo(state: State<'_, AppState>) -> Result<(), String> {
-    state.tracker.stop_demo().await;
-    Ok(())
-}
-
 /// Start a flight now, without waiting for the engines or taxiing.
 #[tauri::command]
 async fn start_flight(state: State<'_, AppState>) -> Result<(), String> {
@@ -444,8 +432,6 @@ pub fn run() {
             clear_session,
             get_settings,
             save_settings,
-            start_demo,
-            stop_demo,
             start_flight,
             end_flight,
             save_text_file,

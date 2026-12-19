@@ -407,19 +407,14 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
           </div>
         )}
         <SimbriefLink plan={plan} />
-        {plan && !status.demoRunning && <FlightPapers phase={s?.phase} compact />}
+        {plan && <FlightPapers phase={s?.phase} compact />}
         <div className="flex items-center justify-between gap-3 px-1 text-[12px] text-muted">
           <span>{status.pendingUploads > 2 ? `${status.pendingUploads} updates waiting to upload` : f.pausedAt ? "Paused" : "Live on the map"}</span>
           <button onClick={() => setFollow(!follow)} aria-pressed={follow} className={`cursor-pointer ${follow ? "text-accent" : "hover:text-text"}`}>
             {follow ? "Following" : "Chase cam"}
           </button>
-          {status.demoRunning && (
-            <button onClick={() => void tracker.stopDemo()} className="text-bad hover:underline">
-              Stop demo
-            </button>
-          )}
         </div>
-        {!status.demoRunning && <EndFlightButton landed={Boolean(s?.landingAt)} />}
+        <EndFlightButton landed={Boolean(s?.landingAt)} />
         </>
         )}
       </div>

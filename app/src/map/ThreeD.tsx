@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LayersIcon } from "../components/icons";
 import { BASE_MAPS, TERRAIN_SOURCE, applyLabelTheme, ensureTerrainSource, setBaseMap } from "../lib/map";
 import { setLayer, useLayers } from "../lib/networks";
+import { sunLightPosition } from "../lib/sun";
 import { useMapInstance } from "./MapProvider";
 
 /** An on/off item in the map view menu. */
@@ -112,6 +113,19 @@ export function ThreeDController() {
     if (!map) return;
     const want = terrain3d ? "globe" : "mercator";
     if (JSON.stringify(map.getProjection()?.type ?? "mercator") !== JSON.stringify(want)) map.setProjection({ type: want });
+  }, [map, terrain3d]);
+
+  // The globe's atmosphere glows where the sun really is (as on the day and
+  // night shading), so it stays put when the camera turns. Moved every minute.
+  useEffect(() => {
+    if (!map || !terrain3d) return;
+    const place = () => map.setLight({ anchor: "map", position: sunLightPosition(Date.now()) });
+    place();
+    const timer = setInterval(place, 60_000);
+    return () => {
+      clearInterval(timer);
+      map.setLight({ anchor: "viewport", position: [1.15, 210, 30] });
+    };
   }, [map, terrain3d]);
 
   // Tilting the flat map by hand (right-drag, Ctrl-drag, two-finger drag)

@@ -174,7 +174,6 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
         <div className="space-y-3 px-1 pb-1 text-center">
           <p className="pt-1 text-body text-text">Start your simulator and load an aircraft.</p>
           <p className="text-[12px] text-muted">Your aircraft shows here once it is loaded. Then you choose your flight plan: from SimBrief, or planned by hand.</p>
-          <DemoLink disabled={Boolean(status?.flight)} />
         </div>
       </Panel>
     );
@@ -315,23 +314,4 @@ function ManualStart() {
 
 function Divider() {
   return <div className="text-[12px] uppercase tracking-wide text-muted">or</div>;
-}
-
-/** A quiet way to try the tracker without a simulator. */
-function DemoLink({ disabled }: { disabled: boolean }) {
-  const [speed, setSpeed] = useState(20);
-  return (
-    <div className="flex items-center justify-center gap-2 pt-1 text-[12px] text-muted">
-      <button onClick={() => void tracker.startDemo(speed)} disabled={disabled} className="hover:text-text hover:underline disabled:opacity-50">
-        Try a demo flight
-      </button>
-      <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="rounded bg-panel-3 px-1.5 py-0.5 text-[11px]" title="Demo speed" aria-label="Demo speed">
-        {[1, 10, 20, 50].map((x) => (
-          <option key={x} value={x}>
-            {x}x
-          </option>
-        ))}
-      </select>
-    </div>
-  );
 }

@@ -251,8 +251,6 @@ export const tracker = {
   clearSession: () => (hasTracker ? invoke("clear_session") : Promise.resolve()),
   getSettings: () => (hasTracker ? invoke<TrackerSettings>("get_settings") : Promise.resolve(null)),
   saveSettings: (settings: TrackerSettings) => (hasTracker ? invoke("save_settings", { settings }) : Promise.resolve()),
-  startDemo: (speed: number) => (hasTracker ? invoke("start_demo", { speed }) : Promise.resolve()),
-  stopDemo: () => (hasTracker ? invoke("stop_demo") : Promise.resolve()),
   /** Start a flight now, at the aircraft's position (rejects with a reason). */
   startFlight: () => invoke<void>("start_flight"),
   /** End the flight in progress now: completed when it has landed, else aborted. */

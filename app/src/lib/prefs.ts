@@ -28,6 +28,8 @@ export interface Prefs {
   endWithClick: boolean;
   /** Download new versions by themselves and install them when not flying (desktop app). */
   autoUpdate: boolean;
+  /** Opacity of the wall under the 3D flight path, 0 (only the line) to 1 (solid). */
+  pathWallOpacity: number;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -44,6 +46,7 @@ export const DEFAULT_PREFS: Prefs = {
   simbriefAutoAttach: false,
   endWithClick: false,
   autoUpdate: true,
+  pathWallOpacity: 0.5,
 };
 
 const KEY = "kronos.prefs";

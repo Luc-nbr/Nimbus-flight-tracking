@@ -101,6 +101,21 @@ export function PreferencesPane() {
         <Row label="3D terrain">
           <Toggle checked={layers.terrain3d} onChange={(v) => setLayer("terrain3d", v)} label="3D terrain" />
         </Row>
+        <Row label="Wall under the 3D flight path" hint="How see-through the coloured wall from the ground up to your path is. 0%: only the line.">
+          <div className="flex items-center gap-2">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round((p.pathWallOpacity ?? 0.5) * 100)}
+              onChange={(e) => setPref("pathWallOpacity", Number(e.target.value) / 100)}
+              className="w-32 accent-[var(--accent)]"
+              aria-label="Wall opacity"
+            />
+            <span className="tabular w-10 text-right text-[12px] text-muted">{Math.round((p.pathWallOpacity ?? 0.5) * 100)}%</span>
+          </div>
+        </Row>
       </Group>
 
       <Group title="Privacy">

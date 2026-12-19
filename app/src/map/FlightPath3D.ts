@@ -1,6 +1,7 @@
 import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodInput, type Map as MlMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef } from "react";
 import { altitudeRgb, getAltitudeStops, useAltitudeStops, type AltitudeStop } from "../lib/altitudeColors";
+import { getPrefs, usePrefs } from "../lib/prefs";
 import { altScale, planeImage, unwrap } from "../lib/map";
 import { useMapInstance } from "./MapProvider";
 
@@ -104,6 +105,7 @@ in vec3 v_color;
 in float v_top;
 in float v_kind;
 uniform sampler2D u_icon;
+uniform float u_wall;
 out vec4 fragColor;
 void main() {
   if (v_kind > 2.5) {
@@ -113,8 +115,11 @@ void main() {
     fragColor = t;
     return;
   }
+  // The wall at the pilot's opacity (premultiplied); its posts a little stronger.
   vec3 col = v_kind < 0.5 ? v_color * mix(0.22, 0.72, v_top * v_top) : v_color * 0.42;
-  fragColor = vec4(col, 1.0);
+  float a = v_kind < 0.5 ? u_wall : min(1.0, u_wall * 1.6);
+  if (a < 0.004) discard;
+  fragColor = vec4(col * a, a);
 }`;
 
 const vert = (prelude: string, define: string) => `#version 300 es
@@ -303,7 +308,7 @@ export class FlightPathLayer implements CustomLayerInterface {
       console.error("FlightPath3D link:", gl.getProgramInfoLog(program));
       return null;
     }
-    const names = [...PROJECTION_UNIFORMS, "u_exag", ...(ribbon ? ["u_viewport", "u_half", "u_outline"] : ["u_size", "u_icon", "u_heading"])];
+    const names = [...PROJECTION_UNIFORMS, "u_exag", ...(ribbon ? ["u_viewport", "u_half", "u_outline"] : ["u_size", "u_icon", "u_heading", "u_wall"])];
     const attrs = ribbon
       ? ["a_pos", "a_alt", "a_prev", "a_prev_alt", "a_next", "a_next_alt", "a_side", "a_color"]
       : ["a_pos", "a_alt", "a_top", "a_color", "a_kind"];
@@ -393,9 +398,14 @@ export class FlightPathLayer implements CustomLayerInterface {
     g.uniform1f(p.loc.u_size, 52 / (512 * 2 ** this.map.getZoom()));
     g.uniform1f(p.loc.u_heading, (this.heading * Math.PI) / 180);
     g.uniform1i(p.loc.u_icon, 0);
-    if (this.counts.curtain >= 4) {
+    const wall = Math.max(0, Math.min(1, getPrefs().pathWallOpacity ?? 0.5));
+    g.uniform1f(p.loc.u_wall, wall);
+    if (this.counts.curtain >= 4 && wall > 0.004) {
+      // See-through: keep it out of the depth buffer, so the far side of a turn still shows.
+      if (wall < 0.99) g.depthMask(false);
       draw(p, this.buffers.curtain, g.TRIANGLE_STRIP, this.counts.curtain, MAIN, STRIDE);
       if (this.counts.lines) draw(p, this.buffers.lines, g.LINES, this.counts.lines, MAIN, STRIDE);
+      g.depthMask(true);
     }
     if (this.counts.ribbon >= 4) {
       // The ribbon lies at the curtain's top edge: pull it forward in depth, and
@@ -463,4 +473,10 @@ export function useFlightPath3D(id: string, points: Pt[], visible: boolean, head
   useEffect(() => {
     layer.current?.setVisible(visible);
   }, [visible, map]);
+
+  // The wall opacity is read while drawing: redraw when the pilot changes it.
+  const wall = usePrefs().pathWallOpacity;
+  useEffect(() => {
+    if (visibleRef.current) map?.triggerRepaint();
+  }, [wall, map]);
 }

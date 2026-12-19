@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Logo } from "../../components/Logo";
 import { Button } from "../../components/ui";
-import { DEFAULT_ACCENT, setAccent } from "../../lib/accent";
+import { DEFAULT_ACCENT, DEFAULT_ACCENT2, setAccent, setAccent2 } from "../../lib/accent";
 import { openLink } from "../../lib/links";
 import { setLayer } from "../../lib/networks";
 import { resetPrefs, setPref, usePrefs } from "../../lib/prefs";
@@ -66,6 +66,7 @@ export function AboutPane() {
   const reset = () => {
     resetPrefs();
     setAccent(DEFAULT_ACCENT);
+    setAccent2(DEFAULT_ACCENT2);
     setLayer("basemap", "satellite");
     setLayer("nimbus", true);
     setLayer("vatsim", false);

@@ -1,4 +1,4 @@
-import { getAccent, setAccent } from "./accent";
+import { accent2Color, getAccent, setAccent, setAccent2 } from "./accent";
 import { getLayers, setLayer, type LayerSettings } from "./networks";
 import { getPrefs, setPrefs, type Prefs } from "./prefs";
 import { supabase } from "./supabase";
@@ -21,7 +21,7 @@ export interface ExportFile {
   exportedAt: string;
   app: string;
   profile: Row | null;
-  preferences: { prefs: Prefs; accent: string; layers: LayerSettings };
+  preferences: { prefs: Prefs; accent: string; accent2?: string; layers: LayerSettings };
   flights: (Row & { events?: Row[]; positions?: Row[] })[];
 }
 
@@ -73,7 +73,7 @@ export async function exportAll(userId: string, opts: { positions: boolean }, pr
     exportedAt: new Date().toISOString(),
     app: __APP_VERSION__,
     profile: profile ?? null,
-    preferences: { prefs: getPrefs(), accent: getAccent(), layers: getLayers() },
+    preferences: { prefs: getPrefs(), accent: getAccent(), accent2: accent2Color(), layers: getLayers() },
     flights: flights.map((f) => ({
       ...f,
       events: (events.get(f.id as string) ?? []).map(({ flight_id: _, ...e }) => e),
@@ -247,6 +247,7 @@ export async function importFlights(userId: string, flights: (Row & { events?: R
 export function applyPreferences(p: ExportFile["preferences"]) {
   if (p.prefs) setPrefs(p.prefs);
   if (p.accent) setAccent(p.accent);
+  if (p.accent2) setAccent2(p.accent2);
   if (p.layers) for (const [k, v] of Object.entries(p.layers)) setLayer(k as keyof LayerSettings, v as never);
 }
 

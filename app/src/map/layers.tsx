@@ -1,7 +1,7 @@
 import { Popup, type Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { accentColor } from "../lib/accent";
+import { accentColor, routeColor } from "../lib/accent";
 import { palette } from "../lib/palette";
 import { altitudeColorExpr, useAltitudeStops } from "../lib/altitudeColors";
 import { useOwnTrack } from "../lib/ownTrack";
@@ -144,7 +144,7 @@ function useAltitudeLineColor(layerId: string, stops: ReturnType<typeof useAltit
 /** Your own aircraft from the local tracker, with the path flown so far. */
 export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus | null; follow?: boolean }) {
   const map = useMapInstance();
-  const { terrain3d, globe } = useLayers();
+  const { terrain3d } = useLayers();
   // Kept app-wide (lib/ownTrack), so it survives switching screens until the flight ends.
   const trail = useOwnTrack();
   const sample = status?.sample ?? null;
@@ -178,21 +178,18 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
   );
 
   // Chase cam: sit behind the aircraft, looking along its heading.
-  // On the globe the zoom is left alone: pulled in to 7 the globe looks flat.
   useEffect(() => {
     if (!map || !follow || !sample) return;
-    // Leave a running zoom-out (switching the globe on) to finish.
-    if (globe && !terrain3d && map.isZooming()) return;
     map.easeTo({
       center: [sample.longitude, sample.latitude],
       elevation: terrain3d ? Math.max(0, sample.altitudeFt * 0.3048 * altScale(9.5)) : 0,
       bearing: terrain3d ? sample.headingDeg : 0,
       pitch: terrain3d ? 72 : 0,
-      zoom: terrain3d ? 9.5 : globe ? map.getZoom() : Math.max(map.getZoom(), 7),
+      zoom: terrain3d ? 9.5 : Math.max(map.getZoom(), 7),
       duration: 900,
       essential: false,
     });
-  }, [map, follow, sample, terrain3d, globe]);
+  }, [map, follow, sample, terrain3d]);
 
   // Coloured by altitude, like the 3D path and recorded tracks (Settings → Appearance).
   useGeoJsonLayer("own-trail", flown, [
@@ -223,7 +220,8 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
 }
 
 type RoutePart = PlanFix["part"] | "final";
-const PART_COLOR = ["match", ["get", "part"], "sid", palette.good, "star", palette.caution, palette.route] as unknown as string;
+/** SID green, STAR amber, the rest in the route colour (the second accent, Settings → Appearance). */
+const partColor = () => ["match", ["get", "part"], "sid", palette.good, "star", palette.caution, routeColor()] as unknown as string;
 
 /** Nautical miles between two [lon, lat] points. */
 function nmBetween(a: [number, number], b: [number, number]) {
@@ -328,7 +326,7 @@ export function PlanRouteLayer({ plan, id = "plan-route" }: { plan: FlightPlan |
       type: "line",
       filter: ["!=", ["get", "part"], "final"],
       layout: { "line-join": "round", "line-cap": "round" },
-      paint: { "line-color": PART_COLOR, "line-width": ["case", ["==", ["get", "part"], "enroute"], 2, 2.5], "line-opacity": 0.95 },
+      paint: { "line-color": partColor(), "line-width": ["case", ["==", ["get", "part"], "enroute"], 2, 2.5], "line-opacity": 0.95 },
     },
     {
       id: `${id}-final`,
@@ -344,7 +342,7 @@ export function PlanRouteLayer({ plan, id = "plan-route" }: { plan: FlightPlan |
       filter: ["!=", ["get", "kind"], "rwy"],
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, ["case", ["get", "pseudo"], 3, 1.8], 8, ["case", ["get", "pseudo"], 5, 4]],
-        "circle-color": ["case", ["get", "pseudo"], palette.halo, PART_COLOR],
+        "circle-color": ["case", ["get", "pseudo"], palette.halo, partColor()],
         "circle-stroke-color": ["case", ["get", "pseudo"], palette.text, palette.halo],
         "circle-stroke-width": ["case", ["get", "pseudo"], 1.8, 1.2],
       },
@@ -373,7 +371,7 @@ export function PlanRouteLayer({ plan, id = "plan-route" }: { plan: FlightPlan |
         "symbol-sort-key": ["case", ["==", ["get", "kind"], "rwy"], 0, ["get", "pseudo"], 1, 2],
       },
       paint: {
-        "text-color": ["case", ["==", ["get", "kind"], "rwy"], palette.text, PART_COLOR],
+        "text-color": ["case", ["==", ["get", "kind"], "rwy"], palette.text, partColor()],
         "text-halo-color": palette.halo,
         "text-halo-width": 1.5,
       },
@@ -395,7 +393,7 @@ export function PlanRouteLayer({ plan, id = "plan-route" }: { plan: FlightPlan |
         "text-max-angle": 80,
         "text-keep-upright": true,
       },
-      paint: { "text-color": PART_COLOR, "text-halo-color": palette.halo, "text-halo-width": 1.8 },
+      paint: { "text-color": partColor(), "text-halo-color": palette.halo, "text-halo-width": 1.8 },
     },
   ]);
   // The runways in use, with their approach lights on the side you use them from.
@@ -608,7 +606,7 @@ export function TrackLayer({
   );
 
   useGeoJsonLayer("track-planned", plan, [
-    { id: "track-planned", type: "line", paint: { "line-color": palette.route, "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
+    { id: "track-planned", type: "line", paint: { "line-color": routeColor(), "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
   ]);
   const stops = useAltitudeStops();
   useAltitudeLineColor("track", stops);

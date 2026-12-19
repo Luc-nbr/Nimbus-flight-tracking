@@ -34,7 +34,7 @@ function MenuCheck({ checked, label, hint, onChange }: { checked: boolean; label
  */
 export function ThreeDController() {
   const map = useMapInstance();
-  const { terrain3d, basemap, globe, dayNight } = useLayers();
+  const { terrain3d, basemap, dayNight } = useLayers();
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -82,12 +82,19 @@ export function ThreeDController() {
           firstSymbol,
         );
       }
-      // Stays on the flat (mercator) projection: switching to the globe reloads
-      // every tile (a hitch when tilting) and its zoom 11-12 blend threw the
-      // 3D path off for a moment.
+      // The 3D view is the globe (see the projection effect below).
       map.setTerrain({ source: TERRAIN_SOURCE, exaggeration: 1.4 });
-      // Night-sky horizon in the graphite palette.
-      map.setSky({ "sky-color": "#141414", "horizon-color": "#262626", "fog-color": "#1a1a1a", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.4, "fog-ground-blend": 0.8 });
+      // Night-sky horizon in the graphite palette, and a thin atmosphere
+      // around the globe while it is seen whole.
+      map.setSky({
+        "sky-color": "#141414",
+        "horizon-color": "#262626",
+        "fog-color": "#1a1a1a",
+        "sky-horizon-blend": 0.6,
+        "horizon-fog-blend": 0.4,
+        "fog-ground-blend": 0.8,
+        "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0],
+      });
       map.touchZoomRotate.enableRotation();
       // From the button: tilt to a 3D angle. Already tilted by hand: stay there.
       if (map.getPitch() < 20) map.easeTo({ pitch: 60, duration: 900 });
@@ -99,21 +106,13 @@ export function ThreeDController() {
     }
   }, [map, terrain3d]);
 
-  // The globe, when chosen; the 3D view stays on the flat projection (see above).
-  // MapLibre's globe turns into the flat map by itself when zoomed in close.
-  const shownGlobe = useRef<boolean | null>(null);
+  // 3D is the globe, 2D the flat chart. MapLibre's globe turns into the flat
+  // map by itself when zoomed in close, so tilting near the ground looks the same.
   useEffect(() => {
     if (!map) return;
-    const want = globe && !terrain3d ? "globe" : "mercator";
+    const want = terrain3d ? "globe" : "mercator";
     if (JSON.stringify(map.getProjection()?.type ?? "mercator") !== JSON.stringify(want)) map.setProjection({ type: want });
-    // A thin atmosphere around the globe while it is seen whole, gone when zoomed in.
-    if (want === "globe") map.setSky({ "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0] });
-    // Just switched on (menu, Settings, or leaving the 3D view): show the globe
-    // whole, since zoomed in it looks like the flat map. Not on start-up.
-    const was = shownGlobe.current;
-    shownGlobe.current = want === "globe";
-    if (was === false && want === "globe" && map.getZoom() > 4) map.easeTo({ zoom: 2.4, pitch: 0, bearing: 0, duration: 900 });
-  }, [map, globe, terrain3d]);
+  }, [map, terrain3d]);
 
   // Tilting the flat map by hand (right-drag, Ctrl-drag, two-finger drag)
   // switches to 3D when the gesture ends, so the path rises into view.
@@ -171,16 +170,6 @@ export function ThreeDController() {
               </button>
             ))}
             <div className="my-1.5 border-t border-hair" role="separator" />
-            <MenuCheck
-              checked={globe}
-              label="Globe"
-              hint="The world as a globe"
-              onChange={(v) => {
-                setLayer("globe", v);
-                // The 3D view is always flat: choosing the globe leaves it.
-                if (v && terrain3d) setLayer("terrain3d", false);
-              }}
-            />
             <MenuCheck checked={dayNight} label="Day and night" hint="Night side shaded, now" onChange={(v) => setLayer("dayNight", v)} />
           </div>
         )}
@@ -189,7 +178,7 @@ export function ThreeDController() {
         onClick={() => setLayer("terrain3d", !terrain3d)}
         aria-pressed={terrain3d}
         aria-label={terrain3d ? "Switch to 2D map" : "Switch to 3D view"}
-        title={terrain3d ? "Switch to 2D map" : "3D view: your flight path at altitude. Right-drag to tilt and rotate."}
+        title={terrain3d ? "Switch to the flat 2D map" : "3D view: the globe, with your flight path at altitude. Right-drag to tilt and rotate."}
         className={`${btn(terrain3d)} bottom-[112px]`}
       >
         3D

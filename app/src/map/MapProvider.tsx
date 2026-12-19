@@ -5,7 +5,7 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MAP_STYLE, addCameraIcon, addAirportIcon, addPlaneIcon, tuneDarkStyle } from "../lib/map";
-import { onAccentChange } from "../lib/accent";
+import { onAccentChange, onRouteColorChange } from "../lib/accent";
 import { palette } from "../lib/palette";
 import { onPlaneColorChange, planeColor } from "../lib/planeColor";
 import { cacheRequest, installTileCache, prefetchTiles } from "../lib/tilecache";
@@ -67,8 +67,8 @@ export function MapProvider({ children }: { children: ReactNode }) {
       stopPrefetch = prefetchTiles(m);
       setMap(m);
     });
-    // A new accent colour: recolour the app's layers that use the old one.
-    const offAccent = onAccentChange((next, prev) => {
+    // A new accent or route colour: recolour the app's layers that use the old one.
+    const recolour = (next: string, prev: string) => {
       // Only the colour property of each layer's own type (asking a layer for
       // another type's property throws in MapLibre).
       const COLOR: Record<string, string> = { line: "line-color", fill: "fill-color", circle: "circle-color", "fill-extrusion": "fill-extrusion-color", symbol: "text-color" };
@@ -80,7 +80,13 @@ export function MapProvider({ children }: { children: ReactNode }) {
         const json = JSON.stringify(v);
         if (json.toLowerCase().includes(prev.toLowerCase())) m.setPaintProperty(l.id, prop as never, JSON.parse(json.split(prev).join(next)) as never);
       }
-    });
+    };
+    const offAccentOnly = onAccentChange(recolour);
+    const offRoute = onRouteColorChange(recolour);
+    const offAccent = () => {
+      offAccentOnly();
+      offRoute();
+    };
     const offPlane = onPlaneColorChange(() => {
       if (m.hasImage("nimbus-plane-own")) addPlaneIcon(m, "nimbus-plane-own", planeColor());
     });

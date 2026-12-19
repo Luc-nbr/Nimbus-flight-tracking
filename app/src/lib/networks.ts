@@ -211,17 +211,16 @@ export interface LayerSettings {
   vatsim: boolean;
   ivao: boolean;
   ai: boolean;
+  /** The 3D view: the globe, with terrain and the flight path at altitude. Off: the flat 2D chart. */
   terrain3d: boolean;
   basemap: BaseMap;
-  /** The world as a globe instead of the flat chart (the 3D view stays flat). */
-  globe: boolean;
   /** Night side shaded, with the terminator and the sun (map/DayNight). */
   dayNight: boolean;
 }
 
 const KEY = "nimbus.layers";
 const RESTYLE_KEY = "kronos.restyle.map";
-const DEFAULTS: LayerSettings = { nimbus: true, vatsim: false, ivao: false, ai: true, terrain3d: false, basemap: "satellite", globe: false, dayNight: true };
+const DEFAULTS: LayerSettings = { nimbus: true, vatsim: false, ivao: false, ai: true, terrain3d: false, basemap: "satellite", dayNight: true };
 
 function load(): LayerSettings {
   try {
@@ -231,6 +230,8 @@ function load(): LayerSettings {
     if (!stored.basemap && stored.satellite === false) merged.basemap = "dark";
     if (!BASE_MAPS.some((b) => b.id === merged.basemap)) merged.basemap = DEFAULTS.basemap;
     delete (merged as { satellite?: boolean }).satellite;
+    // The separate globe switch is gone: the 3D view is the globe now.
+    delete (merged as { globe?: boolean }).globe;
     // The light-first restyle (December 2026): once, swap the dark chart for the light one.
     if (localStorage.getItem(RESTYLE_KEY) !== "1") {
       localStorage.setItem(RESTYLE_KEY, "1");

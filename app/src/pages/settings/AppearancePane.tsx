@@ -1,6 +1,6 @@
 import { Button } from "../../components/ui";
 import { ColorWheel } from "../../components/ColorWheel";
-import { ACCENT_PRESETS, DEFAULT_ACCENT, hexToRgb, setAccent, useAccent } from "../../lib/accent";
+import { ACCENT2_PRESETS, ACCENT_PRESETS, DEFAULT_ACCENT, DEFAULT_ACCENT2, hexToRgb, setAccent, setAccent2, useAccent, useAccent2 } from "../../lib/accent";
 import { BASE_MAPS } from "../../lib/map";
 import { DEFAULT_PLANE_COLOR, PLANE_PRESETS, setPlaneColor, usePlaneColor } from "../../lib/planeColor";
 import { setLayer, useLayers } from "../../lib/networks";
@@ -10,8 +10,9 @@ import { Group, Row, Segmented, Toggle } from "./controls";
 
 export function AppearancePane() {
   const accent = useAccent();
+  const accent2 = useAccent2();
   const rgb = hexToRgb(accent) ?? [59, 130, 246];
-  const { basemap, globe, dayNight } = useLayers();
+  const { basemap, dayNight } = useLayers();
   const p = usePrefs();
   const plane = usePlaneColor();
 
@@ -38,7 +39,7 @@ export function AppearancePane() {
         </Row>
       </Group>
 
-      <Group title="Accent colour" description="Routes, progress, selection and buttons. Pick any colour on the wheel or type a hex code; applied at once and remembered on this device.">
+      <Group title="Accent colour" description="Badges, progress, selection and highlighted buttons; in the dark theme also the main buttons and coloured text. Pick any colour on the wheel or type a hex code; applied at once and remembered on this device.">
         <div className="space-y-3 py-3">
           <ColorWheel value={accent} onChange={setAccent} />
           <div className="flex flex-wrap items-center gap-2">
@@ -64,6 +65,32 @@ export function AppearancePane() {
               {accent.toUpperCase()} · rgb({rgb.join(", ")})
             </span>
           </div>
+        </div>
+      </Group>
+
+      <Group title="Second accent" description="Planned routes on the map, links and outline buttons, and coloured text in the light theme.">
+        <div className="flex flex-wrap items-center gap-2 py-3">
+          {ACCENT2_PRESETS.map((c) => (
+            <button
+              key={c}
+              onClick={() => setAccent2(c)}
+              className={`h-6 w-6 rounded-full ${c === accent2 ? "ring-2 ring-text ring-offset-2 ring-offset-[var(--card)]" : "ring-1 ring-hair-strong"}`}
+              style={{ background: c }}
+              aria-label={`Second accent ${c}`}
+              aria-pressed={c === accent2}
+            />
+          ))}
+          <label className="relative ml-1 h-6 w-6 cursor-pointer overflow-hidden rounded-full ring-1 ring-hair-strong" title="Any colour">
+            <span className="absolute inset-0" style={{ background: "conic-gradient(red, yellow, lime, cyan, blue, magenta, red)" }} aria-hidden />
+            <input type="color" value={accent2} onChange={(e) => setAccent2(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Pick any second accent colour" />
+          </label>
+          <span className="tabular ml-2 text-[12px] text-muted">{accent2.toUpperCase()}</span>
+          <span className="text-[12px] text-accent-text">Example text</span>
+          {accent2 !== DEFAULT_ACCENT2 && (
+            <button onClick={() => setAccent2(DEFAULT_ACCENT2)} className="ml-auto rounded-sm px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+              Reset
+            </button>
+          )}
         </div>
       </Group>
 
@@ -113,9 +140,6 @@ export function AppearancePane() {
             </button>
           ))}
         </div>
-        <Row label="Globe" hint="Show the world as a globe instead of the flat chart. Zoomed in close, and in the 3D view, the map is flat.">
-          <Toggle checked={globe} onChange={(v) => setLayer("globe", v)} label="Globe" />
-        </Row>
         <Row label="Day and night" hint="Shade the night side of the world, with twilight, the line where the sun sets and the sun itself. Follows the time in UTC.">
           <Toggle checked={dayNight} onChange={(v) => setLayer("dayNight", v)} label="Day and night" />
         </Row>

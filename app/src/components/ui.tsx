@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { PHASE_LABEL, SIM_LABEL, rateLanding } from "../lib/format";
 import type { FlightPhase } from "../lib/types";
 import { vsUnit, vsValue } from "../lib/units";
@@ -55,6 +55,7 @@ export function Button({
   disabled,
   type = "button",
   className = "",
+  ref,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -62,6 +63,7 @@ export function Button({
   disabled?: boolean;
   type?: "button" | "submit";
   className?: string;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   const styles = {
     primary: "border border-transparent bg-solid text-solid-ink hover:opacity-90",
@@ -72,6 +74,7 @@ export function Button({
   }[variant];
   return (
     <button
+      ref={ref}
       type={type}
       onClick={onClick}
       disabled={disabled}

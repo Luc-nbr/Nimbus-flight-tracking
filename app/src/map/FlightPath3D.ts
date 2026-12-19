@@ -69,8 +69,9 @@ function build(points: Pt[], head: Head | null, stops: AltitudeStop[]) {
     v(lines, i, 0, 2);
     v(lines, i, 1, 2);
   }
+  // The aircraft: a flat square at its altitude, the corners' icon coordinates in the colour slot.
   const plane: number[] = [];
-  if (head && headXy) plane.push(headXy[0], headXy[1], Math.max(0, head.alt), 1, 1, 1, 1, 3);
+  if (head && headXy) for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) plane.push(headXy[0], headXy[1], Math.max(0, head.alt), 1, u, v, 0, 3);
   return { curtain: new Float32Array(curtain), lines: new Float32Array(lines), plane: new Float32Array(plane), ribbon: new Float32Array(ribbon) };
 }
 
@@ -90,16 +91,11 @@ in vec3 v_color;
 in float v_top;
 in float v_kind;
 uniform sampler2D u_icon;
-uniform float u_rot;
 out vec4 fragColor;
 void main() {
   if (v_kind > 2.5) {
-    // The aircraft, turned to its heading on screen.
-    vec2 p = gl_PointCoord - 0.5;
-    float c = cos(u_rot), s = sin(u_rot);
-    vec2 q = vec2(p.x * c + p.y * s, -p.x * s + p.y * c) + 0.5;
-    if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) discard;
-    vec4 t = texture(u_icon, q);
+    // The aircraft, lying flat on its path (icon coordinates in v_color).
+    vec4 t = texture(u_icon, v_color.xy);
     if (t.a < 0.02) discard;
     fragColor = t;
     return;
@@ -117,14 +113,22 @@ in float a_top;
 in vec3 a_color;
 in float a_kind;
 uniform float u_exag;
-uniform float u_point;
+uniform float u_size;
+uniform float u_heading;
 out vec3 v_color;
 out float v_top;
 out float v_kind;
 ${ELEVATION}
 void main() {
-  gl_Position = projectTileFor3D(a_pos, a_top * elevation(a_pos, a_alt));
-  gl_PointSize = u_point;
+  vec2 pos = a_pos;
+  if (a_kind > 2.5) {
+    // A corner of the aircraft square, turned to the heading on the map
+    // (mercator y points south), so it lies flat whatever the camera does.
+    vec2 fwd = vec2(sin(u_heading), -cos(u_heading));
+    vec2 right = vec2(cos(u_heading), sin(u_heading));
+    pos += ((a_color.x - 0.5) * right + (0.5 - a_color.y) * fwd) * u_size;
+  }
+  gl_Position = projectTileFor3D(pos, a_top * elevation(pos, a_alt));
   v_color = a_color;
   v_top = a_top;
   v_kind = a_kind;
@@ -179,8 +183,9 @@ void main() {
   gl_Position = c;
 }`;
 
+// highp: u_half is shared with the vertex shader, and strict drivers refuse differing precisions.
 const RIBBON_FRAG = `#version 300 es
-precision mediump float;
+precision highp float;
 in vec3 v_color;
 in float v_dist;
 uniform float u_half;
@@ -285,7 +290,7 @@ export class FlightPathLayer implements CustomLayerInterface {
       console.error("FlightPath3D link:", gl.getProgramInfoLog(program));
       return null;
     }
-    const names = [...PROJECTION_UNIFORMS, "u_exag", ...(ribbon ? ["u_viewport", "u_half", "u_outline"] : ["u_point", "u_icon", "u_rot"])];
+    const names = [...PROJECTION_UNIFORMS, "u_exag", ...(ribbon ? ["u_viewport", "u_half", "u_outline"] : ["u_size", "u_icon", "u_heading"])];
     const attrs = ribbon
       ? ["a_pos", "a_alt", "a_prev", "a_prev_alt", "a_next", "a_next_alt", "a_side", "a_color"]
       : ["a_pos", "a_alt", "a_top", "a_color", "a_kind"];
@@ -370,8 +375,10 @@ export class FlightPathLayer implements CustomLayerInterface {
     const RIBBON: [string, number][] = [["a_pos", 2], ["a_alt", 1], ["a_prev", 2], ["a_prev_alt", 1], ["a_next", 2], ["a_next_alt", 1], ["a_side", 1], ["a_color", 3]];
 
     this.setProjection(g, p, d, exag);
-    g.uniform1f(p.loc.u_point, 34 * dpr);
-    g.uniform1f(p.loc.u_rot, ((this.heading - this.map.getBearing()) * Math.PI) / 180);
+    // About 52 pixels across seen from above (less when tilted: it lies flat),
+    // in mercator units (512 px world at zoom 0).
+    g.uniform1f(p.loc.u_size, 52 / (512 * 2 ** this.map.getZoom()));
+    g.uniform1f(p.loc.u_heading, (this.heading * Math.PI) / 180);
     g.uniform1i(p.loc.u_icon, 0);
     if (this.counts.curtain >= 4) {
       draw(p, this.buffers.curtain, g.TRIANGLE_STRIP, this.counts.curtain, MAIN, STRIDE);
@@ -398,7 +405,7 @@ export class FlightPathLayer implements CustomLayerInterface {
       g.disable(g.DEPTH_TEST);
       g.activeTexture(g.TEXTURE0);
       g.bindTexture(g.TEXTURE_2D, this.texture);
-      draw(p, this.buffers.plane, g.POINTS, this.counts.plane, MAIN, STRIDE);
+      draw(p, this.buffers.plane, g.TRIANGLE_STRIP, this.counts.plane, MAIN, STRIDE);
     }
   }
 }

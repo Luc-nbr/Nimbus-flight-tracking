@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Route, Routes, useLocation } from "react-router";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ConfirmHost } from "./components/ConfirmDialog";
 // Keeps the last errors on this device, also uncaught ones (lib/errorLog).
 import "./lib/errorLog";
 import { ScreenshotPrompt } from "./components/ScreenshotPrompt";
@@ -64,6 +65,7 @@ function Shell() {
               {session && <PilotNameDialog />}
               {session && <WelcomeWizard />}
               {hasTracker && <UpdateBanner />}
+              <ConfirmHost />
             </ErrorBoundary>
             {!loading && !session ? (
               <AuthScreen />

@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import { FlightCard } from "../components/FlightCard";
 import { StatsGrid } from "../components/StatsGrid";
 import { Button, Empty, Spinner } from "../components/ui";
+import { askConfirm } from "../components/ConfirmDialog";
 import { useAuth } from "../lib/auth";
 import { formatDate } from "../lib/format";
 import { useAirports, useFollowCounts, useFollowing, usePilotFlights, usePilotStats, useProfileByName } from "../lib/queries";
@@ -28,7 +29,7 @@ function FriendButton({ other }: { other: string }) {
   if (!me) return null;
   if (state === "friends")
     return (
-      <Button variant="secondary" disabled={busy} onClick={() => window.confirm("Remove this friend?") && run(() => actions.removeFriend(me, other))}>
+      <Button variant="secondary" disabled={busy} onClick={() => void askConfirm({ title: "Remove this friend?", confirm: "Remove", danger: true }).then((ok) => ok && run(() => actions.removeFriend(me, other)))}>
         Friends ✓
       </Button>
     );

@@ -1,6 +1,8 @@
 import { Popup, type Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
+import { FollowIcon } from "../components/icons";
 import { accentColor, routeColor } from "../lib/accent";
 import { palette } from "../lib/palette";
 import { altitudeColorExpr, useAltitudeStops } from "../lib/altitudeColors";
@@ -141,10 +143,17 @@ function useAltitudeLineColor(layerId: string, stops: ReturnType<typeof useAltit
   }, [map, layerId, stops]);
 }
 
-/** Your own aircraft from the local tracker, with the path flown so far. */
-export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus | null; follow?: boolean }) {
+/**
+ * Your own aircraft from the local tracker, with the path flown so far.
+ * `follow` is the chase cam (behind the aircraft); the Follow flight button on
+ * the map keeps the aircraft in the middle and leaves zoom, tilt and rotation
+ * to you. Dragging the map stops either.
+ */
+export function OwnshipLayer({ status, follow = false, setFollow }: { status: TrackerStatus | null; follow?: boolean; setFollow?: (v: boolean) => void }) {
   const map = useMapInstance();
   const { terrain3d } = useLayers();
+  const [centered, setCentered] = useState(false);
+  const flying = Boolean(status?.flight);
   // Kept app-wide (lib/ownTrack), so it survives switching screens until the flight ends.
   const trail = useOwnTrack();
   const sample = status?.sample ?? null;
@@ -191,6 +200,43 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
     });
   }, [map, follow, sample, terrain3d]);
 
+  // Follow flight: the aircraft stays in the middle (on its path, at altitude, in 3D).
+  const following = centered && !follow && flying;
+  const firstFollow = useRef(true);
+  useEffect(() => {
+    if (!following) firstFollow.current = true;
+  }, [following]);
+  useEffect(() => {
+    if (!map || !following || !sample) return;
+    const zoom = firstFollow.current ? Math.max(map.getZoom(), 6) : map.getZoom();
+    firstFollow.current = false;
+    map.easeTo({
+      center: [sample.longitude, sample.latitude],
+      elevation: terrain3d ? Math.max(0, sample.altitudeFt * 0.3048 * altScale(zoom)) : 0,
+      zoom,
+      duration: 900,
+      easing: (t) => t,
+      essential: false,
+    });
+  }, [map, following, sample, terrain3d]);
+  // Chase cam on: the button hands over to it.
+  useEffect(() => {
+    if (follow) setCentered(false);
+  }, [follow]);
+  // Moving the map by hand ends following (turning and tilting do not).
+  useEffect(() => {
+    if (!map) return;
+    const stop = (e: { originalEvent?: unknown }) => {
+      if (!e.originalEvent) return;
+      setCentered(false);
+      setFollow?.(false);
+    };
+    map.on("dragstart", stop);
+    return () => {
+      map.off("dragstart", stop);
+    };
+  }, [map, setFollow]);
+
   // Coloured by altitude, like the 3D path and recorded tracks (Settings → Appearance).
   useGeoJsonLayer("own-trail", flown, [
     {
@@ -216,7 +262,35 @@ export function OwnshipLayer({ status, follow = false }: { status: TrackerStatus
   ]);
   // The SimBrief plan of this flight, or the one ready for the next flight.
   // Mounted as a child, so its layers lie under the trail and the aircraft.
-  return <PlanRouteLayer plan={status?.flight?.plan ?? status?.armedPlan ?? null} id="own-plan" />;
+  const on = following || (follow && flying);
+  const host = map?.getContainer().parentElement;
+  return (
+    <>
+      <PlanRouteLayer plan={status?.flight?.plan ?? status?.armedPlan ?? null} id="own-plan" />
+      {host &&
+        flying &&
+        sample &&
+        createPortal(
+          <button
+            onClick={() => {
+              if (on) {
+                setCentered(false);
+                setFollow?.(false);
+              } else setCentered(true);
+            }}
+            aria-pressed={on}
+            title={on ? "Stop following your aircraft" : "Follow flight: keep your aircraft in the middle of the map"}
+            className={`icon-pop press absolute bottom-[180px] right-[10px] z-10 flex h-[29px] cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium ${
+              on ? "border-accent bg-accent text-accent-ink" : "border-hair bg-panel text-text hover:border-accent"
+            }`}
+          >
+            <FollowIcon width={14} height={14} />
+            {on ? "Following" : "Follow flight"}
+          </button>,
+          host,
+        )}
+    </>
+  );
 }
 
 type RoutePart = PlanFix["part"] | "final";

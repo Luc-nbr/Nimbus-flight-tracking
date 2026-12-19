@@ -12,6 +12,7 @@ import { Flag } from "../components/Flag";
 import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
 import { BackIcon, FollowIcon, ShareIcon, UserIcon } from "../components/icons";
 import { Button, Empty, LandingRate, Spinner, inputClass } from "../components/ui";
+import { askConfirm, showText } from "../components/ConfirmDialog";
 import { useAuth } from "../lib/auth";
 import {
   PHASE_LABEL,
@@ -202,7 +203,8 @@ function OwnerTools({ flight }: { flight: FlightWithPilot }) {
     void qc.invalidateQueries({ queryKey: ["flights"] });
   };
   const remove = async () => {
-    if (!window.confirm("Delete this flight from your logbook? This cannot be undone.")) return;
+    const ok = await askConfirm({ title: "Delete this flight?", message: "It is removed from your logbook. This cannot be undone.", confirm: "Delete flight", danger: true });
+    if (!ok) return;
     await supabase.from("flights").delete().eq("id", flight.id);
     void qc.invalidateQueries({ queryKey: ["flights"] });
     navigate("/flights");
@@ -308,7 +310,7 @@ export function FlightDetail() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("Copy this flight:", shared);
+      void showText("Copy this flight", shared, "Press Ctrl+C to copy.");
     }
   };
 

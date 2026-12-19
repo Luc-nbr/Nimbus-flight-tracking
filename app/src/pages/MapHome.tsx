@@ -498,7 +498,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
         />
       )}
       <AirportsLayer />
-      <OwnshipLayer status={status} follow={follow && Boolean(status?.flight)} />
+      <OwnshipLayer status={status} follow={follow && Boolean(status?.flight)} setFollow={setFollow} />
       <AirportFocus airport={focusIdent ? airportMap?.get(focusIdent) : null} />
       <LayerBar
         items={[

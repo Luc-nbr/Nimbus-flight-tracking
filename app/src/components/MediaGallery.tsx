@@ -6,6 +6,7 @@ import { formatTimeUtc } from "../lib/format";
 import type { Position } from "../lib/types";
 import { CloseIcon } from "./icons";
 import { Button, SectionTitle } from "./ui";
+import { askConfirm } from "./ConfirmDialog";
 import { fmtAlt } from "../lib/units";
 
 /** Screenshots of a flight: upload (owner), thumbnail grid and a keyboard-friendly lightbox. */
@@ -180,7 +181,11 @@ function Lightbox({
               variant="danger"
               className="!h-7"
               onClick={() => {
-                if (window.confirm("Delete this screenshot?")) void deleteScreenshot(m).then(onDeleted);
+                void askConfirm({ title: "Delete this screenshot?", message: "This cannot be undone.", confirm: "Delete", danger: true }).then(
+                  (ok) => {
+                    if (ok) void deleteScreenshot(m).then(onDeleted);
+                  },
+                );
               }}
             >
               Delete

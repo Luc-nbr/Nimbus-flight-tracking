@@ -132,24 +132,30 @@ export function cacheRequest(url: string) {
 // ---------------------------------------------------------------------------
 // Prefetching
 
-const queue: string[] = [];
+type Job = { url: string; batch?: Batch };
+type Batch = { left: number; failed: number; done: (ok: boolean) => void };
+const queue: Job[] = [];
 const queued = new Set<string>();
 let active = 0;
 const PARALLEL = 4;
 
 function pump() {
   while (active < PARALLEL && queue.length) {
-    const url = queue.shift()!;
+    const { url, batch } = queue.shift()!;
     active++;
     void (async () => {
       try {
         const cache = await openCache();
-        if (!(await cache.match(cacheKey(url)))) await fromNetwork(url);
+        if (!(await cache.match(cacheKey(url)))) {
+          const res = await fromNetwork(url);
+          if (!res.ok && res.status !== 404 && res.status !== 204 && batch) batch.failed++;
+        }
       } catch {
-        /* best effort */
+        if (batch) batch.failed++;
       } finally {
         active--;
         queued.delete(url);
+        if (batch && --batch.left === 0) batch.done(batch.failed === 0);
         // Leave the network to the visible tiles first.
         setTimeout(pump, 25);
       }
@@ -157,13 +163,18 @@ function pump() {
   }
 }
 
-function enqueue(urls: string[]) {
+/** Queue tiles to store. `front`: before the queue (the view now); `done` once all are tried. */
+function enqueue(urls: string[], opts: { front?: boolean; done?: (ok: boolean) => void } = {}) {
   if (!hasCache) return;
-  for (const u of urls) {
-    if (queued.has(u)) continue;
-    queued.add(u);
-    queue.push(u);
-  }
+  const fresh = urls.filter((u) => !queued.has(u));
+  const batch = opts.done ? { left: fresh.length, failed: 0, done: opts.done } : undefined;
+  if (batch && !fresh.length) batch.done(true);
+  const jobs = fresh.map((url) => {
+    queued.add(url);
+    return { url, batch };
+  });
+  if (opts.front) queue.unshift(...jobs);
+  else queue.push(...jobs);
   pump();
 }
 
@@ -193,16 +204,39 @@ function visibleTemplates(map: MlMap): { template: string; maxzoom: number }[] {
   return out;
 }
 
-/** The whole world at zoom 0-4 (341 tiles per source), once per start. */
+/** Every tiled source of the map (chart, imagery, relief), shown or not, so switching is instant too. */
+function allTemplates(map: MlMap): { template: string; maxzoom: number; dem: boolean }[] {
+  const out: { template: string; maxzoom: number; dem: boolean }[] = [];
+  for (const [id, spec] of Object.entries(map.getStyle()?.sources ?? {})) {
+    if (spec.type !== "vector" && spec.type !== "raster" && spec.type !== "raster-dem") continue;
+    const src = map.getSource(id) as { tiles?: string[]; maxzoom?: number } | undefined;
+    const t = src?.tiles?.[0];
+    if (t && /^https?:\/\//.test(t)) out.push({ template: t, maxzoom: src?.maxzoom ?? 14, dem: spec.type === "raster-dem" });
+  }
+  return out;
+}
+
+/**
+ * The whole world preloaded into the cache: zoom 0-6 (5,461 tiles a source,
+ * the relief to 5), quietly in the background behind the tiles on screen.
+ * A finished source is remembered, so later starts skip it.
+ */
+const WORLD_ZOOM = 6;
+const DEM_ZOOM = 5;
+const preloadKey = (template: string, z: number) => `kronos.preload.${cacheKey(template)}.${z}`;
+
 function prefetchWorld(map: MlMap) {
-  const urls: string[] = [];
-  for (const { template, maxzoom } of visibleTemplates(map)) {
-    for (let z = 0; z <= Math.min(4, maxzoom); z++) {
+  for (const { template, maxzoom, dem } of allTemplates(map)) {
+    const top = Math.min(dem ? DEM_ZOOM : WORLD_ZOOM, maxzoom);
+    const key = preloadKey(template, top);
+    if (localStorage.getItem(key)) continue;
+    const urls: string[] = [];
+    for (let z = 0; z <= top; z++) {
       const n = 2 ** z;
       for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) urls.push(tileUrl(template, z, x, y));
     }
+    enqueue(urls, { done: (ok) => ok && localStorage.setItem(key, String(Date.now())) });
   }
-  enqueue(urls);
 }
 
 /** The view one and two zoom levels deeper (and one level out), so the next zoom steps are already there. */
@@ -224,22 +258,31 @@ function prefetchAround(map: MlMap) {
       if (tiles.length <= 96) urls.push(...tiles);
     }
   }
-  enqueue(urls);
+  enqueue(urls, { front: true });
 }
 
-/** Start prefetching for this map: the world once, then around every view. */
+/** Start prefetching for this map: the whole world, then around every view. */
 export function prefetchTiles(map: MlMap) {
   if (!hasCache) return () => {};
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let world: ReturnType<typeof setTimeout> | undefined;
   const onIdle = () => {
     clearTimeout(timer);
     timer = setTimeout(() => prefetchAround(map), 300);
   };
-  const first = setTimeout(() => prefetchWorld(map), 1500);
+  // A source added later (another base map, the relief in 3D) is preloaded too.
+  const onSource = (e: { sourceDataType?: string; isSourceLoaded?: boolean }) => {
+    if (e.sourceDataType !== "metadata") return;
+    clearTimeout(world);
+    world = setTimeout(() => prefetchWorld(map), 3000);
+  };
+  world = setTimeout(() => prefetchWorld(map), 1500);
   map.on("idle", onIdle);
+  map.on("sourcedata", onSource);
   return () => {
-    clearTimeout(first);
+    clearTimeout(world);
     clearTimeout(timer);
     map.off("idle", onIdle);
+    map.off("sourcedata", onSource);
   };
 }

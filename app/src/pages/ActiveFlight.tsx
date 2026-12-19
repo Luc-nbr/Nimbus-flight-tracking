@@ -42,7 +42,7 @@ export function ActiveFlight({ status }: { status: TrackerStatus | null }) {
   return (
     <>
       <AirportsLayer />
-      <OwnshipLayer status={status} follow={follow && flying} />
+      <OwnshipLayer status={status} follow={follow && flying} setFollow={setFollow} />
       <PanelStack>
         {!hasTracker ? (
           <WebActiveFlight />

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { FlightCard } from "../components/FlightCard";
 import { Leaderboard } from "../components/Leaderboard";
 import { Button, Empty, Spinner, inputClass } from "../components/ui";
+import { askConfirm } from "../components/ConfirmDialog";
 import { useAuth } from "../lib/auth";
 import { useAirports } from "../lib/queries";
 import { useFlightsOf, useMyTeams, useSocialActions, useTeam } from "../lib/social";
@@ -210,8 +211,12 @@ export function TeamDetail() {
             <Button
               variant="danger"
               onClick={() => {
-                if (!me || !window.confirm(`Leave ${team.name}?`)) return;
-                void actions.leaveTeam(team.id, me).then(() => navigate("/teams"));
+                if (!me) return;
+                void askConfirm({ title: `Leave ${team.name}?`, message: "You can join again later if the team is open.", confirm: "Leave team", danger: true }).then(
+                  (ok) => {
+                    if (ok) void actions.leaveTeam(team.id, me).then(() => navigate("/teams"));
+                  },
+                );
               }}
             >
               Leave team

@@ -10,6 +10,7 @@ import { supabase } from "../lib/supabase";
 import type { FlightWithPilot, Profile } from "../lib/types";
 import { Leaderboard } from "../components/Leaderboard";
 import { Button } from "../components/ui";
+import { askConfirm } from "../components/ConfirmDialog";
 import { otherPilot, useFriendships, useSocialActions, type Friendship } from "../lib/social";
 import { RoutesLayer } from "../map/layers";
 import { Panel, PanelStack } from "../shell/Panel";
@@ -93,7 +94,11 @@ function Friends({ me }: { me: string }) {
               <li key={`${f.requester_id}-${f.addressee_id}`} className={row}>
                 {name(f)}
                 <button
-                  onClick={() => window.confirm("Remove this friend?") && void actions.removeFriend(me, otherPilot(f, me)?.id ?? "")}
+                  onClick={() =>
+                    void askConfirm({ title: "Remove this friend?", confirm: "Remove", danger: true }).then((ok) => {
+                      if (ok) void actions.removeFriend(me, otherPilot(f, me)?.id ?? "");
+                    })
+                  }
                   className="rounded-sm px-2 py-0.5 text-[12px] text-muted hover:bg-panel-3 hover:text-bad"
                 >
                   Remove

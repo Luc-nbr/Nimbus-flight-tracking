@@ -3,6 +3,7 @@ import { LayersIcon } from "../components/icons";
 import { BASE_MAPS, TERRAIN_SOURCE, applyLabelTheme, ensureTerrainSource, setBaseMap } from "../lib/map";
 import { setLayer, useLayers } from "../lib/networks";
 import { sunLightPosition } from "../lib/sun";
+import { useSpace } from "./Space";
 import { useMapInstance } from "./MapProvider";
 
 /** An on/off item in the map view menu. */
@@ -85,17 +86,7 @@ export function ThreeDController() {
       }
       // The 3D view is the globe (see the projection effect below).
       map.setTerrain({ source: TERRAIN_SOURCE, exaggeration: 1.4 });
-      // Night-sky horizon in the graphite palette, and a thin atmosphere
-      // around the globe while it is seen whole.
-      map.setSky({
-        "sky-color": "#141414",
-        "horizon-color": "#262626",
-        "fog-color": "#1a1a1a",
-        "sky-horizon-blend": 0.6,
-        "horizon-fog-blend": 0.4,
-        "fog-ground-blend": 0.8,
-        "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0],
-      });
+      // Space and sky: see Space.ts (stars behind the globe, blue sky lower down).
       map.touchZoomRotate.enableRotation();
       // From the button: tilt to a 3D angle. Already tilted by hand: stay there.
       if (map.getPitch() < 20) map.easeTo({ pitch: 60, duration: 900 });
@@ -114,6 +105,8 @@ export function ThreeDController() {
     const want = terrain3d ? "globe" : "mercator";
     if (JSON.stringify(map.getProjection()?.type ?? "mercator") !== JSON.stringify(want)) map.setProjection({ type: want });
   }, [map, terrain3d]);
+
+  useSpace(map, terrain3d);
 
   // The globe's atmosphere glows where the sun really is (as on the day and
   // night shading), so it stays put when the camera turns. Moved every minute.

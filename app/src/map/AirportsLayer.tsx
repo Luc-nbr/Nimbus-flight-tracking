@@ -1,139 +1,123 @@
 import { palette } from "../lib/palette";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { supabase } from "../lib/supabase";
-import { useMapInstance } from "./MapProvider";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
 
-interface Row {
-  ident: string;
-  type: string;
-  latitude: number;
-  longitude: number;
-}
-
-/** Zoom from which each airport size is loaded: the further out, the fewer and bigger. */
+/** Zoom from which each airport size shows: the further out, the fewer and bigger. */
 export const AIRPORT_MIN_ZOOM = { large_airport: 2, medium_airport: 5.5, small_airport: 8 } as const;
 
-// Large and medium airports (a few thousand) are loaded once and kept on this
-// device for a week, so they are on the map at once at every zoom. Small
-// fields are loaded per 2° cell when zoomed in, and kept for the session.
-const BIG_KEY = "kronos.airports.big.v1";
-const BIG_MAX_AGE = 7 * 24 * 3600_000;
-const CELL = 2;
-let bigRows: Row[] | null = null;
-let bigLoading: Promise<Row[]> | null = null;
-const smallCells = new Map<string, Row[] | Promise<Row[]>>();
+type Kind = keyof typeof AIRPORT_MIN_ZOOM;
+/** ident, type, latitude, longitude: compact, for storing ~48,000 of them. */
+type Row = [string, Kind, number, number];
 
-function loadBig(): Promise<Row[]> {
-  if (bigRows) return Promise.resolve(bigRows);
-  return (bigLoading ??= (async () => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(BIG_KEY) ?? "null") as { at: number; rows: [string, string, number, number][] } | null;
-      if (saved && Date.now() - saved.at < BIG_MAX_AGE && saved.rows.length) {
-        bigRows = saved.rows.map(([ident, type, latitude, longitude]) => ({ ident, type, latitude, longitude }));
-        return bigRows;
-      }
-    } catch {
-      /* no or broken copy: load it */
-    }
-    const rows: Row[] = [];
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await supabase
+// Every airport (about 48,000) is loaded once, kept on this device for a week
+// (Cache Storage) and handed to the map once. Moving the map changes nothing:
+// the zoom alone decides which sizes show, so panning never re-sorts the data.
+const CACHE = "kronos-map-v1";
+const ALL_KEY = "https://kronos.local/airports/all.v2.json";
+const OLD_BIG_KEY = "kronos.airports.big.v1";
+const MAX_AGE = 7 * 24 * 3600_000;
+const PAGE = 1000;
+const PARALLEL = 6;
+
+type Fc = {
+  type: "FeatureCollection";
+  features: { type: "Feature"; properties: { ident: string; rank: number }; geometry: { type: "Point"; coordinates: [number, number] } }[];
+};
+const RANK: Record<Kind, number> = { large_airport: 0, medium_airport: 1, small_airport: 2 };
+const EMPTY: Fc = { type: "FeatureCollection", features: [] };
+
+function toFc(rows: Row[]): Fc {
+  return {
+    type: "FeatureCollection",
+    features: rows.map(([ident, type, lat, lon]) => ({
+      type: "Feature",
+      properties: { ident, rank: RANK[type] ?? 2 },
+      geometry: { type: "Point", coordinates: [lon, lat] },
+    })),
+  };
+}
+
+async function fetchType(type: Kind): Promise<Row[]> {
+  const { count } = await supabase.from("airports").select("*", { count: "exact", head: true }).eq("type", type);
+  const pages = Math.ceil((count ?? 0) / PAGE);
+  const out: Row[][] = new Array(pages);
+  let next = 0;
+  const worker = async () => {
+    while (next < pages) {
+      const p = next++;
+      const { data } = await supabase
         .from("airports")
         .select("ident, type, latitude, longitude")
-        .in("type", ["large_airport", "medium_airport"])
+        .eq("type", type)
         .order("ident")
-        .range(from, from + 999);
-      if (error) break;
-      rows.push(...((data as Row[]) ?? []));
-      if (!data || data.length < 1000) break;
+        .range(p * PAGE, p * PAGE + PAGE - 1);
+      out[p] = ((data as { ident: string; type: Kind; latitude: number; longitude: number }[]) ?? []).map((r) => [r.ident, r.type, r.latitude, r.longitude]);
     }
-    if (rows.length) {
-      bigRows = rows;
-      try {
-        localStorage.setItem(BIG_KEY, JSON.stringify({ at: Date.now(), rows: rows.map((r) => [r.ident, r.type, r.latitude, r.longitude]) }));
-      } catch {
-        /* storage full: keep it in memory */
-      }
-    }
-    bigLoading = null;
-    return rows;
-  })());
+  };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, pages) }, worker));
+  return out.flat();
 }
 
-function loadCell(x: number, y: number): Row[] | Promise<Row[]> {
-  const key = `${x},${y}`;
-  const have = smallCells.get(key);
-  if (have) return have;
-  const p = (async () => {
-    const { data } = await supabase
-      .from("airports")
-      .select("ident, type, latitude, longitude")
-      .eq("type", "small_airport")
-      .gte("latitude", y * CELL)
-      .lt("latitude", (y + 1) * CELL)
-      .gte("longitude", x * CELL)
-      .lt("longitude", (x + 1) * CELL)
-      .limit(2000);
-    const rows = (data as Row[]) ?? [];
-    smallCells.set(key, rows);
-    return rows;
-  })();
-  smallCells.set(key, p);
-  return p;
+let all: Fc | null = null;
+let loading: Promise<void> | null = null;
+const listeners = new Set<(fc: Fc) => void>();
+const publish = (fc: Fc) => {
+  all = fc;
+  listeners.forEach((l) => l(fc));
+};
+
+/** From the device when stored this week; else large and medium first (quick), then every field. */
+function loadAll() {
+  if (all || loading) return;
+  loading = (async () => {
+    const cache = typeof caches !== "undefined" ? await caches.open(CACHE).catch(() => null) : null;
+    const hit = await cache?.match(ALL_KEY);
+    if (hit) {
+      const saved = (await hit.json().catch(() => null)) as { at: number; rows: Row[] } | null;
+      if (saved?.rows?.length) {
+        publish(toFc(saved.rows));
+        if (Date.now() - saved.at < MAX_AGE) return;
+      }
+    }
+    try {
+      const big = [...(await fetchType("large_airport")), ...(await fetchType("medium_airport"))];
+      if (!all && big.length) publish(toFc(big));
+      const small = await fetchType("small_airport");
+      const rows = [...big, ...small];
+      if (rows.length > 5000) {
+        publish(toFc(rows));
+        await cache?.put(ALL_KEY, new Response(JSON.stringify({ at: Date.now(), rows }), { headers: { "content-type": "application/json" } }));
+        localStorage.removeItem(OLD_BIG_KEY);
+      }
+    } catch {
+      /* offline: what we have stays */
+    }
+  })().finally(() => {
+    loading = null;
+  });
 }
+
+// Start right away, before the map is ready.
+loadAll();
 
 /**
- * Airports in view, scaled to the zoom and to their size: zoomed out only the
- * large airports (which also give way to each other), medium fields from zoom
- * 5.5, small fields from zoom 8. Click one to open its board and routes.
+ * Airports scaled to the zoom and to their size: zoomed out only the large
+ * airports (which also give way to each other), medium fields from zoom 5.5,
+ * small fields from zoom 8. Click one to open its board and routes.
  */
 export function AirportsLayer() {
-  const map = useMapInstance();
   const navigate = useNavigate();
-  const [rows, setRows] = useState<Row[]>([]);
-
-  // Start loading the big airports before the map is even ready.
-  useEffect(() => void loadBig(), []);
+  const [data, setData] = useState<Fc>(() => all ?? EMPTY);
   useEffect(() => {
-    if (!map) return;
-    let seq = 0;
-    const load = async () => {
-      const mine = ++seq;
-      const z = map.getZoom();
-      const big = (bigRows ?? (await loadBig())).filter((r) => (r.type === "large_airport" ? z >= AIRPORT_MIN_ZOOM.large_airport : z >= AIRPORT_MIN_ZOOM.medium_airport));
-      let small: Row[] = [];
-      if (z >= AIRPORT_MIN_ZOOM.small_airport) {
-        const b = map.getBounds();
-        const cells: (Row[] | Promise<Row[]>)[] = [];
-        for (let x = Math.floor(b.getWest() / CELL); x <= Math.floor(b.getEast() / CELL); x++)
-          for (let y = Math.floor(b.getSouth() / CELL); y <= Math.floor(b.getNorth() / CELL); y++) if (cells.length < 24) cells.push(loadCell(x, y));
-        // Cells already loaded show at once; new ones follow.
-        small = cells.filter((c): c is Row[] => Array.isArray(c)).flat();
-        if (mine === seq) setRows([...big, ...small]);
-        if (cells.some((c) => !Array.isArray(c))) small = (await Promise.all(cells)).flat();
-      }
-      if (mine === seq) setRows([...big, ...small]);
-    };
-    void load();
-    map.on("moveend", load);
+    listeners.add(setData);
+    if (all) setData(all);
+    else loadAll();
     return () => {
-      map.off("moveend", load);
+      listeners.delete(setData);
     };
-  }, [map]);
-
-  const data = useMemo(
-    () => ({
-      type: "FeatureCollection" as const,
-      features: rows.map((r) => ({
-        type: "Feature" as const,
-        properties: { ident: r.ident, rank: r.type === "large_airport" ? 0 : r.type === "medium_airport" ? 1 : 2 },
-        geometry: { type: "Point" as const, coordinates: [r.longitude, r.latitude] },
-      })),
-    }),
-    [rows],
-  );
+  }, []);
 
   useGeoJsonLayer(
     "airports-in-view",
@@ -142,6 +126,17 @@ export function AirportsLayer() {
       {
         id: "airports-in-view",
         type: "symbol",
+        // Which sizes show at this zoom (a zoom filter: the data itself never changes).
+        filter: [
+          "step",
+          ["zoom"],
+          ["==", ["get", "rank"], 0],
+          AIRPORT_MIN_ZOOM.medium_airport,
+          ["<=", ["get", "rank"], 1],
+          AIRPORT_MIN_ZOOM.small_airport,
+          true,
+        ],
+        minzoom: AIRPORT_MIN_ZOOM.large_airport,
         layout: {
           "icon-image": "nimbus-airport",
           // Grows with the zoom; a large airport is always bigger than a small field.

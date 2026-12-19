@@ -262,7 +262,8 @@ impl Tracker {
         let _ = self.cmd.send(Command::StopDemo).await;
     }
 
-    /// No longer start the flight when the simulator comes (the pilot changed their mind).
+    /// Cancel the flight before it started: no longer start it when the
+    /// simulator comes, and drop the plan kept for it.
     pub async fn cancel_start(&self) {
         let _ = self.cmd.send(Command::CancelStart).await;
     }
@@ -422,8 +423,15 @@ impl Runtime {
                         let _ = reply.send(self.import_plan(plan).await);
                     }
                     Command::CancelStart => {
-                        if self.start_waiting.take().is_some() {
-                            self.log("Flight start cancelled.");
+                        // Cancel the flight that has not started yet: no waiting for the
+                        // simulator, and its plan is not used for the next flight.
+                        let waiting = self.start_waiting.take().is_some();
+                        let plan = self.armed_plan.take();
+                        if waiting || plan.is_some() {
+                            self.log(match plan {
+                                Some(p) => format!("Flight {} → {} cancelled.", p.origin, p.destination),
+                                None => "Flight cancelled.".to_string(),
+                            });
                             self.publish().await;
                         }
                     }

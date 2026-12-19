@@ -162,6 +162,16 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
     }
   };
   const waiting = Boolean(status?.startWaiting);
+  // Cancel the flight before it started: no waiting for the simulator, and no plan kept for it.
+  const cancel = async () => {
+    setStartError(null);
+    setStep("idle");
+    try {
+      await tracker.cancelStart();
+    } catch (e) {
+      setStartError(String(e));
+    }
+  };
 
   // The plan for this flight: only one the pilot chose (SimBrief or by hand).
   const plan = status?.armedPlan ?? null;
@@ -258,8 +268,8 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
                 </span>
               </span>
             </div>
-            <Button variant="secondary" className="h-10 w-full" onClick={() => void tracker.cancelStart()}>
-              Cancel
+            <Button variant="secondary" className="h-10 w-full" onClick={() => void cancel()}>
+              Cancel flight
             </Button>
           </div>
         ) : step === "idle" ? (
@@ -275,6 +285,11 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
                 <span className="block text-[12px] opacity-75">{plan ? `${plan.origin} → ${plan.destination}, or choose another plan` : "With a SimBrief plan, or plan it by hand"}</span>
               </span>
             </button>
+            {plan && (
+              <Button variant="secondary" className="h-10 w-full" onClick={() => void cancel()}>
+                Cancel flight
+              </Button>
+            )}
             <AutoStart />
           </>
         ) : step === "choose" ? (

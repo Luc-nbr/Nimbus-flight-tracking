@@ -75,7 +75,7 @@ async fn start_flight(state: State<'_, AppState>) -> Result<(), String> {
     state.tracker.start_flight().await
 }
 
-/// Don't start the flight when the simulator comes after all.
+/// Cancel the flight before it started (and the plan kept for it).
 #[tauri::command]
 async fn cancel_start(state: State<'_, AppState>) -> Result<(), String> {
     state.tracker.cancel_start().await;

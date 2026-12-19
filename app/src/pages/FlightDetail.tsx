@@ -48,6 +48,8 @@ const EVENT_LABEL: Record<string, string> = {
   flight_aborted: "Flight aborted",
 };
 
+type FlightTab = "overview" | "landing" | "route" | "photos" | "notes";
+
 const tPlus = (min: number) => `${Math.floor(min / 60)}:${String(Math.floor(min % 60)).padStart(2, "0")}`;
 
 /** Replay speeds: times real time. */
@@ -240,7 +242,13 @@ export function FlightDetail() {
   const [chase, setChase] = useState(false);
   const [openMedia, setOpenMedia] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [tabPick, setTabPick] = useState<FlightTab>("overview");
   const { data: media = [] } = useFlightMedia(id);
+  // A photo opened from the map shows on the Photos tab; another flight starts on Overview.
+  useEffect(() => {
+    if (openMedia) setTabPick("photos");
+  }, [openMedia]);
+  useEffect(() => setTabPick("overview"), [id]);
   const registration = registrationOf(flight?.registration, flight?.callsign);
   const banner = useFlightBanner({
     registration,
@@ -313,6 +321,19 @@ export function FlightDetail() {
       void showText("Copy this flight", shared, "Press Ctrl+C to copy.");
     }
   };
+
+  const hasLanding = f.status === "completed" && f.landing_rate_fpm !== null;
+  const tabs = (
+    [
+      ["overview", "Overview"],
+      hasLanding && ["landing", "Landing"],
+      ["route", "Route"],
+      ["photos", media.length ? `Photos ${media.length}` : "Photos"],
+      mine && ["notes", "Notes"],
+    ] as const
+  ).filter(Boolean) as [FlightTab, string][];
+  const tab: FlightTab = tabs.some(([t]) => t === tabPick) ? tabPick : "overview";
+  const setTab = setTabPick;
 
   const hhmm = (iso: string | null | undefined) => (iso ? formatTimeUtc(iso).slice(0, 5) : "--:--");
   const eta = remainingMin != null ? new Date(Date.now() + remainingMin * 60_000).toISOString() : null;
@@ -390,6 +411,50 @@ export function FlightDetail() {
               </div>
             </div>
 
+            {/* Actions */}
+            <div className="tile grid grid-cols-3 divide-x divide-hair text-body">
+              <button
+                onClick={() => setChase((c) => !c)}
+                disabled={positions.length < 2}
+                aria-pressed={chase}
+                className={`flex items-center justify-center gap-2 py-2.5 hover:text-text disabled:opacity-40 ${chase ? "text-accent" : "text-muted"}`}
+              >
+                <FollowIcon width={17} height={17} />
+                Follow
+              </button>
+              <button onClick={() => void share()} className="flex items-center justify-center gap-2 py-2.5 text-muted hover:text-text">
+                <ShareIcon width={17} height={17} />
+                {copied ? "Copied" : "Share"}
+              </button>
+              {f.pilot ? (
+                <Link to={`/pilots/${f.pilot.username}`} className="flex items-center justify-center gap-2 py-2.5 text-muted hover:text-text" title={pilotName(f.pilot)}>
+                  <UserIcon width={17} height={17} />
+                  Pilot
+                </Link>
+              ) : (
+                <span className="flex items-center justify-center gap-2 py-2.5 text-muted/50">
+                  <UserIcon width={17} height={17} />
+                  Pilot
+                </span>
+              )}
+            </div>
+
+            <div className="flex gap-1 overflow-x-auto rounded-xl bg-panel-2 p-1 [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Flight">
+              {tabs.map(([t, label]) => (
+                <button
+                  key={t}
+                  role="tab"
+                  aria-selected={tab === t}
+                  onClick={() => setTab(t)}
+                  className={`flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] ${tab === t ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === "overview" && (
+            <>
             {/* Times */}
             <div className="grid grid-cols-2 gap-2">
               <div className="tile px-4 py-1.5 text-body">
@@ -425,8 +490,10 @@ export function FlightDetail() {
                 {f.fuel_used_kg !== null && line("Fuel used", `${fmtWeight(f.fuel_used_kg)}`)}
               </div>
             </div>
+            </>
+            )}
 
-            {f.status === "completed" && f.landing_rate_fpm !== null && (
+            {tab === "landing" && hasLanding && (
               <div>
                 <div className="mb-2 flex items-baseline justify-between px-1 text-body">
                   <span className="font-medium">Landing</span>
@@ -450,7 +517,9 @@ export function FlightDetail() {
               </div>
             )}
 
-            {f.planned_route && (
+            {tab === "route" && !f.planned_route && timeline.length === 0 && <Empty title="No filed route or events for this flight." />}
+
+            {tab === "route" && f.planned_route && (
               <div>
                 <div className="mb-2 flex items-baseline justify-between px-1 text-body">
                   <span className="font-medium">Filed route</span>
@@ -460,7 +529,7 @@ export function FlightDetail() {
               </div>
             )}
 
-            {timeline.length > 0 && (
+            {tab === "route" && timeline.length > 0 && (
               <div>
                 <div className="mb-2 px-1 text-body font-medium">Timeline</div>
                 <ol className="tile px-4 py-1 text-body">
@@ -478,36 +547,11 @@ export function FlightDetail() {
               </div>
             )}
 
-            {/* Actions */}
-            <div className="tile grid grid-cols-3 divide-x divide-hair text-body">
-              <button
-                onClick={() => setChase((c) => !c)}
-                disabled={positions.length < 2}
-                aria-pressed={chase}
-                className={`flex items-center justify-center gap-2 py-3 hover:text-text disabled:opacity-40 ${chase ? "text-accent" : "text-muted"}`}
-              >
-                <FollowIcon width={17} height={17} />
-                Follow
-              </button>
-              <button onClick={() => void share()} className="flex items-center justify-center gap-2 py-3 text-muted hover:text-text">
-                <ShareIcon width={17} height={17} />
-                {copied ? "Copied" : "Share"}
-              </button>
-              {f.pilot ? (
-                <Link to={`/pilots/${f.pilot.username}`} className="flex items-center justify-center gap-2 py-3 text-muted hover:text-text" title={pilotName(f.pilot)}>
-                  <UserIcon width={17} height={17} />
-                  Pilot
-                </Link>
-              ) : (
-                <span className="flex items-center justify-center gap-2 py-3 text-muted/50">
-                  <UserIcon width={17} height={17} />
-                  Pilot
-                </span>
-              )}
+            {/* Kept mounted so a photo opened from the map still shows. */}
+            <div hidden={tab !== "photos"}>
+              <MediaGallery flightId={f.id} userId={f.user_id} isOwner={mine} positions={positions} openId={openMedia} onOpen={setOpenMedia} bannerId={f.banner_media_id ?? null} />
             </div>
-
-            <MediaGallery flightId={f.id} userId={f.user_id} isOwner={mine} positions={positions} openId={openMedia} onOpen={setOpenMedia} bannerId={f.banner_media_id ?? null} />
-            {mine && <OwnerTools flight={f} />}
+            {tab === "notes" && mine && <OwnerTools flight={f} />}
           </div>
         </Panel>
       </PanelStack>

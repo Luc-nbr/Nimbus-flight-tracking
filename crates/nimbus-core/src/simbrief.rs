@@ -186,10 +186,11 @@ pub fn parse_ofp(ofp: &Value) -> Option<FlightPlan> {
     let origin = text(&ofp["origin"]["icao_code"])?;
     let destination = text(&ofp["destination"]["icao_code"])?;
     let point = |o: &Value| Some([num(&o["pos_long"])?, num(&o["pos_lat"])?]);
-    let fixes: Vec<Value> = match &ofp["navlog"]["fix"] {
+    // JSON v2 gives the navlog as the list of fixes itself; the XML-style
+    // output (and older v2 replies) as { "fix": [...] } or { "fix": {...} }.
+    let fixes: Vec<Value> = match &ofp["navlog"] {
         Value::Array(a) => a.clone(),
-        Value::Object(_) => vec![ofp["navlog"]["fix"].clone()],
-        _ => vec![],
+        nav => list(&nav["fix"]).into_iter().cloned().collect(),
     };
     let mut path = Vec::new();
     path.extend(point(&ofp["origin"]));
@@ -328,6 +329,22 @@ mod tests {
         o["navlog"]["fix"] = json!([{ "ident": "ANDIK", "pos_lat": "52.739", "pos_long": "5.270" }]);
         let p = parse_ofp(&o).unwrap();
         assert_eq!((p.toc_nm, p.tod_nm), (None, None));
+    }
+
+    #[test]
+    fn reads_the_navlog_as_a_plain_list() {
+        // SimBrief's JSON v2 today: "navlog": [ {fix}, {fix}, ... ].
+        let mut o = ofp();
+        o["navlog"] = json!([
+            { "ident": "D257B", "type": "wpt", "pos_lat": "51.136822", "pos_long": "-0.266661", "via_airway": "MIMF1M", "is_sid_star": "1" },
+            { "ident": "DVR", "type": "vor", "pos_lat": "51.162", "pos_long": "1.359", "via_airway": "Y312", "is_sid_star": "0" },
+            { "ident": "RILAX", "type": "wpt", "pos_lat": "47.6", "pos_long": "8.4", "via_airway": "RILA2A", "is_sid_star": "1" }
+        ]);
+        let p = parse_ofp(&o).unwrap();
+        assert_eq!(p.fixes.len(), 3);
+        assert_eq!(p.path.len(), 5);
+        assert_eq!(p.path[2], [1.359, 51.162]);
+        assert_eq!((p.sid.as_deref(), p.star.as_deref()), (Some("MIMF1M"), Some("RILA2A")));
     }
 
     #[test]

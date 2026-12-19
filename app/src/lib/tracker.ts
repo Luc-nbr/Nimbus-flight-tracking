@@ -267,7 +267,8 @@ export const tracker = {
     const o = await res.json();
     if (!o?.origin?.icao_code) return null;
     const pt = (x: { pos_long: string; pos_lat: string }) => [Number(x.pos_long), Number(x.pos_lat)] as [number, number];
-    const fixes: OfpFix[] = Array.isArray(o.navlog?.fix) ? o.navlog.fix : o.navlog?.fix ? [o.navlog.fix] : [];
+    // JSON v2 gives the navlog as the list of fixes itself; older replies as { fix: [...] } or { fix: {...} }.
+    const fixes: OfpFix[] = Array.isArray(o.navlog) ? o.navlog : Array.isArray(o.navlog?.fix) ? o.navlog.fix : o.navlog?.fix ? [o.navlog.fix] : [];
     const route = planFixes(fixes);
     const originRunway: string | null = o.origin?.plan_rwy || o.tlr?.takeoff?.conditions?.planned_runway || null;
     const destinationRunway: string | null = o.destination?.plan_rwy || o.tlr?.landing?.conditions?.planned_runway || null;

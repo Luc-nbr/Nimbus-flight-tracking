@@ -496,9 +496,24 @@ export interface RoutePair {
 
 const pairKey = (a: string, b: string) => [a, b].sort().join("~");
 
-/** Airport markers on route maps grow quickly as you zoom in. */
-const ROUTE_AIRPORT_SIZE = (many: boolean) =>
-  ["interpolate", ["linear"], ["zoom"], 2, many ? 0.42 : 0.6, 5, many ? 0.7 : 0.9, 8, many ? 1.15 : 1.3, 11, many ? 1.5 : 1.6] as unknown as number;
+/**
+ * Airport markers on route maps grow quickly as you zoom in; large networks
+ * (the "many" property) get smaller ones. MapLibre allows one zoom curve per
+ * expression, so the choice sits inside each stop.
+ */
+const ROUTE_AIRPORT_SIZE = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  2,
+  ["case", ["get", "many"], 0.42, 0.6],
+  5,
+  ["case", ["get", "many"], 0.7, 0.9],
+  8,
+  ["case", ["get", "many"], 1.15, 1.3],
+  11,
+  ["case", ["get", "many"], 1.5, 1.6],
+] as unknown as number;
 
 /**
  * Every route, as great-circle arcs, with the airports as markers. Click a
@@ -617,7 +632,7 @@ export function RoutesLayer({
         type: "symbol",
         layout: {
         "icon-image": ["case", ["get", "hl"], "nimbus-airport-hl", "nimbus-airport"],
-        "icon-size": ["case", ["get", "many"], ROUTE_AIRPORT_SIZE(true), ROUTE_AIRPORT_SIZE(false)],
+        "icon-size": ROUTE_AIRPORT_SIZE,
         "icon-allow-overlap": true,
         "text-field": ["step", ["zoom"], "", 4.5, ["get", "ident"]],
         "text-size": 11,

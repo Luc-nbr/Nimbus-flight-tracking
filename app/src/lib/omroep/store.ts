@@ -630,6 +630,27 @@ export async function saveTake(name: string, phaseId: string) {
   set({ take: null });
 }
 
+/** The last recording, for the studio. */
+export const lastTake = () => take?.buffer ?? null;
+
+/** Keep an edit from the studio in the library, optionally for a phase. */
+export async function keepSound(bytes: Uint8Array, ext: string, name: string, phaseId: string) {
+  const s = await addSound(bytes, ext, name.trim() || "Studio edit");
+  if (!s) return null;
+  if (phaseId) {
+    cfg().phases[phaseId].sounds.push(s.id);
+    touch();
+    notify(`Saved, and assigned to “${PHASES.find((p) => p.id === phaseId)?.name}”.`);
+  } else notify("Saved in the library.");
+  return s;
+}
+
+/** Play audio through the PA, with the chime first if `chime`. */
+export async function playThroughPa(buffer: AudioBuffer, chime = false) {
+  engine().resume();
+  enqueue({ phaseId: null, buffers: [buffer], chime: chime && chimeOn(), chimeBuffer: chime ? await chimeBuffer() : null });
+}
+
 export function discardTake() {
   take = null;
   set({ take: null });

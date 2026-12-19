@@ -41,11 +41,13 @@ import { Check, FolderIcon, MicIcon, PlayIcon, ReplayIcon, Slider, SlidersIcon, 
 import { drawMini } from "./omroep/eqDraw";
 import { EqDialog } from "./omroep/EqDialog";
 import { PresetBar } from "./omroep/PresetBar";
+import { Studio } from "./omroep/Studio";
 
 const TABS = [
   ["announcements", "Announcements"],
   ["library", "Library"],
   ["record", "Record"],
+  ["studio", "Studio"],
   ["sound", "PA sound"],
   ["joystick", "Joystick"],
   ["log", "Log"],
@@ -64,7 +66,8 @@ export function Omroep() {
   useEffect(() => {
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && (e.target.closest("input, textarea, select, [contenteditable]") !== null || e.target.isContentEditable);
     const down = (e: KeyboardEvent) => {
-      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey || eqOpen) return;
+      // The studio has keys of its own.
+      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey || eqOpen || tab === "studio") return;
       const k = e.key.toLowerCase();
       if (k === "r" && !e.repeat) toggleRecord();
       else if (k === "p" && !e.repeat) void instantReplay();
@@ -80,7 +83,7 @@ export function Omroep() {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [eqOpen]);
+  }, [eqOpen, tab]);
 
   if (!hasTracker) {
     return (
@@ -147,6 +150,7 @@ export function Omroep() {
             {tab === "announcements" && <Announcements st={st} c={c} goLibrary={() => setTab("library")} />}
             {tab === "library" && <Library c={c} />}
             {tab === "record" && <Record st={st} c={c} />}
+            {tab === "studio" && <Studio c={c} />}
             {tab === "sound" && <Sound c={c} openEq={() => setEqOpen(true)} />}
             {tab === "joystick" && <Joystick st={st} c={c} />}
             {tab === "log" && <Log st={st} />}

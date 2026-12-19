@@ -9,52 +9,62 @@ import { subsolarPoint, sunAltitude } from "../lib/sun";
  * after the sun where the camera looks.
  */
 
-const SIZE = 1024;
+/** The starfield tile, in CSS pixels; it repeats without a seam. */
+const SIZE = 2048;
 let stars: string | null = null;
 
-/** A starfield, made once: many faint stars, a few bright ones, a hazy band of the Milky Way. */
+/**
+ * A starfield, made once at the screen's resolution: thousands of tiny faint
+ * stars and a few brighter ones. A star near an edge is drawn again on the
+ * other side, so the repeating tile has no seam.
+ */
 function starfield(): string {
   if (stars) return stars;
+  const scale = Math.min(2, window.devicePixelRatio || 1);
+  const W = Math.round(SIZE * scale);
   const c = document.createElement("canvas");
-  c.width = c.height = SIZE;
+  c.width = c.height = W;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#03040a";
-  g.fillRect(0, 0, SIZE, SIZE);
+  g.fillStyle = "#020309";
+  g.fillRect(0, 0, W, W);
   // Seeded, so the sky is the same every time.
-  let seed = 7;
+  let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  // Milky Way: soft blobs along a diagonal band.
-  for (let i = 0; i < 260; i++) {
-    const t = rnd();
-    const x = t * SIZE;
-    const y = SIZE * 0.25 + t * SIZE * 0.5 + (rnd() - 0.5) * 140;
-    const r = 30 + rnd() * 90;
-    const grad = g.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, `rgba(150,160,200,${0.025 + rnd() * 0.03})`);
-    grad.addColorStop(1, "rgba(150,160,200,0)");
-    g.fillStyle = grad;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  // Stars, most of them faint; slightly blue or warm.
-  const tints = ["255,255,255", "200,215,255", "255,236,210", "235,240,255"];
-  for (let i = 0; i < 1600; i++) {
-    const x = rnd() * SIZE;
-    const y = rnd() * SIZE;
-    const m = rnd() ** 6; // brightness: few bright stars
-    const r = 0.35 + m * 1.4;
-    const a = 0.25 + m * 0.75;
-    const tint = tints[Math.floor(rnd() * tints.length)];
-    if (m > 0.35) {
-      const glow = g.createRadialGradient(x, y, 0, x, y, r * 5);
-      glow.addColorStop(0, `rgba(${tint},${a * 0.35})`);
-      glow.addColorStop(1, `rgba(${tint},0)`);
-      g.fillStyle = glow;
-      g.fillRect(x - r * 5, y - r * 5, r * 10, r * 10);
+  /** Draw at (x, y) and again across every edge it reaches, so the tile wraps. */
+  const wrapped = (x: number, y: number, reach: number, draw: (x: number, y: number) => void) => {
+    for (const dx of [-W, 0, W]) {
+      for (const dy of [-W, 0, W]) {
+        const px = x + dx;
+        const py = y + dy;
+        if (px + reach < 0 || px - reach > W || py + reach < 0 || py - reach > W) continue;
+        draw(px, py);
+      }
     }
-    g.fillStyle = `rgba(${tint},${a})`;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
+  };
+
+  // Stars: mostly tiny and faint, a few bright; slightly blue or warm.
+  const tints = ["255,255,255", "205,218,255", "255,238,215", "240,244,255"];
+  const count = Math.round(5200 * (SIZE / 2048) ** 2);
+  for (let i = 0; i < count; i++) {
+    const x = rnd() * W;
+    const y = rnd() * W;
+    const m = rnd() ** 9; // brightness: very few bright stars
+    const r = (0.4 + m * 1.1) * scale;
+    const a = 0.18 + m * 0.8;
+    const tint = tints[Math.floor(rnd() * tints.length)];
+    wrapped(x, y, r * 4, (px, py) => {
+      if (m > 0.45) {
+        const glow = g.createRadialGradient(px, py, 0, px, py, r * 4);
+        glow.addColorStop(0, `rgba(${tint},${a * 0.22})`);
+        glow.addColorStop(1, `rgba(${tint},0)`);
+        g.fillStyle = glow;
+        g.fillRect(px - r * 4, py - r * 4, r * 8, r * 8);
+      }
+      g.fillStyle = `rgba(${tint},${a})`;
+      g.beginPath();
+      g.arc(px, py, r, 0, Math.PI * 2);
+      g.fill();
+    });
   }
   stars = c.toDataURL("image/png");
   return stars;
@@ -98,7 +108,7 @@ export function useSpace(map: MlMap | null, on: boolean) {
     const el = map.getContainer();
     el.style.backgroundImage = `url(${starfield()})`;
     el.style.backgroundSize = `${SIZE}px ${SIZE}px`;
-    el.style.backgroundColor = "#03040a";
+    el.style.backgroundColor = "#020309";
     // The stars turn with the camera, slowly, like a far-away sky.
     const drift = () => {
       const c = map.getCenter();

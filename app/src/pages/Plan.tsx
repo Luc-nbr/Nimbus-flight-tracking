@@ -82,7 +82,8 @@ export function Plan() {
   return (
     <>
       <PlanRouteLayer plan={shown} />
-      {shown && <RoutesLayer routes={[{ from: shown.origin, to: shown.destination }]} airports={airports} highlight={{ from: shown.origin, to: shown.destination }} />}
+      {/* The airports; the route itself is the plan's (every waypoint), not a straight arc. */}
+      {shown && <RoutesLayer routes={[{ from: shown.origin, to: shown.destination }]} airports={airports} highlight={{ from: shown.origin, to: shown.destination }} arcs={false} />}
       <PanelStack>
         <Panel eyebrow="Dispatch" title="Plan a flight" subtitle="Plan with SimBrief, or by hand. Kronos Flight uses the plan for the route, the schedule and the phase bar.">
           <div className="px-4 pt-3">

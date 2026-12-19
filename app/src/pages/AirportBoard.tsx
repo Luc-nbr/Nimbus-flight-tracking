@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { RangeSlider } from "../components/RangeSlider";
 import { AtisCard } from "../components/AtisCard";
 import { NO_FILTER, activeFilters, boardDest, boardMatches, routeMatches, scheduleIndex, type ScheduleFilter, type ScheduleIndex } from "../lib/scheduleFilter";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { Empty, Spinner } from "../components/ui";
 import { statusLabel, statusTone, useAirportBoard, type BoardFlight } from "../lib/board";
 import { formatDuration, formatTimeUtc, timeAgo } from "../lib/format";
@@ -506,6 +506,7 @@ function SourceNote({ name, state, configuredHint }: { name: string; state?: { c
 export function AirportBoard() {
   const { icao = "" } = useParams();
   const code = icao.toUpperCase();
+  const navigate = useNavigate();
   const { session } = useAuth();
   const [section, setSection] = useState<Section>("mine");
   const [sub, setSub] = useState<Exclude<Tab, "online">>("routes");
@@ -667,6 +668,8 @@ export function AirportBoard() {
           subtitle={[airport?.municipality, airport?.iso_country].filter(Boolean).join(", ")}
           width="w-[440px]"
           className="min-h-0"
+          // Back to the map with every airport.
+          onClose={() => navigate("/")}
         >
           <AtisCard icao={code} />
           <div className="sticky top-0 z-10 flex border-b border-line bg-panel/95" role="tablist">

@@ -504,6 +504,7 @@ export function RoutesLayer({
   fit = true,
   onRouteClick,
   id = "routes",
+  arcs = true,
 }: {
   routes: RoutePair[];
   airports: Map<string, Airport> | undefined;
@@ -512,6 +513,8 @@ export function RoutesLayer({
   onRouteClick?: (route: RoutePair) => void;
   /** Map source/layer id; give a second RoutesLayer on the same screen its own. */
   id?: string;
+  /** false: only the airports (the route itself is drawn elsewhere, e.g. a flight plan). */
+  arcs?: boolean;
 }) {
   const map = useMapInstance();
   const navigate = useNavigate();
@@ -527,7 +530,7 @@ export function RoutesLayer({
       const b = airports?.get(r.to);
       if (a) pts.set(a.ident, [a.longitude, a.latitude]);
       if (b) pts.set(b.ident, [b.longitude, b.latitude]);
-      if (!a || !b || a.ident === b.ident) continue;
+      if (!arcs || !a || !b || a.ident === b.ident) continue;
       const key = pairKey(a.ident, b.ident);
       const line = seen.get(key);
       if (line) line.count++;
@@ -556,7 +559,7 @@ export function RoutesLayer({
       },
       bounds: boundsOf([...pts.values()]),
     };
-  }, [routes, airports, highlight]);
+  }, [routes, airports, highlight, arcs]);
 
   // Hovered line: drawn like the highlight.
   useEffect(() => {

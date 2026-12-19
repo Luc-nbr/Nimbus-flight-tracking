@@ -1,8 +1,9 @@
 -- Shared cabin announcements: pilots upload sounds from their cabin PA library
 -- for everyone, and add other pilots' sounds to their own library.
 -- Files live in the public storage bucket "cabin-sounds" at {user_id}/{uuid}.{ext}.
+-- Safe to run again: it was first applied by hand in the SQL editor.
 
-create table public.shared_sounds (
+create table if not exists public.shared_sounds (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
   title text not null check (char_length(title) between 1 and 80),
@@ -20,16 +21,18 @@ create table public.shared_sounds (
   created_at timestamptz not null default now()
 );
 
-create index shared_sounds_created_idx on public.shared_sounds (created_at desc);
-create index shared_sounds_downloads_idx on public.shared_sounds (downloads desc);
-create index shared_sounds_user_idx on public.shared_sounds (user_id);
+create index if not exists shared_sounds_created_idx on public.shared_sounds (created_at desc);
+create index if not exists shared_sounds_downloads_idx on public.shared_sounds (downloads desc);
+create index if not exists shared_sounds_user_idx on public.shared_sounds (user_id);
 
 alter table public.shared_sounds enable row level security;
 
+drop policy if exists "Shared sounds can be read by everyone" on public.shared_sounds;
 create policy "Shared sounds can be read by everyone"
   on public.shared_sounds for select
   using (true);
 
+drop policy if exists "Pilots share their own sounds" on public.shared_sounds;
 create policy "Pilots share their own sounds"
   on public.shared_sounds for insert to authenticated
   with check (
@@ -38,11 +41,13 @@ create policy "Pilots share their own sounds"
     and downloads = 0
   );
 
+drop policy if exists "Pilots edit their own shared sounds" on public.shared_sounds;
 create policy "Pilots edit their own shared sounds"
   on public.shared_sounds for update to authenticated
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
 
+drop policy if exists "Pilots delete their own shared sounds" on public.shared_sounds;
 create policy "Pilots delete their own shared sounds"
   on public.shared_sounds for delete to authenticated
   using (user_id = (select auth.uid()));
@@ -74,14 +79,20 @@ values (
 )
 on conflict (id) do nothing;
 
+drop policy if exists "Cabin sound files can be read by everyone" on storage.objects;
 create policy "Cabin sound files can be read by everyone"
   on storage.objects for select
   using (bucket_id = 'cabin-sounds');
 
+drop policy if exists "Pilots upload cabin sounds into their own folder" on storage.objects;
 create policy "Pilots upload cabin sounds into their own folder"
   on storage.objects for insert to authenticated
   with check (bucket_id = 'cabin-sounds' and split_part(name, '/', 1) = (select auth.uid())::text);
 
+drop policy if exists "Pilots delete their own cabin sound files" on storage.objects;
 create policy "Pilots delete their own cabin sound files"
   on storage.objects for delete to authenticated
   using (bucket_id = 'cabin-sounds' and split_part(name, '/', 1) = (select auth.uid())::text);
+
+-- Let the API see the new table and function at once.
+notify pgrst, 'reload schema';

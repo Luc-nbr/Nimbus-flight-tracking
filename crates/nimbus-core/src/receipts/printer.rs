@@ -3,6 +3,7 @@
 //! (port 9100). Used by the app's own buttons, the Stream Deck (local_api)
 //! and the automatic prints per phase of flight.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -45,9 +46,14 @@ pub struct PrinterSettings {
     pub online_logos: bool,
     /// Print by themselves: the preflight papers when a flight starts, the
     /// departure papers at taxi-out and the arrival papers at top of descent.
+    /// (Older settings: replaced by `auto_docs` once the pilot changes it.)
     pub auto_preflight: bool,
     pub auto_departure: bool,
     pub auto_arrival: bool,
+    /// What prints by itself, per moment of the flight: "start" (the flight
+    /// starts) or a phase ("taxi_out", "descent", …), each with its document
+    /// ids ("ofp", "dep-atis", …). None: from the three switches above.
+    pub auto_docs: Option<BTreeMap<String, Vec<String>>>,
     /// The local API for the Stream Deck plugin (127.0.0.1 only).
     pub api_enabled: bool,
     /// The pilot's SimBrief username (copied from the profile by the app).
@@ -71,6 +77,7 @@ impl Default for PrinterSettings {
             auto_preflight: false,
             auto_departure: false,
             auto_arrival: false,
+            auto_docs: None,
             api_enabled: true,
             simbrief_username: None,
             style: SlipStyle::default(),
@@ -380,21 +387,47 @@ async fn send_network(address: &str, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-/// The packs to print by themselves when the flight starts (`started`) or
-/// enters `phase`. A flight that starts at taxi gets both the preflight and
-/// the departure papers.
-pub fn auto_packs(s: &PrinterSettings, started: bool, phase: FlightPhase) -> Vec<receipts::Pack> {
-    use receipts::Pack;
-    let mut packs = Vec::new();
-    if started && s.auto_preflight {
-        packs.push(Pack::Preflight);
+/// The moment a flight starts, as an `auto_docs` key.
+pub const AUTO_START: &str = "start";
+
+impl PrinterSettings {
+    /// What prints by itself at each moment ("start" or a phase id), with the
+    /// older three switches turned into the same form.
+    pub fn auto_plan(&self) -> BTreeMap<String, Vec<DocKind>> {
+        let parse = |ids: &Vec<String>| ids.iter().filter_map(|i| DocKind::from_id(i)).collect::<Vec<_>>();
+        if let Some(map) = &self.auto_docs {
+            return map.iter().map(|(k, v)| (k.clone(), parse(v))).filter(|(_, v)| !v.is_empty()).collect();
+        }
+        use receipts::Pack;
+        let mut out = BTreeMap::new();
+        if self.auto_preflight {
+            out.insert(AUTO_START.to_string(), Pack::Preflight.docs().to_vec());
+        }
+        if self.auto_departure {
+            out.insert(FlightPhase::TaxiOut.as_str().to_string(), Pack::Departure.docs().to_vec());
+        }
+        if self.auto_arrival {
+            out.insert(FlightPhase::Descent.as_str().to_string(), Pack::Arrival.docs().to_vec());
+        }
+        out
     }
-    match phase {
-        FlightPhase::TaxiOut if s.auto_departure => packs.push(Pack::Departure),
-        FlightPhase::Descent if s.auto_arrival => packs.push(Pack::Arrival),
-        _ => {}
+}
+
+/// What to print by itself when the flight starts (`started`) or enters
+/// `phase`: per moment (its key, printed once per flight) the documents. A
+/// flight that starts at taxi gets the start papers first, then the taxi ones.
+pub fn auto_docs(s: &PrinterSettings, started: bool, phase: FlightPhase) -> Vec<(String, Vec<DocKind>)> {
+    let plan = s.auto_plan();
+    let mut out = Vec::new();
+    if started {
+        if let Some(d) = plan.get(AUTO_START) {
+            out.push((AUTO_START.to_string(), d.clone()));
+        }
     }
-    packs
+    if let Some(d) = plan.get(phase.as_str()) {
+        out.push((phase.as_str().to_string(), d.clone()));
+    }
+    out
 }
 
 /// Printers installed in Windows.
@@ -518,19 +551,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn auto_prints_follow_the_settings() {
+    fn auto_prints_follow_the_older_switches() {
         use receipts::Pack;
+        let docs = |v: Vec<(String, Vec<DocKind>)>| v.into_iter().map(|(k, d)| (k, d.to_vec())).collect::<Vec<_>>();
         let mut s = PrinterSettings::default();
-        assert!(auto_packs(&s, true, FlightPhase::TaxiOut).is_empty(), "off by default");
+        assert!(auto_docs(&s, true, FlightPhase::TaxiOut).is_empty(), "off by default");
         s.auto_departure = true;
         s.auto_arrival = true;
-        assert_eq!(auto_packs(&s, false, FlightPhase::TaxiOut), [Pack::Departure]);
-        assert_eq!(auto_packs(&s, false, FlightPhase::Descent), [Pack::Arrival]);
-        assert!(auto_packs(&s, false, FlightPhase::Cruise).is_empty());
+        assert_eq!(docs(auto_docs(&s, false, FlightPhase::TaxiOut)), [("taxi_out".to_string(), Pack::Departure.docs().to_vec())]);
+        assert_eq!(docs(auto_docs(&s, false, FlightPhase::Descent)), [("descent".to_string(), Pack::Arrival.docs().to_vec())]);
+        assert!(auto_docs(&s, false, FlightPhase::Cruise).is_empty());
         s.auto_preflight = true;
-        assert_eq!(auto_packs(&s, true, FlightPhase::Preflight), [Pack::Preflight]);
-        // Started by taxiing: both, preflight first.
-        assert_eq!(auto_packs(&s, true, FlightPhase::TaxiOut), [Pack::Preflight, Pack::Departure]);
+        assert_eq!(docs(auto_docs(&s, true, FlightPhase::Preflight)), [("start".to_string(), Pack::Preflight.docs().to_vec())]);
+        // Started by taxiing: both, the start papers first.
+        let both = auto_docs(&s, true, FlightPhase::TaxiOut);
+        assert_eq!(both.iter().map(|(k, _)| k.as_str()).collect::<Vec<_>>(), ["start", "taxi_out"]);
+    }
+
+    #[test]
+    fn auto_prints_per_phase_and_document() {
+        let s: PrinterSettings = serde_json::from_str(
+            r#"{"autoPreflight": true, "autoDocs": {"approach": ["arr-atis"], "climb": ["loadsheet", "nope"], "cruise": []}}"#,
+        )
+        .unwrap();
+        // The plan replaces the older switches; unknown ids and empty phases are dropped.
+        assert!(auto_docs(&s, true, FlightPhase::Preflight).is_empty());
+        assert_eq!(auto_docs(&s, false, FlightPhase::Approach), [("approach".to_string(), vec![DocKind::ArrAtis])]);
+        assert_eq!(auto_docs(&s, false, FlightPhase::Climb), [("climb".to_string(), vec![DocKind::Loadsheet])]);
+        assert!(auto_docs(&s, false, FlightPhase::Cruise).is_empty());
     }
 
     #[test]

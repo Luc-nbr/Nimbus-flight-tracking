@@ -241,13 +241,13 @@ fn resolve(state: &AppState, request: &str) -> Result<Vec<receipts::DocKind>, St
     receipts::resolve(request, phase).ok_or_else(|| format!("Unknown document \"{request}\"."))
 }
 
-/// Print the pack for a new phase of flight by itself, once per flight, when
-/// the pilot turned that on.
+/// Print the papers the pilot chose for the start of the flight and for each
+/// phase of flight by themselves, once per moment per flight.
 fn auto_print(handle: tauri::AppHandle, mut status: tokio::sync::watch::Receiver<TrackerStatus>) {
     tauri::async_runtime::spawn(async move {
-        // The flight (id as text) and phase last seen, and the packs printed per flight.
+        // The flight (id as text) and phase last seen, and the moments printed per flight.
         let mut seen: Option<(String, Option<nimbus_core::FlightPhase>)> = None;
-        let mut printed: Vec<(String, receipts::Pack)> = Vec::new();
+        let mut printed: Vec<(String, String)> = Vec::new();
         while status.changed().await.is_ok() {
             let s = status.borrow_and_update().clone();
             let Some(f) = s.flight.as_ref() else {
@@ -264,19 +264,18 @@ fn auto_print(handle: tauri::AppHandle, mut status: tokio::sync::watch::Receiver
             }
             let state = handle.state::<AppState>();
             let settings = state.printing.settings().await;
-            let packs = phase.map(|p| printing::auto_packs(&settings, started, p)).unwrap_or_default();
-            let due: Vec<receipts::Pack> = packs.into_iter().filter(|pack| !printed.iter().any(|(i, p)| *i == id && p == pack)).collect();
+            let moments = phase.map(|p| printing::auto_docs(&settings, started, p)).unwrap_or_default();
+            let due: Vec<(String, Vec<receipts::DocKind>)> = moments.into_iter().filter(|(key, _)| !printed.iter().any(|(i, k)| *i == id && k == key)).collect();
             if due.is_empty() {
                 continue;
             }
-            printed.extend(due.iter().map(|p| (id.clone(), *p)));
+            printed.extend(due.iter().map(|(k, _)| (id.clone(), k.clone())));
             let api = api_for(&handle, &state);
             // In order, one job after the other (the printer lock keeps them apart).
             tauri::async_runtime::spawn(async move {
-                for pack in due {
-                    let docs = pack.docs();
-                    let result = api.printing.print(docs).await;
-                    api::notify(&api, "auto", docs, &result);
+                for (_, docs) in due {
+                    let result = api.printing.print(&docs).await;
+                    api::notify(&api, "auto", &docs, &result);
                 }
             });
         }

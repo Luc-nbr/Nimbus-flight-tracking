@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, Field, inputClass } from "../../components/ui";
 import { DOWNLOAD_URL } from "../../lib/supabase";
-import { printer, STREAMDECK_PORT, usePrinterSettings, type PrinterSettings } from "../../lib/printer";
+import { AUTO_MOMENTS, DOCS, autoPlan, printer, STREAMDECK_PORT, usePrinterSettings, type DocId, type PrinterSettings } from "../../lib/printer";
 import { hasTracker } from "../../lib/tracker";
 import { Group, Msg, Row, Segmented, StatusPill, Toggle } from "./controls";
 import { PrintStyle } from "./PrintStyle";
@@ -135,18 +135,79 @@ function Logo({ s, save }: { s: PrinterSettings; save: (p: Partial<PrinterSettin
   );
 }
 
+/** Quick setups for the whole flight. */
+const AUTO_PRESETS: { label: string; plan: Record<string, DocId[]> }[] = [
+  { label: "Off", plan: {} },
+  { label: "Standard", plan: { start: ["ofp", "loadsheet"], taxi_out: ["dep-atis", "takeoff"], descent: ["arr-atis", "landing"] } },
+  { label: "Everything at start", plan: { start: ["ofp", "loadsheet", "dep-atis", "takeoff", "arr-atis", "landing"] } },
+  { label: "ATIS fresh", plan: { start: ["ofp", "loadsheet"], taxi_out: ["dep-atis", "takeoff"], descent: ["arr-atis", "landing"], approach: ["arr-atis"] } },
+];
+
 function AutoPrint({ s, save }: { s: PrinterSettings; save: (p: Partial<PrinterSettings>) => Promise<void> }) {
+  const plan = autoPlan(s);
+  const set = (next: Record<string, DocId[]>) => {
+    // Keep only the moments with something on them, each in printing order.
+    const clean: Record<string, DocId[]> = {};
+    for (const [k, v] of Object.entries(next)) if (v.length) clean[k] = DOCS.map((d) => d.id).filter((id) => v.includes(id));
+    void save({ autoDocs: clean });
+  };
+  const toggle = (moment: string, doc: DocId) => {
+    const now = plan[moment] ?? [];
+    set({ ...plan, [moment]: now.includes(doc) ? now.filter((d) => d !== doc) : [...now, doc] });
+  };
+  const same = (a: Record<string, DocId[]>, b: Record<string, DocId[]>) => {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)].filter((k) => (a[k]?.length ?? 0) + (b[k]?.length ?? 0) > 0));
+    return [...keys].every((k) => (a[k] ?? []).join() === (b[k] ?? []).join());
+  };
+  const count = Object.values(plan).reduce((n, v) => n + v.length, 0);
   return (
-    <Group title="Print by itself" description="Print the papers for each phase of flight as the flight gets there, once per flight. From your latest SimBrief plan.">
-      <Row label="Preflight: OFP summary and loadsheet" hint="When the flight starts.">
-        <Toggle checked={s.autoPreflight} onChange={(v) => void save({ autoPreflight: v })} label="Print preflight papers by themselves" />
-      </Row>
-      <Row label="Departure: ATIS and takeoff performance" hint="When you start to taxi.">
-        <Toggle checked={s.autoDeparture} onChange={(v) => void save({ autoDeparture: v })} label="Print departure papers by themselves" />
-      </Row>
-      <Row label="Arrival: ATIS and runway analysis" hint="At top of descent.">
-        <Toggle checked={s.autoArrival} onChange={(v) => void save({ autoArrival: v })} label="Print arrival papers by themselves" />
-      </Row>
+    <Group
+      title="Print by itself"
+      description="Choose per moment of the flight which papers print by themselves, once per flight, from your latest SimBrief plan. An ATIS printed later in the flight is the latest one."
+    >
+      <div className="flex flex-wrap items-center gap-1.5 py-3">
+        <span className="mr-1 text-[12px] text-muted">Quick setup</span>
+        {AUTO_PRESETS.map((p) => (
+          <button
+            key={p.label}
+            onClick={() => set(p.plan)}
+            aria-pressed={same(plan, p.plan)}
+            className={`rounded-md border px-2.5 py-1 text-[12px] ${same(plan, p.plan) ? "border-accent bg-accent/15 text-text" : "border-hair text-muted hover:text-text"}`}
+          >
+            {p.label}
+          </button>
+        ))}
+        <span className="tabular ml-auto text-[12px] text-muted">{count ? `${count} ${count === 1 ? "paper" : "papers"} per flight` : "Nothing prints by itself"}</span>
+      </div>
+      <div className="divide-y divide-hair border-t border-hair">
+        {AUTO_MOMENTS.map((m) => {
+          const on = plan[m.id] ?? [];
+          return (
+            <div key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
+              <div className="w-32 shrink-0">
+                <div className={`text-body ${on.length ? "text-text" : "text-muted"}`}>{m.label}</div>
+                <div className="text-[11px] text-muted">{m.hint}</div>
+              </div>
+              <div className="flex flex-1 flex-wrap gap-1" role="group" aria-label={`Print at ${m.label}`}>
+                {DOCS.map((d) => {
+                  const active = on.includes(d.id);
+                  return (
+                    <button
+                      key={d.id}
+                      onClick={() => toggle(m.id, d.id)}
+                      aria-pressed={active}
+                      title={`${d.title} at ${m.label.toLowerCase()}`}
+                      className={`rounded-md border px-2 py-1 text-[11.5px] ${active ? "border-accent bg-accent text-accent-ink" : "border-hair text-muted hover:border-accent hover:text-text"}`}
+                    >
+                      {d.short}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </Group>
   );
 }

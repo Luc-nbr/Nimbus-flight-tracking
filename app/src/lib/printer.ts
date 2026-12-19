@@ -46,6 +46,34 @@ export function packForPhase(phase: string | null | undefined): PackId {
   return "arrival";
 }
 
+/** Every document, in printing order. */
+export const DOCS: { id: DocId; short: string; title: string }[] = PACKS.flatMap((p) => p.docs.map((d) => ({ ...d, short: d.id === "dep-atis" ? "Dep ATIS" : d.id === "arr-atis" ? "Arr ATIS" : d.short })));
+
+/** The moments something can print by itself: the start of the flight, then each phase. */
+export const AUTO_MOMENTS: { id: string; label: string; hint: string }[] = [
+  { id: "start", label: "Flight starts", hint: "As soon as the flight starts" },
+  { id: "preflight", label: "Preflight", hint: "At the gate, before you move" },
+  { id: "taxi_out", label: "Taxi out", hint: "When you start to taxi" },
+  { id: "takeoff", label: "Takeoff", hint: "On the takeoff roll" },
+  { id: "climb", label: "Climb", hint: "After takeoff" },
+  { id: "cruise", label: "Cruise", hint: "At cruise altitude" },
+  { id: "descent", label: "Descent", hint: "At top of descent" },
+  { id: "approach", label: "Approach", hint: "On the approach" },
+  { id: "landing", label: "Landing", hint: "At touchdown" },
+  { id: "taxi_in", label: "Taxi in", hint: "Taxiing to the gate" },
+  { id: "arrived", label: "Arrived", hint: "At the gate" },
+];
+
+/** What prints by itself at each moment, with the older three switches in the same form (PrinterSettings::auto_plan). */
+export function autoPlan(s: PrinterSettings): Record<string, DocId[]> {
+  if (s.autoDocs) return s.autoDocs;
+  const out: Record<string, DocId[]> = {};
+  if (s.autoPreflight) out.start = ["ofp", "loadsheet"];
+  if (s.autoDeparture) out.taxi_out = ["dep-atis", "takeoff"];
+  if (s.autoArrival) out.descent = ["arr-atis", "landing"];
+  return out;
+}
+
 /** How the slips look (nimbus_core::receipts::style). */
 export interface SlipStyle {
   font: "standard" | "compact";
@@ -102,6 +130,8 @@ export interface PrinterSettings {
   autoPreflight: boolean;
   autoDeparture: boolean;
   autoArrival: boolean;
+  /** What prints by itself per moment ("start" or a phase id): document ids. Null: from the three switches above. */
+  autoDocs?: Record<string, DocId[]> | null;
   apiEnabled: boolean;
   simbriefUsername: string | null;
   style: SlipStyle;

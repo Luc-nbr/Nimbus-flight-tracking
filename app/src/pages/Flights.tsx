@@ -1,4 +1,7 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { askConfirm } from "../components/ConfirmDialog";
+import { supabase } from "../lib/supabase";
 import { FlightCard } from "../components/FlightCard";
 import { SearchIcon, SortIcon } from "../components/icons";
 import { Empty, Spinner } from "../components/ui";
@@ -11,6 +14,15 @@ import { Panel, PanelStack } from "../shell/Panel";
 import { fmtDistShort } from "../lib/units";
 
 type SortKey = "newest" | "oldest" | "longest" | "distance" | "landing";
+
+type FilterKey = "all" | "completed" | "aborted" | "short";
+/** Filters on the logbook; any filter (or search) can be deleted in one go. */
+const FILTERS: Record<FilterKey, { label: string; noun: string; match: (f: FlightWithPilot) => boolean }> = {
+  all: { label: "All", noun: "", match: () => true },
+  completed: { label: "Completed", noun: "completed", match: (f) => f.status === "completed" },
+  aborted: { label: "Aborted", noun: "aborted", match: (f) => f.status === "aborted" },
+  short: { label: "Under 10 nm", noun: "short", match: (f) => f.status !== "active" && (f.distance_nm ?? 0) < 10 },
+};
 
 const time = (f: FlightWithPilot) => new Date(f.started_at).getTime();
 /** Ways to sort the logbook; the list arrives newest first. */
@@ -32,6 +44,9 @@ export function Flights() {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<SortKey>("newest");
   const [hover, setHover] = useState<RoutePair | null>(null);
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const qc = useQueryClient();
 
   const all = useMemo(() => flights ?? [], [flights]);
   const completed = all.filter((f) => f.status === "completed");
@@ -40,15 +55,40 @@ export function Flights() {
 
   const visible = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const list = term
-      ? all.filter((f) =>
+    const list = all.filter(
+      (f) =>
+        FILTERS[filter].match(f) &&
+        (!term ||
           [f.callsign, f.flight_number, f.departure_icao, f.arrival_icao, f.aircraft_icao, f.aircraft_title, f.registration]
             .filter(Boolean)
-            .some((v) => v!.toLowerCase().includes(term)),
-        )
-      : all;
+            .some((v) => v!.toLowerCase().includes(term))),
+    );
     return SORTS[sort].order ? [...list].sort(SORTS[sort].order) : list;
-  }, [all, q, sort]);
+  }, [all, q, sort, filter]);
+
+  // Delete every flight in the filter (or search); a flight in progress never.
+  const narrowed = filter !== "all" || q.trim() !== "";
+  const deletable = narrowed ? visible.filter((f) => f.status !== "active") : [];
+  const deleteAll = async () => {
+    const n = deletable.length;
+    const what = `${n} ${FILTERS[filter].noun ? `${FILTERS[filter].noun} ` : ""}${n === 1 ? "flight" : "flights"}`;
+    const ok = await askConfirm({
+      title: `Delete ${what}?`,
+      message: `${q.trim() ? `Every flight matching "${q.trim()}"${filter !== "all" ? ` in ${FILTERS[filter].label}` : ""}` : `Every flight in ${FILTERS[filter].label}`} is removed from your logbook, with its track, events and screenshots. This cannot be undone.`,
+      confirm: `Delete ${what}`,
+      danger: true,
+    });
+    if (!ok) return;
+    const ids = deletable.map((f) => f.id);
+    const failed: string[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      setDeleting(`Deleting ${Math.min(i + 100, ids.length)} of ${ids.length}…`);
+      const { error } = await supabase.from("flights").delete().in("id", ids.slice(i, i + 100));
+      if (error) failed.push(error.message);
+    }
+    setDeleting(failed.length ? `Some flights could not be deleted: ${failed[0]}` : null);
+    void qc.invalidateQueries({ queryKey: ["flights"] });
+  };
 
   const routes = useMemo(
     () => completed.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
@@ -101,11 +141,35 @@ export function Flights() {
               </select>
             </label>
           </div>
+          <div className="flex flex-wrap items-center gap-1 px-3 pb-2" role="tablist" aria-label="Filter flights">
+            {(Object.keys(FILTERS) as FilterKey[]).map((k) => (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={filter === k}
+                onClick={() => setFilter(k)}
+                className={`rounded-sm px-2.5 py-1 text-[12px] ${filter === k ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
+              >
+                {FILTERS[k].label}
+                {k !== "all" && <span className="tabular ml-1 text-muted">{all.filter(FILTERS[k].match).length}</span>}
+              </button>
+            ))}
+            {deletable.length > 0 && (
+              <button
+                onClick={() => void deleteAll()}
+                disabled={Boolean(deleting?.startsWith("Deleting"))}
+                className="ml-auto rounded-sm px-2.5 py-1 text-[12px] text-bad hover:bg-bad/10 disabled:opacity-50"
+              >
+                Delete {deletable.length} {deletable.length === 1 ? "flight" : "flights"}
+              </button>
+            )}
+          </div>
+          {deleting && <p className={`px-4 pb-2 text-[12px] ${deleting.startsWith("Deleting") ? "text-muted" : "text-bad"}`}>{deleting}</p>}
           {isLoading ? (
             <Spinner />
           ) : visible.length === 0 ? (
-            <Empty title={q ? "No flights match your search" : "No flights yet"}>
-              {!q && "Start MSFS or X-Plane with Kronos Flight open: your flights show here."}
+            <Empty title={q || filter !== "all" ? "No flights match" : "No flights yet"}>
+              {!q && filter === "all" && "Start MSFS or X-Plane with Kronos Flight open: your flights show here."}
             </Empty>
           ) : (
             <div className="space-y-2 px-3 pb-3">

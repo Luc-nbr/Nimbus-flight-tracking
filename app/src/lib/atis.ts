@@ -127,7 +127,8 @@ export function atisFacts(text: string) {
   const dep = new Set<string>();
   const use = new Set<string>();
   for (const seg of t.split(/\.\s|\s\.\.\s|\.$/)) {
-    if (/COND|CLOSED|CLSD|HOLD SHORT|NOTAM|WIP|WORK/.test(seg)) continue;
+    // Whole words: "SECONDARY LANDING RUNWAY" is not a runway condition.
+    if (/\b(?:COND|CLOSED|CLSD|HOLD SHORT|NOTAM|WIP|WORK)/.test(seg)) continue;
     const rwys: string[] = [];
     for (const m of seg.matchAll(/\b(?:RWYS?|RUNWAYS?)\s*,?\s*(\d{2}[LRC]?(?:\s*(?:,|AND|\/|&)\s*(?:ILS,?\s*)?(?:RWY,?\s*)?\d{2}[LRC]?)*)/g)) {
       rwys.push(...(m[1].match(/\d{2}[LRC]?/g) ?? []));

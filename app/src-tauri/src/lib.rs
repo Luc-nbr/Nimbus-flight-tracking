@@ -121,6 +121,12 @@ async fn attach_plan(state: State<'_, AppState>, mut plan: nimbus_core::simbrief
     Ok(state.tracker.import_plan(plan).await)
 }
 
+/// The latest surface wind (METAR) at these airports, for the runways in use on the map.
+#[tauri::command]
+async fn airport_winds(icaos: Vec<String>) -> Vec<receipts::wx::AirportWind> {
+    receipts::wx::fetch_winds(&reqwest_client(), &icaos).await
+}
+
 /// Google / Discord sign-in: listen on 127.0.0.1 for the browser's redirect.
 #[tauri::command]
 async fn oauth_start(state: State<'_, oauth::OAuthLoopback>) -> Result<u16, String> {
@@ -438,6 +444,7 @@ pub fn run() {
             fetch_simbrief,
             import_simbrief,
             attach_plan,
+            airport_winds,
             oauth_start,
             oauth_finish,
             screenshot_folders,

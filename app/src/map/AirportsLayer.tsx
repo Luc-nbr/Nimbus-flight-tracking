@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { supabase } from "../lib/supabase";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
+import { ActiveRunwaysLayer } from "./ActiveRunways";
 
 /** Zoom from which each airport size shows: the further out, the fewer and bigger. */
 export const AIRPORT_MIN_ZOOM = { large_airport: 2, medium_airport: 5.5, small_airport: 8 } as const;
@@ -102,6 +103,17 @@ function loadAll() {
 // Start right away, before the map is ready.
 loadAll();
 
+/** Airports inside these bounds, biggest first: [ident, lon, lat, rank]. */
+export function airportsIn(west: number, south: number, east: number, north: number, max = 40): [string, number, number, number][] {
+  if (!all) return [];
+  const out: [string, number, number, number][] = [];
+  for (const f of all.features) {
+    const [lon, lat] = f.geometry.coordinates;
+    if (lon >= west && lon <= east && lat >= south && lat <= north) out.push([f.properties.ident, lon, lat, f.properties.rank]);
+  }
+  return out.sort((a, b) => a[3] - b[3]).slice(0, max);
+}
+
 /**
  * Airports scaled to the zoom and to their size: zoomed out only the large
  * airports (which also give way to each other), medium fields from zoom 5.5,
@@ -169,5 +181,6 @@ export function AirportsLayer() {
     ],
     { onClick: (e) => navigate(`/airports/${e.features?.[0]?.properties?.ident}`) },
   );
-  return null;
+  // Zoomed in: the runways in use at each airport in view.
+  return <ActiveRunwaysLayer />;
 }

@@ -142,6 +142,56 @@ pub async fn fetch_metar(http: &reqwest::Client, icao: &str) -> Option<Metar> {
     (!raw.is_empty()).then_some(Metar { raw })
 }
 
+/// The surface wind of an airport from its latest METAR.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AirportWind {
+    pub icao: String,
+    /// True direction the wind blows from, in degrees; None when variable.
+    pub dir: Option<f64>,
+    /// Knots.
+    pub speed: f64,
+    pub gust: Option<f64>,
+    pub raw: String,
+}
+
+/// The wind at up to 100 airports, in one request (unknown airports are left out).
+pub async fn fetch_winds(http: &reqwest::Client, icaos: &[String]) -> Vec<AirportWind> {
+    let ids: Vec<String> = icaos
+        .iter()
+        .map(|s| s.trim().to_ascii_uppercase())
+        .filter(|s| (3..=4).contains(&s.len()) && s.chars().all(|c| c.is_ascii_alphanumeric()))
+        .take(100)
+        .collect();
+    if ids.is_empty() {
+        return Vec::new();
+    }
+    let url = format!("https://aviationweather.gov/api/data/metar?ids={}&format=json", ids.join(","));
+    let Some(v) = get_json(http, &url).await else { return Vec::new() };
+    winds_from_json(&v)
+}
+
+/// The winds in an aviationweather.gov METAR JSON reply.
+pub fn winds_from_json(v: &Value) -> Vec<AirportWind> {
+    let mut out: Vec<AirportWind> = Vec::new();
+    for m in v.as_array().map(|a| a.as_slice()).unwrap_or_default() {
+        let Some(icao) = m["icaoId"].as_str() else { continue };
+        // Newest first per airport: keep the first one.
+        if out.iter().any(|w| w.icao == icao) {
+            continue;
+        }
+        let Some(speed) = m["wspd"].as_f64() else { continue };
+        out.push(AirportWind {
+            icao: icao.to_string(),
+            dir: m["wdir"].as_f64(),
+            speed,
+            gust: m["wgst"].as_f64(),
+            raw: m["rawOb"].as_str().unwrap_or_default().trim().to_string(),
+        });
+    }
+    out
+}
+
 /// The main items of a METAR, spelled out: wind, visibility, clouds,
 /// temperature and pressure.
 pub fn decode_metar(raw: &str) -> Vec<(String, String)> {
@@ -201,6 +251,20 @@ pub fn decode_metar(raw: &str) -> Vec<(String, String)> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn winds_from_metar_json() {
+        let v = json!([
+            { "icaoId": "EHAM", "wdir": 240, "wspd": 14, "wgst": 25, "rawOb": "METAR EHAM 191225Z 24014G25KT 9999 SCT030 08/03 Q1012" },
+            { "icaoId": "EHAM", "wdir": 230, "wspd": 12, "rawOb": "older" },
+            { "icaoId": "EHRD", "wdir": "VRB", "wspd": 2, "rawOb": "METAR EHRD 191225Z VRB02KT CAVOK" },
+            { "icaoId": "EHLE", "rawOb": "no wind" }
+        ]);
+        let w = winds_from_json(&v);
+        assert_eq!(w.len(), 2);
+        assert_eq!((w[0].icao.as_str(), w[0].dir, w[0].speed, w[0].gust), ("EHAM", Some(240.0), 14.0, Some(25.0)));
+        assert_eq!((w[1].icao.as_str(), w[1].dir, w[1].speed), ("EHRD", None, 2.0));
+    }
 
     #[test]
     fn decodes_a_metar() {

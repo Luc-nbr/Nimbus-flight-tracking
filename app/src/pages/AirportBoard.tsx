@@ -16,6 +16,7 @@ import { FlightCard } from "../components/FlightCard";
 import { useNetworkTraffic } from "../lib/networks";
 import { useAirports, useLiveTraffic, type Airport } from "../lib/queries";
 import { AirportFocus, RoutesLayer } from "../map/layers";
+import { ActiveRunwaysLayer } from "../map/ActiveRunways";
 import { Panel, PanelStack } from "../shell/Panel";
 import { fmtDist } from "../lib/units";
 
@@ -654,6 +655,7 @@ export function AirportBoard() {
   return (
     <>
       <AirportFocus airport={airport} />
+      <ActiveRunwaysLayer />
       {tab === "mine"
         ? (airports?.size ?? 0) > 1 && <RoutesLayer key={`${code}-mine`} routes={routes} airports={airports} fit={false} />
         : tab === "routes"

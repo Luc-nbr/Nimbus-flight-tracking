@@ -41,6 +41,7 @@ import { Check, FolderIcon, MicIcon, PlayIcon, ReplayIcon, Slider, SlidersIcon, 
 import { drawMini } from "./omroep/eqDraw";
 import { EqDialog } from "./omroep/EqDialog";
 import { PresetBar } from "./omroep/PresetBar";
+import { Shared } from "./omroep/Shared";
 import { Studio } from "./omroep/Studio";
 
 const TABS = [
@@ -48,6 +49,7 @@ const TABS = [
   ["library", "Library"],
   ["record", "Record"],
   ["studio", "Studio"],
+  ["shared", "Shared"],
   ["sound", "PA sound"],
   ["joystick", "Joystick"],
   ["log", "Log"],
@@ -151,6 +153,7 @@ export function Omroep() {
             {tab === "library" && <Library c={c} />}
             {tab === "record" && <Record st={st} c={c} />}
             {tab === "studio" && <Studio c={c} />}
+            {tab === "shared" && <Shared c={c} />}
             {tab === "sound" && <Sound c={c} openEq={() => setEqOpen(true)} />}
             {tab === "joystick" && <Joystick st={st} c={c} />}
             {tab === "log" && <Log st={st} />}

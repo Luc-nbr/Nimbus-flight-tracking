@@ -5,7 +5,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { hasTracker, type TrackerStatus } from "../tracker";
 import { CHIMES, DEFAULT_FX, PAEngine, type AnnounceJob, type Fx } from "./engine";
 import { PHASES, defaultPhaseConfig, type PhaseConfig } from "./phases";
@@ -37,6 +37,8 @@ export interface OmroepConfig {
   fx: Fx;
   userPresets: Record<string, UserPreset>;
   bindings: Record<string, Binding>;
+  /** Audio devices for the PA; empty ids mean the system default. Labels are kept to show a device that is unplugged. */
+  audio?: { output?: string; outputLabel?: string; input?: string; inputLabel?: string };
 }
 
 /** Mirrors omroep_core::Telemetry. */
@@ -173,8 +175,97 @@ export function notify(text: string, error = false) {
 let pa: PAEngine | null = null;
 /** The PA sound engine (created on start). */
 export function engine(): PAEngine {
-  if (!pa) pa = new PAEngine();
+  if (!pa) {
+    pa = new PAEngine();
+    void applyOutput();
+  }
   return pa;
+}
+
+// ------------------------------------------------------------------ audio devices
+
+/** Send the PA to the chosen output device, or the default when it is not there. */
+async function applyOutput() {
+  if (!pa) return;
+  const want = state.config?.audio?.output ?? "";
+  try {
+    await pa.setOutput(want);
+  } catch (e) {
+    if (!want) return;
+    notify(`${state.config?.audio?.outputLabel || "The chosen output device"} is not available; the PA plays on the default device. ${errText(e)}`, true);
+    await pa.setOutput("").catch(() => undefined);
+  }
+}
+
+/** Choose the output device for every announcement ("" for the system default). */
+export async function setOutputDevice(deviceId: string, label: string) {
+  if (!state.config) return;
+  state.config.audio = { ...state.config.audio, output: deviceId, outputLabel: deviceId ? label : "" };
+  touch();
+  await applyOutput();
+}
+
+/** Choose the microphone for recording and live PA ("" for the system default). */
+export function setInputDevice(deviceId: string, label: string) {
+  if (!state.config) return;
+  state.config.audio = { ...state.config.audio, input: deviceId, inputLabel: deviceId ? label : "" };
+  touch();
+}
+
+/** Open the chosen microphone (or the default one when it is unplugged). */
+export async function openMic(): Promise<MediaStream> {
+  const base: MediaTrackConstraints = { echoCancellation: false, noiseSuppression: true, autoGainControl: false, channelCount: 1 };
+  const id = state.config?.audio?.input;
+  if (id) {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: id } } });
+    } catch (e) {
+      if (!(e instanceof DOMException && (e.name === "OverconstrainedError" || e.name === "NotFoundError"))) throw e;
+      notify(`${state.config?.audio?.inputLabel || "The chosen microphone"} is not available; recording with the default microphone.`, true);
+    }
+  }
+  return navigator.mediaDevices.getUserMedia({ audio: base });
+}
+
+export interface AudioDevices {
+  outputs: MediaDeviceInfo[];
+  inputs: MediaDeviceInfo[];
+  /** Device names are hidden until the microphone was allowed once. */
+  named: boolean;
+  /** The webview can send audio to a chosen output. */
+  canChooseOutput: boolean;
+}
+
+/** The audio devices of this computer, kept up to date when one is plugged in or out. */
+export function useAudioDevices(): [AudioDevices, () => Promise<void>] {
+  const [devices, setDevices] = useState<AudioDevices>({ outputs: [], inputs: [], named: false, canChooseOutput: false });
+  const refresh = useCallback(async () => {
+    const all = await navigator.mediaDevices.enumerateDevices().catch(() => [] as MediaDeviceInfo[]);
+    // "default" and "communications" are aliases of real devices; the empty choice stands for the default.
+    const real = (kind: MediaDeviceKind) => all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
+    setDevices({
+      outputs: real("audiooutput"),
+      inputs: real("audioinput"),
+      named: all.some((d) => d.label),
+      canChooseOutput: "setSinkId" in AudioContext.prototype,
+    });
+  }, []);
+  useEffect(() => {
+    void refresh();
+    navigator.mediaDevices.addEventListener("devicechange", refresh);
+    return () => navigator.mediaDevices.removeEventListener("devicechange", refresh);
+  }, [refresh]);
+  /** Ask for the microphone once, so the devices get their names. */
+  const unlock = useCallback(async () => {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+      s.getTracks().forEach((t) => t.stop());
+    } catch (e) {
+      notify(`No access to the microphone: ${errText(e)}`, true);
+    }
+    await refresh();
+  }, [refresh]);
+  return [devices, unlock];
 }
 
 const cfg = () => state.config!;
@@ -227,6 +318,7 @@ async function loadConfig() {
   }
   if (c.fx.chime.startsWith("sound:") && !ids.has(c.fx.chime.slice(6))) c.fx.chime = "dingdong";
   set({ config: c });
+  void applyOutput();
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -515,7 +607,7 @@ async function startCapture(mode: "rec" | "ptt") {
   pa.resume();
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false, channelCount: 1 } });
+    stream = await openMic();
   } catch (e) {
     notify(`No access to the microphone: ${errText(e)}`, true);
     return;

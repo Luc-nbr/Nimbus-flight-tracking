@@ -241,6 +241,17 @@ export class PAEngine {
   /** Filters that are not connected, only for drawing the EQ curve. */
   private graphNodes: { hpf: BiquadFilterNode[]; bands: BiquadFilterNode[]; lpf: BiquadFilterNode[] };
 
+  /**
+   * Play through this output device ("" for the system default). Rejects when
+   * the device is gone or the webview cannot choose one.
+   */
+  async setOutput(deviceId: string) {
+    const ctx = this.ctx as AudioContext & { setSinkId?: (id: string) => Promise<void>; sinkId?: string };
+    if (!ctx.setSinkId) throw new Error("Choosing an output device is not supported here.");
+    if ((ctx.sinkId ?? "") === deviceId) return;
+    await ctx.setSinkId(deviceId);
+  }
+
   constructor() {
     const c = (this.ctx = new AudioContext({ latencyHint: "interactive" }));
 

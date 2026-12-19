@@ -23,12 +23,15 @@ import {
   renameSound,
   resetFlight,
   saveTake,
+  setInputDevice,
+  setOutputDevice,
   startBindCapture,
   stopAll,
   testChime,
   toggleRecord,
   triggerPhase,
   updatePhase,
+  useAudioDevices,
   useMeter,
   useOmroep,
   type OmroepConfig,
@@ -480,6 +483,69 @@ const Kbd = ({ children }: { children: ReactNode }) => <kbd className="rounded b
 
 // ------------------------------------------------------------------ PA sound
 
+/** Where the PA plays and which microphone it records, with the system default as the first choice. */
+export function AudioDevicesGroup({ c }: { c: OmroepConfig }) {
+  const [dev, unlock] = useAudioDevices();
+  const out = c.audio?.output ?? "";
+  const inp = c.audio?.input ?? "";
+  const name = (d: MediaDeviceInfo, i: number, kind: string) => d.label || `${kind} ${i + 1}`;
+  // A chosen device that is unplugged stays in the list, so it is clear why the default plays.
+  const missingOut = out && !dev.outputs.some((d) => d.deviceId === out);
+  const missingIn = inp && !dev.inputs.some((d) => d.deviceId === inp);
+  return (
+    <Group
+      title="Audio devices"
+      description="Play the announcements on a headset or other speakers than the simulator, and pick the microphone you record with."
+      action={
+        !dev.named ? (
+          <button onClick={() => void unlock()} className="shrink-0 whitespace-nowrap rounded-full bg-panel-3 px-3 py-1 text-[12px] text-text hover:bg-panel-2" title="Windows shows the devices once the microphone is allowed">
+            Show devices
+          </button>
+        ) : undefined
+      }
+    >
+      <Row label="Output" hint={dev.canChooseOutput ? "Every announcement, the chime, the studio and previews play here." : "This version of WebView2 cannot choose an output; the PA plays on the Windows default."}>
+        <div className="flex items-center gap-1.5">
+          <select
+            value={out}
+            disabled={!dev.canChooseOutput}
+            onChange={(e) => void setOutputDevice(e.target.value, e.target.selectedOptions[0]?.textContent ?? "")}
+            className={`${smallSelect} max-w-[260px] disabled:opacity-50`}
+            aria-label="Output device"
+          >
+            <option value="">System default</option>
+            {dev.outputs.map((d, i) => (
+              <option key={d.deviceId} value={d.deviceId}>
+                {name(d, i, "Output")}
+              </option>
+            ))}
+            {missingOut && <option value={out}>{c.audio?.outputLabel || "Chosen device"} (not connected)</option>}
+          </select>
+          <button className={iconBtn} disabled={!dev.canChooseOutput} onClick={() => void testChime()} aria-label="Test the output with the chime" title="Test with the chime">
+            <PlayIcon size={14} />
+          </button>
+        </div>
+      </Row>
+      <Row label="Microphone" hint="For recording and the live PA.">
+        <select
+          value={inp}
+          onChange={(e) => setInputDevice(e.target.value, e.target.selectedOptions[0]?.textContent ?? "")}
+          className={`${smallSelect} max-w-[260px]`}
+          aria-label="Microphone"
+        >
+          <option value="">System default</option>
+          {dev.inputs.map((d, i) => (
+            <option key={d.deviceId} value={d.deviceId}>
+              {name(d, i, "Microphone")}
+            </option>
+          ))}
+          {missingIn && <option value={inp}>{c.audio?.inputLabel || "Chosen microphone"} (not connected)</option>}
+        </select>
+      </Row>
+    </Group>
+  );
+}
+
 function Sound({ c, openEq }: { c: OmroepConfig; openEq: () => void }) {
   const fx = c.fx;
   const mini = useRef<HTMLCanvasElement>(null);
@@ -489,6 +555,7 @@ function Sound({ c, openEq }: { c: OmroepConfig; openEq: () => void }) {
   const preset = PRESETS[fx.preset];
   return (
     <>
+      <AudioDevicesGroup c={c} />
       <Group title="Aircraft" description="Each preset copies the PA system of an aircraft family: its speakers, amplifier and cabin.">
         <div className="space-y-3 py-3">
           <PresetBar />

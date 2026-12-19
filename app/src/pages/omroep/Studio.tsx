@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../../components/ui";
 import { PHASES } from "../../lib/omroep/phases";
-import { engine, getBuffer, keepSound, lastTake, notify, playThroughPa, stopAll, type OmroepConfig } from "../../lib/omroep/store";
+import { engine, getBuffer, keepSound, lastTake, notify, openMic, playThroughPa, stopAll, type OmroepConfig } from "../../lib/omroep/store";
 import * as S from "../../lib/omroep/studio";
 import { MicIcon, PlayIcon, StopIcon, smallSelect } from "./controls";
 
@@ -195,7 +195,7 @@ export function Studio({ c }: { c: OmroepConfig }) {
     stop();
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false, channelCount: 1 } });
+      stream = await openMic();
     } catch (e) {
       notify(`No access to the microphone: ${e instanceof Error ? e.message : String(e)}`, true);
       return;

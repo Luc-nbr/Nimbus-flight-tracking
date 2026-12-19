@@ -75,14 +75,27 @@ function build(points: Pt[], head: Head | null, stops: AltitudeStop[]) {
   return { curtain: new Float32Array(curtain), lines: new Float32Array(lines), plane: new Float32Array(plane), ribbon: new Float32Array(ribbon) };
 }
 
-/** Height above the ground for the projection: metres on the globe, mercator units on the flat map. */
+/**
+ * A point at an altitude (feet) on screen. The globe wants the height in
+ * metres; the flat map (and the flat part of the globe's blend into the flat
+ * map when zoomed in close) in mercator units. MapLibre's projectTileFor3D
+ * gives both parts the same number, which made the path shoot up into a
+ * giant wall past zoom 10: so the globe variant mixes the two itself.
+ */
 const ELEVATION = `
-float elevation(vec2 pos, float alt) {
-  float e = alt * 0.3048 * u_exag;
-  #ifndef GLOBE
-  e *= cosh(3.14159265 * (1.0 - 2.0 * pos.y)) / 40075016.686;
+vec4 project3d(vec2 pos, float alt) {
+  float metres = alt * 0.3048 * u_exag;
+  float merc = metres * cosh(3.14159265 * (1.0 - 2.0 * pos.y)) / 40075016.686;
+  #ifdef GLOBE
+  vec3 sphere = projectToSphereOffset(pos, pos);
+  vec3 raised = sphere * (1.0 + metres / GLOBE_RADIUS) + globeTileOrigin() * (metres / GLOBE_RADIUS);
+  vec4 globe = u_projection_matrix * vec4(raised, 1.0);
+  if (u_projection_transition > 0.999) return globe;
+  vec4 flat_ = u_projection_fallback_matrix * vec4(pos, merc, 1.0);
+  return mix(flat_, globe, u_projection_transition);
+  #else
+  return projectTileFor3D(pos, merc);
   #endif
-  return e;
 }`;
 
 const FRAG = `#version 300 es
@@ -128,7 +141,7 @@ void main() {
     vec2 right = vec2(cos(u_heading), sin(u_heading));
     pos += ((a_color.x - 0.5) * right + (0.5 - a_color.y) * fwd) * u_size;
   }
-  gl_Position = projectTileFor3D(pos, a_top * elevation(pos, a_alt));
+  gl_Position = project3d(pos, a_top * a_alt);
   v_color = a_color;
   v_top = a_top;
   v_kind = a_kind;
@@ -159,9 +172,9 @@ out float v_dist;
 ${ELEVATION}
 vec2 toScreen(vec4 c) { return c.xy / c.w * u_viewport * 0.5; }
 void main() {
-  vec4 c = projectTileFor3D(a_pos, elevation(a_pos, a_alt));
-  vec4 p = projectTileFor3D(a_prev, elevation(a_prev, a_prev_alt));
-  vec4 n = projectTileFor3D(a_next, elevation(a_next, a_next_alt));
+  vec4 c = project3d(a_pos, a_alt);
+  vec4 p = project3d(a_prev, a_prev_alt);
+  vec4 n = project3d(a_next, a_next_alt);
   v_color = a_color;
   float half_w = u_half + 1.0; // one pixel more for the soft edge
   v_dist = a_side * half_w;

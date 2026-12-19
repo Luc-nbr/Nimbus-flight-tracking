@@ -75,6 +75,13 @@ async fn start_flight(state: State<'_, AppState>) -> Result<(), String> {
     state.tracker.start_flight().await
 }
 
+/// Don't start the flight when the simulator comes after all.
+#[tauri::command]
+async fn cancel_start(state: State<'_, AppState>) -> Result<(), String> {
+    state.tracker.cancel_start().await;
+    Ok(())
+}
+
 /// End the flight in progress now.
 #[tauri::command]
 async fn end_flight(state: State<'_, AppState>) -> Result<(), String> {
@@ -439,6 +446,7 @@ pub fn run() {
             get_settings,
             save_settings,
             start_flight,
+            cancel_start,
             end_flight,
             save_text_file,
             fetch_simbrief,

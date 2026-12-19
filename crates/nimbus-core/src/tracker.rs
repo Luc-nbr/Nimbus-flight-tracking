@@ -127,6 +127,9 @@ pub struct TrackerStatus {
     pub armed_plan: Option<FlightPlan>,
     /// SayIntentions.AI detected on this PC (its local flight.json answered).
     pub say_intentions: Option<crate::sayintentions::SayIntentionsState>,
+    /// The pilot pressed Start before the simulator sent data: the flight
+    /// starts as soon as it does.
+    pub start_waiting: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -143,6 +146,7 @@ enum Command {
     StopDemo,
     ImportPlan(FlightPlan, oneshot::Sender<PlanImport>),
     StartFlight(oneshot::Sender<Result<(), String>>),
+    CancelStart,
     EndFlight(oneshot::Sender<Result<(), String>>),
     Shutdown(oneshot::Sender<bool>),
 }
@@ -206,6 +210,7 @@ impl Tracker {
             ai_traffic_at: None,
             say_intentions: None,
             armed_plan: None,
+            start_waiting: None,
         };
         tokio::spawn(runtime.run(cmd_rx));
         Self { cmd: cmd_tx, status: status_rx, logs: log_tx, samples: sample_tx, auth }
@@ -257,7 +262,13 @@ impl Tracker {
         let _ = self.cmd.send(Command::StopDemo).await;
     }
 
-    /// Start a flight now (the pilot pressed Start), at the aircraft's current position.
+    /// No longer start the flight when the simulator comes (the pilot changed their mind).
+    pub async fn cancel_start(&self) {
+        let _ = self.cmd.send(Command::CancelStart).await;
+    }
+
+    /// Start a flight now (the pilot pressed Start), at the aircraft's current
+    /// position; with no simulator (data) yet, as soon as it sends data.
     pub async fn start_flight(&self) -> Result<(), String> {
         let (tx, rx) = oneshot::channel();
         self.cmd.send(Command::StartFlight(tx)).await.map_err(|_| "The tracker is not running.".to_string())?;
@@ -305,6 +316,9 @@ struct Runtime {
     ai_traffic_at: Option<i64>,
     say_intentions: Option<crate::sayintentions::SayIntentionsState>,
     armed_plan: Option<FlightPlan>,
+    /// Start pressed before the simulator sent data: when (Unix ms), so the
+    /// flight starts once the aircraft is known (or after a few seconds of data).
+    start_waiting: Option<i64>,
 }
 
 fn iso(t: Option<i64>) -> Value {
@@ -407,16 +421,29 @@ impl Runtime {
                     Command::ImportPlan(plan, reply) => {
                         let _ = reply.send(self.import_plan(plan).await);
                     }
+                    Command::CancelStart => {
+                        if self.start_waiting.take().is_some() {
+                            self.log("Flight start cancelled.");
+                            self.publish().await;
+                        }
+                    }
                     Command::StartFlight(reply) => {
-                        let r = if self.active_sim.is_none() {
-                            Err("Start your simulator first.".to_string())
-                        } else if self.recorder.is_tracking() {
+                        let r = if self.recorder.is_tracking() {
                             Err("A flight is already running.".to_string())
+                        } else if self.active_sim.is_none() {
+                            self.start_waiting = Some(now_ms());
+                            self.log("Flight ready: it starts as soon as your simulator is running.");
+                            self.publish().await;
+                            Ok(())
                         } else {
                             let out = self.recorder.start_now();
                             if out.is_empty() {
-                                Err("Waiting for data from the simulator; try again in a moment.".to_string())
+                                self.start_waiting = Some(now_ms());
+                                self.log("Flight ready: it starts as soon as the simulator sends data.");
+                                self.publish().await;
+                                Ok(())
                             } else {
+                                self.start_waiting = None;
                                 self.handle_outputs(out).await;
                                 self.log("Flight started by hand.");
                                 self.publish().await;
@@ -547,6 +574,22 @@ impl Runtime {
                 }
                 let out = self.recorder.update(sample.clone());
                 self.handle_outputs(out).await;
+                // Start pressed before the simulator ran: start now that it does, once
+                // the aircraft is known (its registration goes on the flight), or
+                // after 15 s of data from a simulator that does not say.
+                if let Some(since) = self.start_waiting {
+                    if self.recorder.is_tracking() {
+                        self.start_waiting = None;
+                    } else if self.aircraft.is_some() || now_ms() - since > 15_000 {
+                        let out = self.recorder.start_now();
+                        if !out.is_empty() {
+                            self.start_waiting = None;
+                            self.handle_outputs(out).await;
+                            self.log("Flight started: your simulator is running.");
+                            self.publish().await;
+                        }
+                    }
+                }
                 if let Some(f) = self.flight.as_mut() {
                     f.summary = self.recorder.summary().cloned();
                     f.sample = Some(sample);
@@ -737,6 +780,7 @@ impl Runtime {
             ai_traffic_at: self.ai_traffic_at,
             armed_plan: self.armed_plan.clone(),
             say_intentions: self.say_intentions.clone(),
+            start_waiting: self.start_waiting.is_some(),
         };
         let _ = self.status.send(status);
     }

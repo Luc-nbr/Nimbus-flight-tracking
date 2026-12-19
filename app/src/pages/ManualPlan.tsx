@@ -37,12 +37,31 @@ const icao = (s: string) => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, "").sli
  * and (as text) the route. Used for the next flight, or attached to the one in
  * progress, like a SimBrief plan. The line on the map is the great circle.
  */
-export function ManualPlan({ onPlan }: { onPlan: (plan: FlightPlan | null) => void }) {
+export function ManualPlan({
+  onPlan,
+  compact = false,
+  initialOrigin = "",
+  actionLabel,
+  onUsed,
+}: {
+  onPlan: (plan: FlightPlan | null) => void;
+  /** Only departure, destination and route (the Start flight panel). */
+  compact?: boolean;
+  initialOrigin?: string;
+  /** The button text instead of "Use for my next flight". */
+  actionLabel?: string;
+  /** Called once the plan is attached or kept for the next flight. */
+  onUsed?: () => void;
+}) {
   const status = useTrackerStatus();
   const flying = Boolean(status?.flight);
   const armed = status?.armedPlan ?? null;
   const aircraft = status?.aircraft ?? null;
-  const [form, setForm] = useState({ origin: "", destination: "", cruise: "", callsign: "", flightNumber: "", route: "" });
+  const [form, setForm] = useState({ origin: initialOrigin, destination: "", cruise: "", callsign: "", flightNumber: "", route: "" });
+  // The airport you stand at, once known, unless you typed one already.
+  useEffect(() => {
+    if (initialOrigin) setForm((f) => (f.origin ? f : { ...f, origin: initialOrigin }));
+  }, [initialOrigin]);
   const [state, setState] = useState<{ busy: boolean; error: string | null; result: PlanImport | null }>({ busy: false, error: null, result: null });
   const { data: airports, isFetching } = useAirports([icao(form.origin), icao(form.destination)]);
   const from = airports?.get(icao(form.origin));
@@ -85,12 +104,39 @@ export function ManualPlan({ onPlan }: { onPlan: (plan: FlightPlan | null) => vo
     try {
       const result = await tracker.attachPlan({ ...plan, generatedAt: Date.now() });
       setState({ busy: false, error: null, result });
+      if (result) onUsed?.();
     } catch (e) {
       setState({ busy: false, error: String(e), result: null });
     }
   };
 
   const unknown = (code: string, found: Airport | undefined) => icao(code).length >= 3 && !isFetching && !found;
+
+  if (compact) {
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Departure" hint={from ? from.municipality || from.name : unknown(form.origin, from) ? <span className="text-bad">Airport not found</span> : "ICAO code"}>
+            <input value={form.origin} onChange={set("origin")} className={`${inputClass} code`} placeholder="EHAM" maxLength={4} />
+          </Field>
+          <Field label="Destination" hint={to ? to.municipality || to.name : unknown(form.destination, to) ? <span className="text-bad">Airport not found</span> : "ICAO code"}>
+            <input value={form.destination} onChange={set("destination")} className={`${inputClass} code`} placeholder="LEMD" maxLength={4} autoFocus={Boolean(initialOrigin)} />
+          </Field>
+        </div>
+        <Field label="Route" hint="Optional, as text.">
+          <input value={form.route} onChange={set("route")} className={`${inputClass} code`} placeholder="ANDIK1S ANDIK L980 …" />
+        </Field>
+        <Button className="h-11 w-full" disabled={!plan || state.busy} onClick={() => void use()}>
+          {state.busy ? "Saving…" : (actionLabel ?? (flying ? "Attach to current flight" : "Use for my next flight"))}
+        </Button>
+        {state.error && (
+          <p className="text-micro text-bad" role="alert">
+            {state.error}
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 p-4">

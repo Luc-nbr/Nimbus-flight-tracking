@@ -187,6 +187,8 @@ export interface TrackerStatus {
   aiTraffic: AiAircraft[];
   aiTrafficAt: number | null;
   sayIntentions: { trafficEnabled: boolean | null; trafficDensity: string | null; trafficRadiusNm: number | null; currentAirport: string | null } | null;
+  /** Start was pressed before the simulator sent data: the flight starts once it does. */
+  startWaiting?: boolean;
 }
 
 export interface AiAircraft {
@@ -253,6 +255,7 @@ export const tracker = {
   saveSettings: (settings: TrackerSettings) => (hasTracker ? invoke("save_settings", { settings }) : Promise.resolve()),
   /** Start a flight now, at the aircraft's position (rejects with a reason). */
   startFlight: () => invoke<void>("start_flight"),
+  cancelStart: () => invoke<void>("cancel_start"),
   /** End the flight in progress now: completed when it has landed, else aborted. */
   endFlight: () => invoke<void>("end_flight"),
   fetchSimbrief: async (username: string): Promise<FlightPlan | null> => {

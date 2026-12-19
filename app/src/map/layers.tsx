@@ -8,6 +8,7 @@ import { palette } from "../lib/palette";
 import { altitudeColorExpr, useAltitudeStops } from "../lib/altitudeColors";
 import { useOwnTrack } from "../lib/ownTrack";
 import { EMPTY_FC, altScale, altitudeSegments, boundsOf, deadReckon, greatCircle, unwrap } from "../lib/map";
+import { RECENTER_EVENT } from "./ThreeD";
 import { useLayers } from "../lib/networks";
 import type { TrafficTarget } from "../lib/networks";
 import type { Airport, LiveFlight } from "../lib/queries";
@@ -231,9 +232,16 @@ export function OwnshipLayer({ status, follow = false, setFollow }: { status: Tr
       setCentered(false);
       setFollow?.(false);
     };
+    // The centre button takes the camera over too.
+    const recentered = () => {
+      setCentered(false);
+      setFollow?.(false);
+    };
     map.on("dragstart", stop);
+    map.on(RECENTER_EVENT as never, recentered);
     return () => {
       map.off("dragstart", stop);
+      map.off(RECENTER_EVENT as never, recentered);
     };
   }, [map, setFollow]);
 
@@ -280,7 +288,7 @@ export function OwnshipLayer({ status, follow = false, setFollow }: { status: Tr
             }}
             aria-pressed={on}
             title={on ? "Stop following your aircraft" : "Follow flight: keep your aircraft in the middle of the map"}
-            className={`icon-pop press absolute bottom-[180px] right-[10px] z-10 flex h-[29px] cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium ${
+            className={`icon-pop press absolute bottom-[214px] right-[10px] z-10 flex h-[29px] cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium ${
               on ? "border-accent bg-accent text-accent-ink" : "border-hair bg-panel text-text hover:border-accent"
             }`}
           >

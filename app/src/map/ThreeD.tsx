@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { LayersIcon } from "../components/icons";
-import { BASE_MAPS, TERRAIN_SOURCE, applyLabelTheme, ensureTerrainSource, setBaseMap } from "../lib/map";
+import { CenterIcon, LayersIcon } from "../components/icons";
+import { BASE_MAPS, TERRAIN_SOURCE, altScale, applyLabelTheme, ensureTerrainSource, setBaseMap } from "../lib/map";
 import { setLayer, useLayers } from "../lib/networks";
+import { useTrackerStatus } from "../lib/tracker";
+
+/** Fired on the map by the centre button: whoever moves the camera by itself lets go. */
+export const RECENTER_EVENT = "kronos:recenter";
 import { sunLightPosition } from "../lib/sun";
 import { useSpace } from "./Space";
 import { useMapInstance } from "./MapProvider";
@@ -145,6 +149,31 @@ export function ThreeDController() {
     }`;
   const current = BASE_MAPS.find((b) => b.id === basemap) ?? BASE_MAPS[0];
 
+  // Centre button: north up, on your flight while one is active, else the whole globe.
+  const status = useTrackerStatus();
+  const sample = status?.flight ? (status.sample ?? null) : null;
+  const recenter = () => {
+    if (!map) return;
+    // Hands the camera back: following and the chase cam stop (OwnshipLayer listens).
+    map.fire(RECENTER_EVENT as never);
+    if (sample) {
+      const zoom = Math.max(map.getZoom(), 7);
+      map.easeTo({
+        center: [sample.longitude, sample.latitude],
+        zoom,
+        bearing: 0,
+        pitch: terrain3d ? Math.min(map.getPitch(), 60) : 0,
+        elevation: terrain3d ? Math.max(0, sample.altitudeFt * 0.3048 * altScale(zoom)) : 0,
+        duration: 900,
+      });
+    } else {
+      // The globe fills about 85% of the window; the flat chart shows the world's width.
+      const { clientWidth: w, clientHeight: h } = map.getContainer();
+      const zoom = terrain3d ? Math.log2((0.85 * Math.min(w, h) * Math.PI) / 512) : Math.log2(w / 512);
+      map.easeTo({ center: [10, 25], zoom: Math.min(3, Math.max(1.2, zoom)), bearing: 0, pitch: 0, elevation: 0, duration: 1100 });
+    }
+  };
+
   return (
     <>
       <div ref={menu}>
@@ -181,6 +210,14 @@ export function ThreeDController() {
           </div>
         )}
       </div>
+      <button
+        onClick={recenter}
+        aria-label={sample ? "Centre on your flight, north up" : "Show the whole world, north up"}
+        title={sample ? "Centre on your flight, north up" : "Show the whole world, north up"}
+        className={`${btn(false)} bottom-[180px]`}
+      >
+        <CenterIcon width={15} height={15} />
+      </button>
       <button
         onClick={() => setLayer("terrain3d", !terrain3d)}
         aria-pressed={terrain3d}

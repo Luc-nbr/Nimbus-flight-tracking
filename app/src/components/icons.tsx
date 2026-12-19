@@ -68,6 +68,13 @@ export const FollowIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
   </svg>
 );
+/** A compass needle, north (filled) up: centre the map, north up. */
+export const CenterIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}>
+    <path d="M12 3.5 15.5 12h-7Z" fill="currentColor" />
+    <path d="M12 20.5 8.5 12h7Z" />
+  </svg>
+);
 export const ShareIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <path d="M12 3v12M7.5 7.5 12 3l4.5 4.5" />

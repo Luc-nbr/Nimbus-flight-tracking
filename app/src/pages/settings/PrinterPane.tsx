@@ -212,7 +212,7 @@ function AutoPrint({ s, save }: { s: PrinterSettings; save: (p: Partial<PrinterS
   );
 }
 
-function StreamDeck({ s, save }: { s: PrinterSettings; save: (p: Partial<PrinterSettings>) => Promise<void> }) {
+export function StreamDeck({ s, save }: { s: PrinterSettings; save: (p: Partial<PrinterSettings>) => Promise<void> }) {
   const [msg, setMsg] = useState<Message>(null);
   const install = async () => {
     setMsg(null);
@@ -226,7 +226,7 @@ function StreamDeck({ s, save }: { s: PrinterSettings; save: (p: Partial<Printer
   return (
     <Group
       title="Stream Deck"
-      description="Print papers, reload your SimBrief plan or start the flight with a key on your Elgato Stream Deck. Kronos Flight has to be running."
+      description="Print papers, reload your SimBrief plan, start the flight or run the cabin PA (announcements, live PA, recording) with a key on your Elgato Stream Deck. Kronos Flight has to be running."
     >
       <Row label="Install the Kronos Flight plugin" hint="Needs the Stream Deck app 6.6 or newer. Then drag the Kronos Flight actions onto your keys.">
         <div className="flex flex-col items-end gap-1">

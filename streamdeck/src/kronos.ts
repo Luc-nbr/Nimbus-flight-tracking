@@ -51,12 +51,15 @@ function call<T>(method: "GET" | "POST", path: string, timeoutMs: number): Promi
 
 function shortError(status: number, message: string): string {
   const m = message.toLowerCase();
+  if (m.includes("cabin pa is starting")) return "PA STARTING";
+  if (m.includes("cabin pa")) return "NO PA";
   if (status === 503) return "TURNED OFF";
   if (m.includes("receipt printer") || m.includes("printer \"") || m.includes("does not answer") || m.includes("connect to the printer")) return "NO PRINTER";
   if (m.includes("connect simbrief")) return "NO SIMBRIEF";
   if (m.includes("no flight plan")) return "NO PLAN";
   if (m.includes("simbrief")) return "SIMBRIEF?";
   if (m.includes("simulator") || m.includes("aircraft")) return "NO SIM";
+  if (m.includes("unknown announcement")) return "NO PHASE";
   return "FAILED";
 }
 
@@ -66,7 +69,20 @@ export const kronos = {
   print: (what: string) => call<{ printed: string[]; flight: string }>("POST", `/v1/print/${encodeURIComponent(what)}`, 45_000),
   reloadSimbrief: () => call<{ plan: { origin: string; destination: string; callsign: string | null } }>("POST", "/v1/simbrief/reload", 20_000),
   startFlight: () => call<object>("POST", "/v1/flight/start", 10_000),
+  paState: () => call<PaState>("GET", "/v1/pa", 2_000),
+  /** ptt-down, ptt-up, record, replay, stop, chime, reset, or play/<phase>. */
+  pa: (action: string) => call<object>("POST", `/v1/pa/${action.split("/").map(encodeURIComponent).join("/")}`, 3_000),
 };
+
+export interface PaState {
+  /** The phase that is playing, "" for another sound, null when quiet. */
+  playing: string | null;
+  recording: "rec" | "ptt" | null;
+  recordingSince: number | null;
+  /** Length of the last recording in seconds, null when there is none. */
+  take: number | null;
+  phases: { id: string; name: string; sounds: number; enabled: boolean; fired: boolean }[];
+}
 
 /** Status for keys that show it: one poll for all of them, only while one is visible. */
 type Listener = (s: KronosStatus | null) => void;
@@ -102,3 +118,41 @@ export function watchStatus(listener: Listener): () => void {
 
 /** Poll now (after an action changed something). */
 export const refreshStatus = () => void poll();
+
+/** The cabin PA's state for its keys: polled every second while one is visible. */
+type PaListener = (s: PaState | null, error: KronosError | null) => void;
+const paListeners = new Set<PaListener>();
+let paTimer: NodeJS.Timeout | null = null;
+let paLast: PaState | null = null;
+let paError: KronosError | null = null;
+
+async function pollPa() {
+  try {
+    paLast = await kronos.paState();
+    paError = null;
+  } catch (e) {
+    paLast = null;
+    paError = e instanceof KronosError ? e : new KronosError(String(e), "FAILED");
+  }
+  paListeners.forEach((l) => l(paLast, paError));
+}
+
+export function watchPa(listener: PaListener): () => void {
+  paListeners.add(listener);
+  if (!paTimer) {
+    void pollPa();
+    paTimer = setInterval(() => void pollPa(), 1_000);
+  } else {
+    listener(paLast, paError);
+  }
+  return () => {
+    paListeners.delete(listener);
+    if (paListeners.size === 0 && paTimer) {
+      clearInterval(paTimer);
+      paTimer = null;
+    }
+  };
+}
+
+/** Poll the PA now (after a key changed something). */
+export const refreshPa = () => setTimeout(() => void pollPa(), 150);

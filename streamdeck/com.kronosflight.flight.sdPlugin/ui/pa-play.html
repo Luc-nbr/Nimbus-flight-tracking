@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script>
+  </head>
+  <body>
+    <sdpi-item label="Announcement">
+      <sdpi-select setting="phase" default="boarding">
+        <optgroup label="Ground">
+          <option value="boarding">Boarding / welcome</option>
+          <option value="doors_closed">Doors closed</option>
+          <option value="pushback">Pushback</option>
+          <option value="engine_start">Engine start</option>
+          <option value="taxi_out">Taxi out / safety demo</option>
+          <option value="before_takeoff">Cabin crew, seats for take-off</option>
+          <option value="takeoff">Take-off roll</option>
+        </optgroup>
+        <optgroup label="Flight">
+          <option value="climb_10000">Passing 10,000 ft (climb)</option>
+          <option value="seatbelt_off">Seatbelt sign off</option>
+          <option value="cruise">Cruise</option>
+          <option value="top_of_descent">Top of descent</option>
+          <option value="seatbelt_on">Seatbelt sign on</option>
+          <option value="descent_10000">Passing 10,000 ft (descent)</option>
+          <option value="approach">Approach / cabin secure</option>
+        </optgroup>
+        <optgroup label="Arrival">
+          <option value="landing">Touchdown</option>
+          <option value="taxi_in">Welcome / taxi to the gate</option>
+          <option value="arrival">At the gate</option>
+        </optgroup>
+      </sdpi-select>
+    </sdpi-item>
+    <sdpi-item>
+      <p style="margin: 0; color: #969696; font-size: 9pt; line-height: 1.4">
+        Plays the sound you gave this announcement in Kronos Flight: Cabin PA. Press again while it plays to stop it.
+      </p>
+    </sdpi-item>
+  </body>
+</html>

@@ -233,7 +233,7 @@ fn emitter(app: &tauri::AppHandle) -> api::Notify {
 }
 
 fn api_for(app: &tauri::AppHandle, state: &AppState) -> api::Api {
-    api::Api { printing: state.printing.clone(), tracker: state.tracker.clone(), notify: Some(emitter(app)) }
+    api::Api { printing: state.printing.clone(), tracker: state.tracker.clone(), notify: Some(emitter(app)), pa: None }
 }
 
 fn resolve(state: &AppState, request: &str) -> Result<Vec<receipts::DocKind>, String> {
@@ -430,7 +430,12 @@ pub fn run() {
             let printing = Printing::load(data_dir.clone(), reqwest_client());
             auto_print(app.handle().clone(), tracker.watch_status());
             let notify = emitter(app.handle());
-            tauri::async_runtime::spawn(api::serve(api::Api { printing: printing.clone(), tracker: tracker.clone(), notify: Some(notify) }));
+            tauri::async_runtime::spawn(api::serve(api::Api {
+                printing: printing.clone(),
+                tracker: tracker.clone(),
+                notify: Some(notify),
+                pa: Some(omroep::bridge(app.handle())),
+            }));
 
             // Cabin announcements (Omroep): follows the tracker, reads joystick buttons.
             omroep::setup(app.handle(), &data_dir, &tracker);
@@ -479,6 +484,7 @@ pub fn run() {
             omroep::omroep_delete_sound,
             omroep::omroep_open_folder,
             omroep::omroep_reset_flight,
+            omroep::omroep_publish_state,
             omroep::omroep_phase,
             omroep::omroep_joy_devices
         ])

@@ -4,8 +4,8 @@
 //! `<app data>/omroep/` and passes joystick buttons on.
 //!
 //! Events: `omroep://trigger` (an announcement is due), `omroep://telemetry`
-//! (cabin phase, four times a second), `omroep://joy-devices` and
-//! `omroep://joy-button`.
+//! (cabin phase, four times a second), `omroep://joy-devices`,
+//! `omroep://joy-button` and `omroep://remote` (a Stream Deck key).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -31,6 +31,21 @@ pub struct Omroep {
     dir: PathBuf,
     engine: Mutex<PhaseEngine>,
     joysticks: Joysticks,
+    /// The window's last PA state, for the Stream Deck (None until the PA started).
+    remote: Mutex<Option<serde_json::Value>>,
+}
+
+/// The Stream Deck's way to the PA: commands become `omroep://remote` events
+/// for the window, and the window's reported state is read back.
+pub fn bridge(app: &AppHandle) -> nimbus_core::local_api::PaBridge {
+    let send_app = app.clone();
+    let state_app = app.clone();
+    nimbus_core::local_api::PaBridge {
+        send: std::sync::Arc::new(move |command| {
+            let _ = send_app.emit("omroep://remote", command);
+        }),
+        state: std::sync::Arc::new(move || state_app.try_state::<Omroep>().and_then(|o| o.remote.lock().unwrap_or_else(|e| e.into_inner()).clone())),
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -83,7 +98,7 @@ pub fn setup(app: &AppHandle, data_dir: &Path, tracker: &Tracker) {
             JoyEvent::Button(b) => handle.emit("omroep://joy-button", b),
         };
     });
-    app.manage(Omroep { dir, engine: Mutex::new(PhaseEngine::default()), joysticks });
+    app.manage(Omroep { dir, engine: Mutex::new(PhaseEngine::default()), joysticks, remote: Mutex::new(None) });
     follow(app.clone(), tracker.watch_status(), tracker.subscribe_samples());
 }
 
@@ -229,6 +244,12 @@ pub fn omroep_open_folder(app: AppHandle, state: State<'_, Omroep>) -> Result<()
 }
 
 /// Forget which announcements have played: the next flight starts from the gate.
+/// The window reports the PA's state (recording, live, playing, phases) for the Stream Deck.
+#[tauri::command]
+pub fn omroep_publish_state(state: State<'_, Omroep>, pa: serde_json::Value) {
+    *state.remote.lock().unwrap_or_else(|e| e.into_inner()) = Some(pa);
+}
+
 #[tauri::command]
 pub fn omroep_reset_flight(state: State<'_, Omroep>) {
     state.engine.lock().unwrap_or_else(|e| e.into_inner()).reset();

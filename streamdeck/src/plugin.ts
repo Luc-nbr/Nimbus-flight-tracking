@@ -1,4 +1,5 @@
 import streamDeck from "@elgato/streamdeck";
+import { PaChimeAction, PaLiveAction, PaPlayAction, PaRecordAction, PaReplayAction, PaResetAction, PaStopAction } from "./actions/pa.js";
 import { PrintAction } from "./actions/print.js";
 import { ReloadAction } from "./actions/reload.js";
 import { StartAction } from "./actions/start.js";
@@ -9,4 +10,12 @@ streamDeck.actions.registerAction(new PrintAction());
 streamDeck.actions.registerAction(new ReloadAction());
 streamDeck.actions.registerAction(new StatusAction());
 streamDeck.actions.registerAction(new StartAction());
+// The cabin PA.
+streamDeck.actions.registerAction(new PaPlayAction());
+streamDeck.actions.registerAction(new PaLiveAction());
+streamDeck.actions.registerAction(new PaRecordAction());
+streamDeck.actions.registerAction(new PaReplayAction());
+streamDeck.actions.registerAction(new PaStopAction());
+streamDeck.actions.registerAction(new PaChimeAction());
+streamDeck.actions.registerAction(new PaResetAction());
 await streamDeck.connect();

@@ -22,9 +22,11 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 /** Font size that fits `text` in `width` px (roughly 0.6 em per character). */
 const fit = (text: string, size: number, width = 128) => Math.min(size, Math.floor(width / (Math.max(1, text.length) * 0.6)));
 
-function svg(body: string, tone: Tone = "accent"): string {
+function svg(body: string, tone: Tone = "accent", lit = false): string {
+  // A lit key (live, recording, playing) is filled with its colour, faintly.
+  const glow = lit ? `<rect width="144" height="144" fill="${toneColor(tone)}" fill-opacity="0.22"/>` : "";
   const s = `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144">
-<rect width="144" height="144" fill="${BG}"/>
+<rect width="144" height="144" fill="${BG}"/>${glow}
 <rect x="3" y="3" width="138" height="138" rx="10" fill="none" stroke="${EDGE}" stroke-width="2"/>
 <rect x="3" y="3" width="138" height="5" rx="2" fill="${toneColor(tone)}"/>
 ${body}
@@ -69,6 +71,32 @@ export function reloadKey(top: string, bottom: string, tone: Tone = "accent"): s
   const glyph = `<g transform="translate(52 20)" fill="none" stroke="${ACCENT}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
 <path d="M34 20a14 14 0 1 1-4.1-9.9"/><path d="M34 4v8h-8"/></g>`;
   return svg(glyph + text(top, 88, fit(top, 20), TEXT, { bold: true }) + text(bottom, 114, fit(bottom, 15), MUTED, { mono: true }), tone);
+}
+
+/** Cabin PA glyphs, drawn in a 40 x 40 box at the top of the key. */
+export type PaGlyph = "mic" | "rec" | "replay" | "stop" | "chime" | "speaker" | "reset";
+const paGlyph = (g: PaGlyph, color: string) => {
+  const line = `fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"`;
+  const body: Record<PaGlyph, string> = {
+    mic: `<g ${line}><rect x="13" y="2" width="14" height="22" rx="7"/><path d="M6 18a14 14 0 0 0 28 0M20 32v6M13 38h14"/></g>`,
+    rec: `<circle cx="20" cy="20" r="15" fill="none" stroke="${color}" stroke-width="3.5"/><circle cx="20" cy="20" r="8" fill="${color}"/>`,
+    replay: `<g ${line}><path d="M6 20a14 14 0 1 0 4.1-9.9"/><path d="M6 4v8h8"/></g><path d="M17 14l9 6-9 6z" fill="${color}"/>`,
+    stop: `<rect x="7" y="7" width="26" height="26" rx="4" fill="${color}"/>`,
+    chime: `<g ${line}><path d="M10 28V18a10 10 0 0 1 20 0v10l3 4H7z"/><path d="M17 36a3 3 0 0 0 6 0"/></g>`,
+    speaker: `<g ${line}><path d="M4 15h7l10-8v26l-10-8H4z"/><path d="M27 13a9 9 0 0 1 0 14M31 8a15 15 0 0 1 0 24"/></g>`,
+    reset: `<g ${line}><path d="M34 20a14 14 0 1 1-4.1-9.9"/><path d="M34 4v8h-8"/></g><circle cx="20" cy="20" r="3.5" fill="${color}"/>`,
+  };
+  return `<g transform="translate(52 18)">${body[g]}</g>`;
+};
+
+/** A cabin PA key: glyph, what it does, and a second line (a time, a state). */
+export function paKey(glyph: PaGlyph, top: string, bottom: string, tone: Tone = "accent", lit = false): string {
+  const color = tone === "muted" ? MUTED : toneColor(tone);
+  return svg(
+    paGlyph(glyph, color) + text(top, 88, fit(top, 20), TEXT, { bold: true }) + text(bottom, 114, fit(bottom, 15), lit ? TEXT : MUTED, { mono: /\d/.test(bottom) }),
+    tone,
+    lit,
+  );
 }
 
 /** Start flight: a play triangle. */

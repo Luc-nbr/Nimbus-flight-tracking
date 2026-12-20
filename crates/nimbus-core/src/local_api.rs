@@ -7,6 +7,9 @@
 //!                              (preflight, departure, arrival), all, or phase
 //!   POST /v1/simbrief/reload   fetch the latest SimBrief plan and use it
 //!   POST /v1/flight/start      start the flight now
+//!   GET  /v1/pa                cabin PA: recording, live, playing, phases
+//!   POST /v1/pa/<action>       cabin PA: ptt-down, ptt-up, record, replay,
+//!                              stop, chime, reset, or play/<phase>
 //!
 //! Browsers are refused (any request with an Origin header), so a web page
 //! cannot print or start flights through it.
@@ -27,12 +30,25 @@ pub const PORT: u16 = 47815;
 /// Told about every print job (the app shows it to the pilot).
 pub type Notify = Arc<dyn Fn(Value) + Send + Sync>;
 
+/// The cabin PA, which runs in the app's window: commands go there, its state comes back.
+#[derive(Clone)]
+pub struct PaBridge {
+    /// Hand a command to the PA (`{"action": "...", "phase": "..."}`).
+    pub send: Arc<dyn Fn(Value) + Send + Sync>,
+    /// The PA's last reported state, or None before it started.
+    pub state: Arc<dyn Fn() -> Option<Value> + Send + Sync>,
+}
+
 #[derive(Clone)]
 pub struct Api {
     pub printing: Arc<Printing>,
     pub tracker: Tracker,
     pub notify: Option<Notify>,
+    pub pa: Option<PaBridge>,
 }
+
+/// PA commands a key may send.
+const PA_ACTIONS: &[&str] = &["ptt-down", "ptt-up", "record", "replay", "stop", "chime", "reset"];
 
 pub async fn serve(api: Api) {
     let listener = match TcpListener::bind(("127.0.0.1", PORT)).await {
@@ -164,9 +180,46 @@ async fn route(req: &Request, api: &Api) -> (u16, Value) {
             Ok(()) => (200, json!({ "ok": true })),
             Err(e) => err(500, e),
         },
+        ("GET", ["v1", "pa"]) => match pa_state(api) {
+            Ok(s) => (200, s),
+            Err(e) => e,
+        },
+        ("POST", ["v1", "pa", rest @ ..]) => {
+            let state = match pa_state(api) {
+                Ok(s) => s,
+                Err(e) => return e,
+            };
+            let command = match rest {
+                [action] if PA_ACTIONS.contains(action) => json!({ "action": action }),
+                ["play", phase] => {
+                    let known = state["phases"].as_array().is_some_and(|ps| ps.iter().any(|p| p["id"] == *phase));
+                    if !known {
+                        return err(404, format!("Unknown announcement \"{phase}\"."));
+                    }
+                    json!({ "action": "play", "phase": phase })
+                }
+                _ => return err(404, "Unknown cabin PA action."),
+            };
+            if let Some(pa) = &api.pa {
+                (pa.send)(command);
+            }
+            (200, json!({ "ok": true }))
+        }
         (_, ["v1", ..]) => err(405, "Use GET for status and POST for actions."),
         _ => err(404, "Not found."),
     }
+}
+
+/// The PA's state with `ok`, or the reason it cannot be used.
+fn pa_state(api: &Api) -> Result<Value, (u16, Value)> {
+    let Some(pa) = &api.pa else { return Err(err(503, "The cabin PA is not available.")) };
+    let Some(mut s) = (pa.state)() else {
+        return Err(err(503, "The cabin PA is starting; open Kronos Flight once."));
+    };
+    if let Some(o) = s.as_object_mut() {
+        o.insert("ok".into(), Value::Bool(true));
+    }
+    Ok(s)
 }
 
 async fn status(api: &Api) -> Value {
@@ -229,7 +282,13 @@ mod tests {
         let tracker = Tracker::start(settings, None, None);
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
-        tokio::spawn(serve_on(listener, Api { printing, tracker, notify: None }));
+        let sent = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+        let log = sent.clone();
+        let pa = PaBridge {
+            send: Arc::new(move |v| log.lock().unwrap().push(v)),
+            state: Arc::new(|| Some(json!({ "recording": null, "playing": null, "phases": [{ "id": "boarding", "name": "Boarding / welcome", "sounds": 1 }] }))),
+        };
+        tokio::spawn(serve_on(listener, Api { printing, tracker, notify: None, pa: Some(pa) }));
 
         let ok = call(port, "GET /v1/status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
         assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
@@ -250,6 +309,21 @@ mod tests {
         // No SimBrief user yet: a clear message instead of a print.
         let print = call(port, "POST /v1/print/loadsheet HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
         assert!(print.contains("Connect SimBrief first"), "{print}");
+
+        // Cabin PA: its state, and commands handed to it; unknown ones refused.
+        let pa = call(port, "GET /v1/pa HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(pa.starts_with("HTTP/1.1 200") && pa.contains("\"boarding\"") && pa.contains("\"ok\":true"), "{pa}");
+        let rec = call(port, "POST /v1/pa/record HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(rec.starts_with("HTTP/1.1 200"), "{rec}");
+        let play = call(port, "POST /v1/pa/play/boarding HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(play.starts_with("HTTP/1.1 200"), "{play}");
+        let bad_phase = call(port, "POST /v1/pa/play/lunch HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(bad_phase.starts_with("HTTP/1.1 404"), "{bad_phase}");
+        let bad = call(port, "POST /v1/pa/explode HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(bad.starts_with("HTTP/1.1 404"), "{bad}");
+        let web_pa = call(port, "POST /v1/pa/ptt-down HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\n\r\n").await;
+        assert!(web_pa.starts_with("HTTP/1.1 403"), "{web_pa}");
+        assert_eq!(*sent.lock().unwrap(), vec![json!({ "action": "record" }), json!({ "action": "play", "phase": "boarding" })]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

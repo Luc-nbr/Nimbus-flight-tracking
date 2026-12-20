@@ -37,9 +37,11 @@ import {
   type OmroepConfig,
   type OmroepState,
 } from "../lib/omroep/store";
+import { usePrinterSettings } from "../lib/printer";
 import { hasTracker } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
 import { Group, Row, Segmented, StatusPill, Toggle } from "./settings/controls";
+import { StreamDeck } from "./settings/PrinterPane";
 import { Check, FolderIcon, MicIcon, PlayIcon, ReplayIcon, Slider, SlidersIcon, StopIcon, TrashIcon, UploadIcon, WaveIcon, XIcon, fmtDuration, fmtPct, smallSelect } from "./omroep/controls";
 import { drawMini } from "./omroep/eqDraw";
 import { EqDialog } from "./omroep/EqDialog";
@@ -645,6 +647,8 @@ function Sound({ c, openEq }: { c: OmroepConfig; openEq: () => void }) {
 // ------------------------------------------------------------------ joystick
 
 function Joystick({ st, c }: { st: OmroepState; c: OmroepConfig }) {
+  // The Stream Deck plugin has PA keys too (live PA, record, announcements).
+  const [printerSettings, savePrinter] = usePrinterSettings();
   const rows: [string, string, string?][] = [...BIND_ACTIONS.map((a) => [a.id, a.label, "hint" in a ? a.hint : undefined] as [string, string, string?]), ...PHASES.map((p) => [`phase:${p.id}`, p.name] as [string, string])];
   const row = ([id, label, hint]: [string, string, string?]) => {
     const b = c.bindings[id];
@@ -698,6 +702,7 @@ function Joystick({ st, c }: { st: OmroepState; c: OmroepConfig }) {
       <Group title="Announcement buttons" description="Play an announcement by hand.">
         {rows.slice(BIND_ACTIONS.length).map(row)}
       </Group>
+      {printerSettings && <StreamDeck s={printerSettings} save={savePrinter} />}
     </>
   );
 }

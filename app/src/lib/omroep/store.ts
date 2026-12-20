@@ -127,6 +127,30 @@ const subs = new Set<() => void>();
 function set(patch: Partial<OmroepState>) {
   state = { ...state, ...patch };
   subs.forEach((f) => f());
+  publishSoon();
+}
+
+// The PA's state for the Stream Deck keys (through the app's local API).
+let published = "";
+let publishTimer: ReturnType<typeof setTimeout> | undefined;
+function publishSoon() {
+  if (!started) return;
+  clearTimeout(publishTimer);
+  publishTimer = setTimeout(() => {
+    const c = state.config;
+    if (!c) return;
+    const pa = {
+      playing: state.playing,
+      recording: state.recording?.mode ?? null,
+      recordingSince: state.recording?.startedAt ?? null,
+      take: state.take ? state.take.duration : null,
+      phases: PHASES.map((p) => ({ id: p.id, name: p.name, sounds: c.phases[p.id]?.sounds.length ?? 0, enabled: c.phases[p.id]?.enabled ?? false, fired: state.fired.includes(p.id) })),
+    };
+    const json = JSON.stringify(pa);
+    if (json === published) return;
+    published = json;
+    void invoke("omroep_publish_state", { pa }).catch(() => (published = ""));
+  }, 80);
 }
 /** Config changed in place: render again and save. */
 function touch() {
@@ -789,6 +813,20 @@ function assignBinding(id: string, ev: JoyButton) {
   log(`Joystick: ${actionLabel(id)} → ${bindingText(bindings[id])}`);
 }
 
+/** A Stream Deck key, through the app's local API. */
+function onRemote(cmd: { action: string; phase?: string }) {
+  if (!state.config) return;
+  if (cmd.action === "ptt-down") return runAction("ptt", true);
+  if (cmd.action === "ptt-up") return runAction("ptt", false);
+  if (cmd.action === "chime") {
+    engine().resume();
+    return void testChime();
+  }
+  const id = cmd.action === "record" ? "rec" : cmd.action === "play" ? `phase:${cmd.phase}` : cmd.action;
+  log(`Stream Deck: ${actionLabel(id)}`);
+  runAction(id, true);
+}
+
 function runAction(id: string, pressed: boolean) {
   if (id === "ptt") return pressed ? pttStart() : pttEnd();
   if (!pressed) return;
@@ -842,6 +880,8 @@ export async function startOmroep() {
   });
   await listen<JoyDevice[]>("omroep://joy-devices", (e) => set({ devices: e.payload }));
   await listen<JoyButton>("omroep://joy-button", (e) => onJoyButton(e.payload));
+  await listen<{ action: string; phase?: string }>("omroep://remote", (e) => onRemote(e.payload));
+  publishSoon();
   const devices = async () => set({ devices: await invoke<JoyDevice[]>("omroep_joy_devices").catch(() => []) });
   await devices();
   // The first scan may still be running when the window starts.

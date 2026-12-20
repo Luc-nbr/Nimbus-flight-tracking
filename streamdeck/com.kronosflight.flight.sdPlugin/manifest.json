@@ -2,9 +2,9 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "Name": "Kronos Flight",
   "Author": "Kronos Flight",
-  "Description": "Print your flight papers from SimBrief on a receipt printer, reload your plan and start your flight with Kronos Flight.",
+  "Description": "Print your flight papers from SimBrief on a receipt printer, reload your plan, start your flight and run the cabin PA with Kronos Flight.",
   "URL": "https://kronosflight.nl",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "UUID": "com.kronosflight.flight",
   "Icon": "imgs/plugin",
   "Category": "Kronos Flight",
@@ -81,6 +81,112 @@
       "States": [
         {
           "Image": "imgs/keys/start",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Play announcement",
+      "UUID": "com.kronosflight.flight.pa-play",
+      "Icon": "imgs/actions/pa-play",
+      "Tooltip": "Play a cabin announcement through the PA now. Press again while it plays to stop it.",
+      "PropertyInspectorPath": "ui/pa-play.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/pa-play",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Live PA",
+      "UUID": "com.kronosflight.flight.pa-live",
+      "Icon": "imgs/actions/pa-live",
+      "Tooltip": "Hold to talk to the cabin through the PA.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/pa-live",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Record announcement",
+      "UUID": "com.kronosflight.flight.pa-record",
+      "Icon": "imgs/actions/pa-record",
+      "Tooltip": "Start or stop recording an announcement. Keep it in Kronos Flight, or play it with Instant replay.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/pa-record",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Instant replay",
+      "UUID": "com.kronosflight.flight.pa-replay",
+      "Icon": "imgs/actions/pa-replay",
+      "Tooltip": "Play your last recording through the PA.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/pa-replay",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Stop PA",
+      "UUID": "com.kronosflight.flight.pa-stop",
+      "Icon": "imgs/actions/pa-stop",
+      "Tooltip": "Stop the announcement that plays, and the ones waiting.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/pa-stop",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "Cabin chime",
+      "UUID": "com.kronosflight.flight.pa-chime",
+      "Icon": "imgs/actions/pa-chime",
+      "Tooltip": "Play the cabin chime.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/pa-chime",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
+      "Name": "New flight (PA)",
+      "UUID": "com.kronosflight.flight.pa-reset",
+      "Icon": "imgs/actions/pa-reset",
+      "Tooltip": "Arm every cabin announcement again for the next flight.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/pa-reset",
           "ShowTitle": false
         }
       ]

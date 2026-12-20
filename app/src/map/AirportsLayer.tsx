@@ -26,17 +26,85 @@ const PARALLEL = 6;
 
 type Fc = {
   type: "FeatureCollection";
-  features: { type: "Feature"; properties: { ident: string; rank: number }; geometry: { type: "Point"; coordinates: [number, number] } }[];
+  /** `z`: the zoom from which the marker shows (see showFrom). */
+  features: { type: "Feature"; properties: { ident: string; rank: number; z: number }; geometry: { type: "Point"; coordinates: [number, number] } }[];
 };
 const RANK: Record<Kind, number> = { large_airport: 0, medium_airport: 1, small_airport: 2 };
 const EMPTY: Fc = { type: "FeatureCollection", features: [] };
+const RANK_MIN_ZOOM = [AIRPORT_MIN_ZOOM.large_airport, AIRPORT_MIN_ZOOM.medium_airport, AIRPORT_MIN_ZOOM.small_airport];
+/** Past this zoom every airport shows. */
+const ALL_FROM = 12;
+/** Room around a marker, in pixels, by zoom: wide when zoomed out, tight close in. */
+const spacing = (z: number) => (z <= 2 ? 34 : z >= 8 ? 16 : 34 - ((z - 2) / 6) * 18);
+
+/**
+ * The zoom from which each airport shows, worked out once: at every zoom
+ * level, biggest first, an airport shows when no airport shown already lies
+ * within `spacing` pixels. The map then needs no collision checks for the
+ * markers, which kept re-sorting tens of thousands of them while zooming
+ * (stuttering, and markers popping in and out).
+ */
+function showFrom(rows: Row[]): Uint8Array {
+  const n = rows.length;
+  const x = new Float64Array(n);
+  const y = new Float64Array(n);
+  const rank = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const [, type, lat, lon] = rows[i];
+    const s = Math.sin((Math.max(-85, Math.min(85, lat)) * Math.PI) / 180);
+    x[i] = (lon + 180) / 360;
+    y[i] = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+    rank[i] = RANK[type] ?? 2;
+  }
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => rank[a] - rank[b]);
+  const z = new Uint8Array(n).fill(ALL_FROM + 1);
+  const shown: number[] = [];
+  for (let zoom = 1; zoom <= ALL_FROM; zoom++) {
+    const cell = spacing(zoom) / (512 * 2 ** zoom);
+    const grid = new Map<number, number[]>();
+    const key = (cx: number, cy: number) => cx * 4_194_304 + cy;
+    const add = (i: number) => {
+      const k = key(Math.floor(x[i] / cell), Math.floor(y[i] / cell));
+      const list = grid.get(k);
+      if (list) list.push(i);
+      else grid.set(k, [i]);
+    };
+    shown.forEach(add);
+    for (const i of order) {
+      // Each size from its own zoom on (the layer's minzoom hides it until then).
+      if (z[i] <= ALL_FROM || Math.floor(RANK_MIN_ZOOM[rank[i]]) > zoom) continue;
+      const cx = Math.floor(x[i] / cell);
+      const cy = Math.floor(y[i] / cell);
+      let free = true;
+      for (let dx = -1; dx <= 1 && free; dx++) {
+        for (let dy = -1; dy <= 1 && free; dy++) {
+          for (const j of grid.get(key(cx + dx, cy + dy)) ?? []) {
+            const ex = (x[i] - x[j]) / cell;
+            const ey = (y[i] - y[j]) / cell;
+            if (ex * ex + ey * ey < 1) {
+              free = false;
+              break;
+            }
+          }
+        }
+      }
+      if (free) {
+        z[i] = zoom;
+        shown.push(i);
+        add(i);
+      }
+    }
+  }
+  return z;
+}
 
 function toFc(rows: Row[]): Fc {
+  const z = showFrom(rows);
   return {
     type: "FeatureCollection",
-    features: rows.map(([ident, type, lat, lon]) => ({
+    features: rows.map(([ident, type, lat, lon], i) => ({
       type: "Feature",
-      properties: { ident, rank: RANK[type] ?? 2 },
+      properties: { ident, rank: RANK[type] ?? 2, z: z[i] },
       geometry: { type: "Point", coordinates: [lon, lat] },
     })),
   };
@@ -189,13 +257,17 @@ function useAirportSize(rank: 0 | 1 | 2, data: Fc, onClick: (ident: string) => v
         id: s.id,
         type: "symbol",
         minzoom: s.minzoom,
+        // Markers give way instead of piling up: each shows from its own zoom
+        // (worked out once, bigger airports first), so the map does no
+        // collision checks for them while zooming.
+        filter: ["<=", ["get", "z"], ["zoom"]],
         layout: {
           "icon-image": "nimbus-airport",
           // Grows with the zoom; a large airport is always bigger than a small field.
           "icon-size": ["interpolate", ["linear"], ["zoom"], 2, s.icon[0], 5, s.icon[1], 8, s.icon[2], 11, s.icon[3]],
-          // Markers give way instead of piling up; bigger airports (drawn on top) win the space.
-          "icon-allow-overlap": false,
-          "icon-padding": ["interpolate", ["linear"], ["zoom"], 2, 16, 5, 6, 8, 2],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          // Codes still give way to each other (only once they show).
           "text-field": ["step", ["zoom"], "", s.label, ["get", "ident"]],
           "text-font": ["Noto Sans Regular"],
           "text-size": 10,
@@ -218,8 +290,8 @@ function useAirportSize(rank: 0 | 1 | 2, data: Fc, onClick: (ident: string) => v
 
 /**
  * Airports scaled to the zoom and to their size: zoomed out only the large
- * airports (which also give way to each other), medium fields from zoom 5.5,
- * small fields from zoom 8. Each size is its own map source, so the 43,000
+ * airports (which also give way to each other, see showFrom), medium fields
+ * from zoom 5.5, small fields from zoom 8. Each size is its own map source, so the 43,000
  * small fields cost nothing until zoom 8 (zooming in and out stays smooth).
  * Click one to open its board and routes.
  */

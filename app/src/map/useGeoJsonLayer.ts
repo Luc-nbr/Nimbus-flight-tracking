@@ -78,7 +78,19 @@ export function useGeoJsonLayer(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, id]);
 
+  // New data while the pilot zooms waits for the end of the zoom: every
+  // setData re-cuts the source's tiles and places all the map's symbols
+  // again, which made zooming stutter with live traffic (updated every second).
   useEffect(() => {
-    (map?.getSource(id) as GeoJSONSource | undefined)?.setData(data);
+    if (!map) return;
+    const apply = () => (map.getSource(id) as GeoJSONSource | undefined)?.setData(data);
+    if (!map.isZooming()) {
+      apply();
+      return;
+    }
+    map.once("zoomend", apply);
+    return () => {
+      map.off("zoomend", apply);
+    };
   }, [map, id, data]);
 }

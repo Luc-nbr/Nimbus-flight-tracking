@@ -393,9 +393,9 @@ export class FlightPathLayer implements CustomLayerInterface {
     const RIBBON: [string, number][] = [["a_pos", 2], ["a_alt", 1], ["a_prev", 2], ["a_prev_alt", 1], ["a_next", 2], ["a_next_alt", 1], ["a_side", 1], ["a_color", 3]];
 
     this.setProjection(g, p, d, exag);
-    // About 52 pixels across seen from above (less when tilted: it lies flat),
+    // About 32 pixels across seen from above (less when tilted: it lies flat),
     // in mercator units (512 px world at zoom 0).
-    g.uniform1f(p.loc.u_size, 52 / (512 * 2 ** this.map.getZoom()));
+    g.uniform1f(p.loc.u_size, 32 / (512 * 2 ** this.map.getZoom()));
     g.uniform1f(p.loc.u_heading, (this.heading * Math.PI) / 180);
     g.uniform1i(p.loc.u_icon, 0);
     const wall = Math.max(0, Math.min(1, getPrefs().pathWallOpacity ?? 0.5));

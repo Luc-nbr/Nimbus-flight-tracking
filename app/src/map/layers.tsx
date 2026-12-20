@@ -173,13 +173,32 @@ export function OwnshipLayer({ status, follow = false, setFollow }: { status: Tr
         : EMPTY_FC,
     [sample, tilted],
   );
-  // The line runs on to the aircraft itself, not only to the last recorded point.
-  const flown = useMemo(
-    () => altitudeSegments(sample && trail.length ? [...trail, { lon: sample.longitude, lat: sample.latitude, alt: sample.altitudeFt }] : trail),
-    [trail, sample],
-  );
+  // The recorded path changes every few seconds; only the short piece from its
+  // last point to the aircraft follows every sample (twice a second). Sending
+  // the whole path (thousands of pieces) each time kept the map busy.
+  const flown = useMemo(() => altitudeSegments(trail), [trail]);
+  const tail = useMemo(() => {
+    const last = trail[trail.length - 1];
+    if (!sample || !last) return EMPTY_FC;
+    const from = flown.features[flown.features.length - 1]?.geometry.coordinates[1] ?? [last.lon, last.lat];
+    // On the same side of the date line as the path's end.
+    let lon = sample.longitude;
+    while (lon - from[0] > 180) lon -= 360;
+    while (lon - from[0] < -180) lon += 360;
+    return {
+      type: "FeatureCollection" as const,
+      features: [
+        {
+          type: "Feature" as const,
+          properties: { alt: (last.alt + sample.altitudeFt) / 2 },
+          geometry: { type: "LineString" as const, coordinates: [from, [lon, sample.latitude]] },
+        },
+      ],
+    };
+  }, [flown, trail, sample]);
   const stops = useAltitudeStops();
   useAltitudeLineColor("own-trail", stops);
+  useAltitudeLineColor("own-trail-tail", stops);
   useFlightPath3D(
     "own-path-3d",
     trail,
@@ -249,6 +268,14 @@ export function OwnshipLayer({ status, follow = false, setFollow }: { status: Tr
   useGeoJsonLayer("own-trail", flown, [
     {
       id: "own-trail",
+      type: "line",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": altitudeColorExpr(stops) as string, "line-width": 3.5 },
+    },
+  ]);
+  useGeoJsonLayer("own-trail-tail", tail, [
+    {
+      id: "own-trail-tail",
       type: "line",
       layout: { "line-cap": "round", "line-join": "round" },
       paint: { "line-color": altitudeColorExpr(stops) as string, "line-width": 3.5 },

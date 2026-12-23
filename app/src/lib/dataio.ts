@@ -194,56 +194,112 @@ export interface ImportResult {
   imported: number;
   skipped: number;
   failed: string[];
+  /** The pilot stopped the import before every flight was done. */
+  stopped?: boolean;
 }
+
+export type ImportFlight = Row & {
+  events?: Row[];
+  positions?: Row[];
+  /** Events and track read only when this flight's turn comes (large exports). */
+  details?: () => Promise<{ events: Row[]; positions: Row[] }>;
+};
+
+export interface ImportOptions {
+  signal?: AbortSignal;
+  /** Another tracker's logbook: a flight Kronos Flight recorded itself at the same time is the same flight. */
+  otherTracker?: boolean;
+}
+
+/** Flights written at the same time. */
+const PARALLEL = 4;
 
 /**
  * Add flights to the signed-in pilot's logbook. Flights already in it (same
- * id, or same start time and departure) are skipped, so importing twice is safe.
+ * id, or same start time and departure) are skipped, so importing twice is
+ * safe. A flight whose track could not be stored is taken out again, so a
+ * second try picks it up.
  */
-export async function importFlights(userId: string, flights: (Row & { events?: Row[]; positions?: Row[] })[], progress: (text: string) => void): Promise<ImportResult> {
+export async function importFlights(userId: string, flights: ImportFlight[], progress: (text: string, done?: number) => void, opts: ImportOptions = {}): Promise<ImportResult> {
   progress("Checking your logbook…");
-  const mine = await all<{ id: string; started_at: string; departure_icao: string | null }>((a, b) =>
-    supabase.from("flights").select("id, started_at, departure_icao").eq("user_id", userId).range(a, b),
-  );
+  type Mine = { id: string; started_at: string; ended_at: string | null; departure_icao: string | null };
+  const mine = await all<Mine>((a, b) => supabase.from("flights").select("id, started_at, ended_at, departure_icao").eq("user_id", userId).order("id").range(a, b));
+  const ms = (x: unknown) => new Date(String(x)).getTime();
+  const keyOf = (f: Row | Mine) => `${ms(f.started_at)}|${f.departure_icao ?? ""}`;
   const ids = new Set(mine.map((f) => f.id));
-  const keys = new Set(mine.map((f) => `${new Date(f.started_at).getTime()}|${f.departure_icao ?? ""}`));
+  const keys = new Set(mine.map(keyOf));
+  const incoming = new Set(flights.map((f) => String(f.id ?? "")));
+  const recorded = opts.otherTracker ? mine.filter((f) => !incoming.has(f.id)).map((f) => ({ from: ms(f.started_at), to: ms(f.ended_at ?? f.started_at), dep: f.departure_icao })) : [];
   const result: ImportResult = { imported: 0, skipped: 0, failed: [] };
 
-  for (const [i, src] of flights.entries()) {
-    progress(`Importing flight ${i + 1} of ${flights.length}…`);
-    const key = `${new Date(String(src.started_at)).getTime()}|${src.departure_icao ?? ""}`;
-    if ((src.id && ids.has(String(src.id))) || keys.has(key)) {
+  const one = async (src: ImportFlight) => {
+    const key = keyOf(src);
+    const from = ms(src.started_at);
+    const to = ms(src.ended_at ?? src.started_at);
+    if ((src.id && ids.has(String(src.id))) || keys.has(key) || recorded.some((r) => r.from < to && r.to > from && (!r.dep || !src.departure_icao || r.dep === src.departure_icao))) {
       result.skipped++;
-      continue;
+      return;
     }
-    const row: Row = {};
-    for (const c of FLIGHT_COLUMNS) if (src[c] !== undefined) row[c] = src[c];
-    // An imported flight is never live.
-    if (row.status === "active") {
-      row.status = "aborted";
-      row.ended_at ??= src.last_update_at ?? row.started_at;
-    }
-    if (!row.id) row.id = crypto.randomUUID();
-    let { error } = await supabase.from("flights").insert(row);
-    if (error?.code === "23505") {
-      // The id belongs to a flight in another account: keep the flight, new id.
-      row.id = crypto.randomUUID();
-      ({ error } = await supabase.from("flights").insert(row));
-    }
-    if (error) {
-      result.failed.push(`${src.departure_icao ?? "????"} → ${src.arrival_icao ?? "????"} (${String(src.started_at).slice(0, 10)}): ${error.message}`);
-      continue;
-    }
-    const flightId = row.id as string;
-    for (const group of chunks(src.events ?? [], 500)) await supabase.from("flight_events").insert(group.map(({ id: _, flight_id: __, ...e }) => ({ ...e, flight_id: flightId })));
-    for (const group of chunks(src.positions ?? [], 1000)) await supabase.from("flight_positions").insert(group.map(({ id: _, flight_id: __, ...p }) => ({ ...p, flight_id: flightId })));
-    ids.add(flightId);
     keys.add(key);
-    result.imported++;
-  }
+    try {
+      const { events = [], positions = [] } = src.details ? await src.details() : src;
+      const row: Row = {};
+      for (const c of FLIGHT_COLUMNS) if (src[c] !== undefined) row[c] = src[c];
+      // An imported flight is never live.
+      if (row.status === "active") {
+        row.status = "aborted";
+        row.ended_at ??= src.last_update_at ?? row.started_at;
+      }
+      if (!row.id) row.id = crypto.randomUUID();
+      let { error } = await supabase.from("flights").insert(row);
+      if (error?.code === "23505") {
+        // The id belongs to a flight in another account: keep the flight, new id.
+        row.id = crypto.randomUUID();
+        ({ error } = await supabase.from("flights").insert(row));
+      }
+      if (error) throw new Error(error.message);
+      const flightId = row.id as string;
+      try {
+        for (const [table, rows, n] of [["flight_events", events, 500], ["flight_positions", positions, 1000]] as const) {
+          for (const group of chunks(rows, n)) {
+            const { error } = await supabase.from(table).insert(group.map(({ id: _, flight_id: __, ...r }) => ({ ...r, flight_id: flightId })));
+            if (error) throw new Error(error.message);
+          }
+        }
+      } catch (e) {
+        await supabase.from("flights").delete().eq("id", flightId);
+        throw e;
+      }
+      ids.add(flightId);
+      result.imported++;
+    } catch (e) {
+      keys.delete(key);
+      result.failed.push(`${src.departure_icao ?? "????"} → ${src.arrival_icao ?? "????"} (${String(src.started_at).slice(0, 10)}): ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < flights.length && !opts.signal?.aborted) {
+      const src = flights[next++];
+      await one(src);
+      done++;
+      progress(`Importing flights… ${done} of ${flights.length}`, done / flights.length);
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  if (done < flights.length) result.stopped = true;
   return result;
 }
 
+/** Fill in profile fields that are still empty; never replaces what the pilot entered. */
+export async function fillProfile(userId: string, fields: Partial<Record<"simbrief_username" | "vatsim_cid" | "ivao_vid", string>>) {
+  const { data } = await supabase.from("profiles").select("simbrief_username, vatsim_cid, ivao_vid").eq("id", userId).maybeSingle();
+  if (!data) return;
+  const patch = Object.fromEntries(Object.entries(fields).filter(([k, v]) => v && !data[k as keyof typeof data]));
+  if (Object.keys(patch).length) await supabase.from("profiles").update(patch).eq("id", userId);
+}
 export function applyPreferences(p: ExportFile["preferences"]) {
   if (p.prefs) setPrefs(p.prefs);
   if (p.accent) setAccent(p.accent);

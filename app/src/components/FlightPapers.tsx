@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { PACKS, packForPhase, printer, useLastPrintJob, usePrinterSettings, type PreparedSlips } from "../lib/printer";
 import { SlipPaper } from "./SlipPaper";
 import { hasTracker } from "../lib/tracker";
+import { useTick } from "../lib/useTick";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -28,6 +29,7 @@ export function FlightPapers({ phase, compact = false }: { phase?: string | null
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ request: string; title: string } | null>(null);
   const job = useLastPrintJob();
+  useTick(5000); // "just printed" goes away by itself
   if (!hasTracker) return null;
   const next = packForPhase(phase);
   const ready = settings ? settings.connection !== "none" : false;

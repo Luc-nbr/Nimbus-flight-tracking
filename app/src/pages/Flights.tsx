@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { askConfirm } from "../components/ConfirmDialog";
 import { supabase } from "../lib/supabase";
 import { FlightCard } from "../components/FlightCard";
@@ -49,8 +49,9 @@ export function Flights() {
   const qc = useQueryClient();
 
   const all = useMemo(() => flights ?? [], [flights]);
-  const completed = all.filter((f) => f.status === "completed");
+  const completed = useMemo(() => all.filter((f) => f.status === "completed"), [all]);
   const totalNm = completed.reduce((s, f) => s + (f.distance_nm ?? 0), 0);
+  const onHover = useCallback((f: FlightWithPilot | null) => setHover(f?.departure_icao && f.arrival_icao ? { from: f.departure_icao, to: f.arrival_icao } : null), []);
   const { data: airports } = useAirports(all.flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
 
   const visible = useMemo(() => {
@@ -174,12 +175,7 @@ export function Flights() {
           ) : (
             <div className="space-y-2 px-3 pb-3">
               {visible.map((f) => (
-                <FlightCard
-                  key={f.id}
-                  flight={f}
-                  airports={airports}
-                  onHover={(h) => setHover(h && f.departure_icao && f.arrival_icao ? { from: f.departure_icao, to: f.arrival_icao } : null)}
-                />
+                <FlightCard key={f.id} flight={f} airports={airports} onHover={onHover} />
               ))}
             </div>
           )}

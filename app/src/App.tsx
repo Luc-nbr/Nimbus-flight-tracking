@@ -31,16 +31,55 @@ import { TitleBar } from "./shell/TitleBar";
 import { usePrefs } from "./lib/prefs";
 import { startOmroep } from "./lib/omroep/store";
 import { Omroep } from "./pages/Omroep";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
+import { useTick } from "./lib/useTick";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } } });
+
+// Only these screens follow the tracker's reports (twice a second while a
+// simulator runs); the slow tick keeps "3 min ago" and flight times current.
+function LiveMap() {
+  useTick(5000);
+  return <MapHome status={useTrackerStatus()} />;
+}
+function LiveActiveFlight() {
+  useTick(5000);
+  return <ActiveFlight status={useTrackerStatus()} />;
+}
+
+/** The screens, apart from the shell: a tracker report must not build them all again (a logbook of 800 flights took a quarter of a second). */
+const Screens = memo(function Screens() {
+  usePrefs(); // units, time zone: formatters read the current preferences
+  const location = useLocation();
+  return (
+    <ErrorBoundary resetKey={location.pathname} label={location.pathname}>
+      <Routes>
+        <Route path="/" element={<LiveMap />} />
+        <Route path="/active" element={<LiveActiveFlight />} />
+        <Route path="/flights" element={<Flights />} />
+        <Route path="/flights/:id" element={<FlightDetail />} />
+        <Route path="/plan" element={<Plan />} />
+        <Route path="/roster" element={<RosterPage />} />
+        <Route path="/airports/:icao" element={<AirportBoard />} />
+        <Route path="/community" element={<Community />} />
+        <Route path="/pilots/:username" element={<Pilot />} />
+        <Route path="/stats" element={<Stats />} />
+        <Route path="/teams" element={<Teams />} />
+        <Route path="/teams/:id" element={<TeamDetail />} />
+        <Route path="/cabin" element={<Omroep />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="/settings/:section" element={<Settings />} />
+        <Route path="*" element={<LiveMap />} />
+      </Routes>
+    </ErrorBoundary>
+  );
+});
 
 function Shell() {
   const { session, loading } = useAuth();
   usePrefs(); // units, time zone: formatters read the current preferences
 
   const status = useTrackerStatus();
-  const location = useLocation();
   // The cabin PA runs for the whole app (also in the tray), not only on its own screen.
   useEffect(() => {
     if (hasTracker) void startOmroep();
@@ -70,26 +109,7 @@ function Shell() {
             {!loading && !session ? (
               <AuthScreen />
             ) : session ? (
-              <ErrorBoundary resetKey={location.pathname} label={location.pathname}>
-              <Routes>
-                <Route path="/" element={<MapHome status={status} />} />
-                <Route path="/active" element={<ActiveFlight status={status} />} />
-                <Route path="/flights" element={<Flights />} />
-                <Route path="/flights/:id" element={<FlightDetail />} />
-                <Route path="/plan" element={<Plan />} />
-                <Route path="/roster" element={<RosterPage />} />
-                <Route path="/airports/:icao" element={<AirportBoard />} />
-                <Route path="/community" element={<Community />} />
-                <Route path="/pilots/:username" element={<Pilot />} />
-                <Route path="/stats" element={<Stats />} />
-                <Route path="/teams" element={<Teams />} />
-                <Route path="/teams/:id" element={<TeamDetail />} />
-                <Route path="/cabin" element={<Omroep />} />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="/settings/:section" element={<Settings />} />
-                <Route path="*" element={<MapHome status={status} />} />
-              </Routes>
-              </ErrorBoundary>
+              <Screens />
             ) : null}
           </MapProvider>
         </main>

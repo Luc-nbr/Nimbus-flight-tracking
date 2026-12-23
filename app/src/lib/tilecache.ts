@@ -139,7 +139,16 @@ const queued = new Set<string>();
 let active = 0;
 const PARALLEL = 4;
 
+/** True while the pilot zooms or drags the map: fetching ahead waits, so every frame is for the map. */
+let mapInHand: () => boolean = () => false;
+let waiting: ReturnType<typeof setTimeout> | undefined;
+
 function pump() {
+  if (mapInHand()) {
+    clearTimeout(waiting);
+    waiting = setTimeout(pump, 250);
+    return;
+  }
   while (active < PARALLEL && queue.length) {
     const { url, batch } = queue.shift()!;
     active++;
@@ -264,6 +273,7 @@ function prefetchAround(map: MlMap) {
 /** Start prefetching for this map: the whole world, then around every view. */
 export function prefetchTiles(map: MlMap) {
   if (!hasCache) return () => {};
+  mapInHand = () => map.isZooming() || map.dragPan.isActive() || map.dragRotate.isActive();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let world: ReturnType<typeof setTimeout> | undefined;
   const onIdle = () => {
@@ -280,6 +290,7 @@ export function prefetchTiles(map: MlMap) {
   map.on("idle", onIdle);
   map.on("sourcedata", onSource);
   return () => {
+    mapInHand = () => false;
     clearTimeout(world);
     clearTimeout(timer);
     map.off("idle", onIdle);

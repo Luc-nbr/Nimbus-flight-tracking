@@ -1,8 +1,10 @@
+import { memo } from "react";
 import { Link } from "react-router";
 import { flightMinutes, formatDuration } from "../lib/format";
 import type { Airport } from "../lib/queries";
 import type { FlightWithPilot } from "../lib/types";
 import { LandingRate, PhasePill, SimBadge } from "./ui";
+import { usePrefs } from "../lib/prefs";
 import { SCHEDULE_COLOR, scheduleStatus, toMs } from "../lib/schedule";
 import { fmtDayTime } from "../lib/units";
 
@@ -30,9 +32,10 @@ const Dot = () => <span className="text-muted/70">•</span>;
  * A flight as a compact logbook row: callsign and flight number over the
  * route, block time and punctuality, then type and registration; the date and
  * landing rate on the right, the simulator tag in the corner. Live flights
- * carry the accent border.
+ * carry the accent border. Built again only when its own flight changes: give it
+ * an `onHover` that stays the same function.
  */
-export function FlightCard({
+export const FlightCard = memo(function FlightCard({
   flight: f,
   airports,
   showPilot = false,
@@ -41,8 +44,9 @@ export function FlightCard({
   flight: FlightWithPilot;
   airports?: Map<string, Airport>;
   showPilot?: boolean;
-  onHover?: (hovering: boolean) => void;
+  onHover?: (flight: FlightWithPilot | null) => void;
 }) {
+  usePrefs(); // units and time zone
   const live = f.status === "active";
   const aborted = f.status === "aborted";
   const title = [f.callsign, f.flight_number].filter((v, i, a) => v && a.indexOf(v) === i).join("/") || f.aircraft_icao || "No callsign";
@@ -67,9 +71,9 @@ export function FlightCard({
   return (
     <Link
       to={`/flights/${f.id}`}
-      onMouseEnter={() => onHover?.(true)}
-      onMouseLeave={() => onHover?.(false)}
-      className={`group block rounded-xl border-2 bg-panel-2 px-4 py-3 ${live ? "border-accent" : "border-transparent hover:border-hair-strong"}`}
+      onMouseEnter={() => onHover?.(f)}
+      onMouseLeave={() => onHover?.(null)}
+      className={`group block rounded-xl border-2 [contain-intrinsic-size:auto_96px] [content-visibility:auto] bg-panel-2 px-4 py-3 ${live ? "border-accent" : "border-transparent hover:border-hair-strong"}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -115,4 +119,4 @@ export function FlightCard({
       </div>
     </Link>
   );
-}
+});

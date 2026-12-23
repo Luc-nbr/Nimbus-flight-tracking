@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import type { FlightPhase } from "./types";
 
@@ -350,12 +351,22 @@ function createStore<T>(initial: T) {
 }
 
 const statusStore = createStore<TrackerStatus | null>(null);
+/**
+ * The tracker reports twice a second, changed or not. Parts that are the same
+ * keep their object (the plan, the AI traffic), and a report without any
+ * change is dropped: else every screen and map layer was built again each time.
+ */
+function setStatus(next: TrackerStatus) {
+  const prev = statusStore.get();
+  const merged = replaceEqualDeep(prev, next) as TrackerStatus;
+  if (merged !== prev) statusStore.set(merged);
+}
 const logStore = createStore<LogLine[]>([]);
 const LOG_LIMIT = 50;
 
 if (hasTracker) {
-  void tracker.status().then((s) => s && statusStore.set(s));
-  void listen<TrackerStatus>("tracker://status", (e) => statusStore.set(e.payload));
+  void tracker.status().then((s) => s && setStatus(s));
+  void listen<TrackerStatus>("tracker://status", (e) => setStatus(e.payload));
   void listen<LogLine>("tracker://log", (e) => logStore.set([...logStore.get().slice(-(LOG_LIMIT - 1)), e.payload]));
 }
 

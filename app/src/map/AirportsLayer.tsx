@@ -1,10 +1,11 @@
-import { Popup, type MapLayerMouseEvent } from "maplibre-gl";
+import { Popup } from "maplibre-gl";
 import { palette } from "../lib/palette";
 import { useEffect, useRef, useState } from "react";
 import { useMapInstance } from "./MapProvider";
 import { useNavigate } from "react-router";
 import { supabase } from "../lib/supabase";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
+import type { FeatureHit } from "./pointer";
 import { ActiveRunwaysLayer } from "./ActiveRunways";
 
 /** Zoom from which each airport size shows: the further out, the fewer and bigger. */
@@ -247,7 +248,7 @@ function hoverCard(ident: string, info: Named | null) {
 }
 
 /** One size of airport: its own source, so the map only works on it from its zoom on. */
-function useAirportSize(rank: 0 | 1 | 2, data: Fc, onClick: (ident: string) => void, onHover: (e: MapLayerMouseEvent | null) => void) {
+function useAirportSize(rank: 0 | 1 | 2, data: Fc, onClick: (ident: string) => void, onHover: (e: FeatureHit | null) => void) {
   const s = SIZES[rank];
   useGeoJsonLayer(
     s.id,
@@ -316,7 +317,7 @@ export function AirportsLayer() {
     popup.current?.remove();
   };
   useEffect(() => () => void popup.current?.remove(), []);
-  const onHover = (e: MapLayerMouseEvent | null) => {
+  const onHover = (e: FeatureHit | null) => {
     const f = e?.features?.[0];
     if (!map || !f || f.geometry.type !== "Point") return hide();
     const ident = String(f.properties?.ident);

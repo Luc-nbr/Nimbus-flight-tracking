@@ -80,6 +80,9 @@ function runwayFeatures(rwy: RunwayInUse, kind: "departure" | "arrival", label: 
   };
 }
 
+/** One object, so "no runway" is not sent to the map again on every render. */
+const EMPTY = { type: "FeatureCollection" as const, features: [] };
+
 /** Light size grows with the zoom, like the real lights seen from closer by. */
 const lightRadius = (base: number) => ["interpolate", ["exponential", 1.6], ["zoom"], 10, base * 0.6, 13, base * 1.6, 16, base * 4.5] as unknown as number;
 
@@ -90,17 +93,16 @@ const lightRadius = (base: number) => ["interpolate", ["exponential", 1.6], ["zo
  */
 export function RunwayLightsLayer({ id, rwy, kind, label }: { id: string; rwy: RunwayInUse | null; kind: "departure" | "arrival"; label: string }) {
   const map = useMapInstance();
-  const empty = { type: "FeatureCollection" as const, features: [] };
   const f = useMemo(() => (rwy ? runwayFeatures(rwy, kind, label) : null), [rwy, kind, label]);
   const tone = kind === "arrival" ? palette.caution : palette.good;
 
-  useGeoJsonLayer(`${id}-rwy`, f?.surface ?? empty, [
+  useGeoJsonLayer(`${id}-rwy`, f?.surface ?? EMPTY, [
     { id: `${id}-rwy-fill`, type: "fill", minzoom: 9, filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": tone, "fill-opacity": 0.16 } },
     { id: `${id}-rwy-edge`, type: "line", minzoom: 9, filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": tone, "line-width": 1.5, "line-opacity": 0.9 } },
     // Seen from further out the runway is a short, bold bar.
     { id: `${id}-rwy-line`, type: "line", maxzoom: 9.5, filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round" }, paint: { "line-color": tone, "line-width": 4 } },
   ]);
-  useGeoJsonLayer(`${id}-als`, f?.lights ?? empty, [
+  useGeoJsonLayer(`${id}-als`, f?.lights ?? EMPTY, [
     {
       id: `${id}-als`,
       type: "circle",
@@ -128,7 +130,7 @@ export function RunwayLightsLayer({ id, rwy, kind, label }: { id: string; rwy: R
       paint: { "text-color": tone, "text-halo-color": palette.halo, "text-halo-width": 1.8 },
     },
   ]);
-  useGeoJsonLayer(`${id}-rabbit`, f?.flashers ?? empty, [
+  useGeoJsonLayer(`${id}-rabbit`, f?.flashers ?? EMPTY, [
     {
       id: `${id}-rabbit-glow`,
       type: "circle",

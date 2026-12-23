@@ -542,6 +542,9 @@ const ROUTE_AIRPORT_SIZE = [
   ["case", ["get", "many"], 1.5, 1.6],
 ] as unknown as number;
 
+/** A route line that is highlighted or under the pointer (set as feature state, see RoutesLayer). */
+const LINE_ON = ["boolean", ["feature-state", "on"], false] as unknown as boolean;
+
 /**
  * Every route, as great-circle arcs, with the airports as markers. Click a
  * line: open its flight (when the route has one) or call onRouteClick. Click
@@ -570,7 +573,10 @@ export function RoutesLayer({
   const navigate = useNavigate();
   const [hovered, setHovered] = useState<string | null>(null);
   const byKey = useRef(new Map<string, RoutePair>());
-  const { lines, points, bounds } = useMemo(() => {
+  const hlFrom = highlight?.from;
+  const hlTo = highlight?.to;
+  const hlKey = hlFrom && hlTo ? pairKey(hlFrom, hlTo) : null;
+  const { lines, pts, many, bounds } = useMemo(() => {
     // Per line: how many routes, and both ends (kept here: idents such as "NL-0012" contain the key's "-").
     const seen = new Map<string, { count: number; a: [number, number]; b: [number, number] }>();
     const pts = new Map<string, [number, number]>();
@@ -590,35 +596,24 @@ export function RoutesLayer({
     byKey.current = first;
     // Large networks (an airport's routes) get thinner lines and smaller markers.
     const many = seen.size > 40;
-    const hlKey = highlight ? pairKey(highlight.from, highlight.to) : null;
     const features = [...seen.entries()].map(([key, { count, a, b }]) => ({
       type: "Feature" as const,
-      properties: { key, count, hl: key === hlKey, many },
+      properties: { key, count, many },
       geometry: { type: "LineString" as const, coordinates: greatCircle(a, b) },
     }));
-    const hlIds = highlight ? [highlight.from, highlight.to] : [];
-    return {
-      lines: { type: "FeatureCollection" as const, features },
-      points: {
-        type: "FeatureCollection" as const,
-        features: [...pts.entries()].map(([ident, c]) => ({
-          type: "Feature" as const,
-          properties: { ident, hl: hlIds.includes(ident), many },
-          geometry: { type: "Point" as const, coordinates: c },
-        })),
-      },
-      bounds: boundsOf([...pts.values()]),
-    };
-  }, [routes, airports, highlight, arcs]);
-
-  // Hovered line: drawn like the highlight.
-  useEffect(() => {
-    if (!map?.getLayer(id)) return;
-    const on = ["any", ["get", "hl"], ["==", ["get", "key"], hovered ?? ""]];
-    map.setPaintProperty(id, "line-color", ["case", on, accentColor(), palette.text] as never);
-    map.setPaintProperty(id, "line-width", ["case", on, 2.5, ["get", "many"], 0.8, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]] as never);
-    map.setPaintProperty(id, "line-opacity", ["case", on, 1, ["get", "many"], 0.3, 0.55] as never);
-  }, [map, hovered, lines, id]);
+    return { lines: { type: "FeatureCollection" as const, features }, pts, many, bounds: boundsOf([...pts.values()]) };
+  }, [routes, airports, arcs]);
+  const points = useMemo(
+    () => ({
+      type: "FeatureCollection" as const,
+      features: [...pts.entries()].map(([ident, c]) => ({
+        type: "Feature" as const,
+        properties: { ident, hl: ident === hlFrom || ident === hlTo, many },
+        geometry: { type: "Point" as const, coordinates: c },
+      })),
+    }),
+    [pts, many, hlFrom, hlTo],
+  );
 
   const clickable = Boolean(onRouteClick) || routes.some((r) => r.flightId);
   useGeoJsonLayer(
@@ -629,15 +624,16 @@ export function RoutesLayer({
         id,
         type: "line",
         paint: {
-          "line-color": ["case", ["get", "hl"], accentColor(), palette.text],
-          "line-width": ["case", ["get", "hl"], 2.5, ["get", "many"], 0.8, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]],
-          "line-opacity": ["case", ["get", "hl"], 1, ["get", "many"], 0.3, 0.55],
+          "line-color": ["case", LINE_ON, accentColor(), palette.text],
+          "line-width": ["case", LINE_ON, 2.5, ["get", "many"], 0.8, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]],
+          "line-opacity": ["case", LINE_ON, 1, ["get", "many"], 0.3, 0.55],
         },
       },
       // Thin lines are hard to hit: a wide invisible line takes the clicks.
       { id: `${id}-hit`, type: "line", paint: { "line-color": "#000000", "line-opacity": 0, "line-width": 12 } },
     ],
     {
+      source: { promoteId: "key" },
       clickLayers: [`${id}-hit`],
       onHover: clickable ? (e) => setHovered((e?.features?.[0]?.properties?.key as string | undefined) ?? null) : undefined,
       onClick: clickable
@@ -650,6 +646,16 @@ export function RoutesLayer({
         : undefined,
     },
   );
+  // The highlighted and the hovered line: a flag on the line itself, so the
+  // map only recolours it and the routes are not sent and cut into tiles again.
+  useEffect(() => {
+    if (!map?.getSource(id)) return;
+    const on = [...new Set([hlKey, hovered])].filter((k): k is string => Boolean(k));
+    for (const k of on) map.setFeatureState({ source: id, id: k }, { on: true });
+    return () => {
+      if (map.getSource(id)) for (const k of on) map.removeFeatureState({ source: id, id: k }, "on");
+    };
+  }, [map, id, hlKey, hovered]);
   useGeoJsonLayer(
     `${id}-airports`,
     points,

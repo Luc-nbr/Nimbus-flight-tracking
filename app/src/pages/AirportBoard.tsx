@@ -13,6 +13,7 @@ import { hasTracker } from "../lib/tracker";
 import { icaoAirline, lastAircraft, learnAirlineCodes, rememberAircraft, simbriefDispatchUrl, splitFlight } from "../lib/simbriefLink";
 import { AIRPORT_RANKS, airportRank, useMyAirportFlights } from "../lib/ranks";
 import { useAuth } from "../lib/auth";
+import { useTick } from "../lib/useTick";
 import { FlightCard } from "../components/FlightCard";
 import { useNetworkTraffic } from "../lib/networks";
 import { useAirports, useLiveTraffic, type Airport } from "../lib/queries";
@@ -571,6 +572,7 @@ function SourceNote({ name, state, configuredHint }: { name: string; state?: { c
 export function AirportBoard() {
   const { icao = "" } = useParams();
   const code = icao.toUpperCase();
+  useTick(30_000); // "updated 3 min ago"
   const navigate = useNavigate();
   const { session } = useAuth();
   const [section, setSection] = useState<Section>("overview");

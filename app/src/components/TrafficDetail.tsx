@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { Flag } from "./Flag";
 import { RouteProgress, cityOf, countryOf } from "./FlightBits";
@@ -102,6 +102,7 @@ export function NetworkPanel({ t, onClose }: { t: TrafficTarget; onClose: () => 
   const d = t.details ?? {};
   const [showRemarks, setShowRemarks] = useState(false);
   const progress = useProgress(t.latitude, t.longitude, t.groundSpeedKt, t.departure, t.arrival);
+  const routes = useMemo(() => (t.departure && t.arrival ? [{ from: t.departure, to: t.arrival }] : []), [t.departure, t.arrival]);
   const cruise = cruiseFt(d.cruise);
   const onGround = d.onGround ?? t.groundSpeedKt < 40;
   const status = d.state ?? (onGround ? "On the ground" : cruise && Math.abs(t.altitudeFt - cruise) < 600 ? "Cruise" : "Airborne");
@@ -110,7 +111,7 @@ export function NetworkPanel({ t, onClose }: { t: TrafficTarget; onClose: () => 
 
   return (
     <>
-      {t.departure && t.arrival && <RoutesLayer id="traffic-route" key={`${t.departure}-${t.arrival}`} routes={[{ from: t.departure, to: t.arrival }]} airports={progress.airports} highlight={{ from: t.departure, to: t.arrival }} fit={false} />}
+      {t.departure && t.arrival && <RoutesLayer id="traffic-route" key={`${t.departure}-${t.arrival}`} routes={routes} airports={progress.airports} highlight={{ from: t.departure, to: t.arrival }} fit={false} />}
       <Panel eyebrow={`Traffic · ${SOURCE_NAME[t.source]}`} title={t.callsign} subtitle={[t.aircraft, d.flightRules].filter(Boolean).join(" · ") || undefined} onClose={onClose} className="min-h-0">
         <div className="space-y-3 pt-1">
           <div className="flex items-center justify-between gap-2 px-1 text-body">

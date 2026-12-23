@@ -1,10 +1,21 @@
-import type { GeoJSONSource, GeoJSONSourceSpecification, LayerSpecification, MapLayerMouseEvent } from "maplibre-gl";
+import type { GeoJSONSource, GeoJSONSourceSpecification, LayerSpecification } from "maplibre-gl";
 import { useEffect, useRef } from "react";
 import { useMapInstance } from "./MapProvider";
+import { addPointerTarget, type FeatureHit } from "./pointer";
 
 // Omit per layer type, so type-specific keys such as `filter` stay allowed.
 type WithoutSource<T> = T extends unknown ? Omit<T, "source"> : never;
 type Layer = WithoutSource<LayerSpecification> & { id: string };
+
+/** False for an empty collection: nothing there to draw, click or hover. */
+const hasFeatures = (data: GeoJSONSourceSpecification["data"]) => typeof data === "string" || !("features" in data) || data.features.length > 0;
+
+/**
+ * Layers without data are switched off: the map keeps tiles for every source
+ * with a visible layer, empty or not, and places each of them on the terrain
+ * for every frame.
+ */
+const visibility = (on: boolean) => (on ? "visible" : "none") as "visible" | "none";
 
 /**
  * Adds a GeoJSON source with layers while the calling component is mounted,
@@ -16,9 +27,9 @@ export function useGeoJsonLayer(
   layers: Layer[],
   opts: {
     beforeId?: string;
-    onClick?: (e: MapLayerMouseEvent) => void;
-    /** Pointer moves over (feature) or off (null) the clickable layers. */
-    onHover?: (e: MapLayerMouseEvent | null) => void;
+    onClick?: (e: FeatureHit) => void;
+    /** Pointer rests on (feature) or leaves (null) the clickable layers. */
+    onHover?: (e: FeatureHit | null) => void;
     /** Which layers take clicks and hover (default: all). */
     clickLayers?: string[];
     /** Extra GeoJSON source options (maxzoom, buffer, …), fixed per mount. */
@@ -33,6 +44,10 @@ export function useGeoJsonLayer(
   hoverRef.current = opts.onHover;
   const clickLayersRef = useRef(opts.clickLayers);
   const sourceRef = useRef(opts.source);
+  const dataRef = useRef(data);
+  dataRef.current = data;
+  /** The data the map has, so the same data is not sent (and cut into tiles) twice. */
+  const sent = useRef<GeoJSONSourceSpecification["data"] | null>(null);
 
   useEffect(() => {
     if (!map) return;
@@ -42,35 +57,24 @@ export function useGeoJsonLayer(
       return;
     }
     map.addSource(id, { ...sourceRef.current, type: "geojson", data });
+    sent.current = data;
     const before = opts.beforeId && map.getLayer(opts.beforeId) ? opts.beforeId : undefined;
     for (const l of layersRef.current) {
       try {
-        if (!map.getLayer(l.id)) map.addLayer({ ...l, source: id } as LayerSpecification, before);
+        if (!map.getLayer(l.id)) map.addLayer({ ...l, layout: { ...l.layout, visibility: visibility(hasFeatures(data)) }, source: id } as LayerSpecification, before);
       } catch (e) {
         console.warn(`map layer "${l.id}"`, e);
       }
     }
-    const clickable = clickLayersRef.current ?? layersRef.current.map((l) => l.id);
-    const onClick = (e: MapLayerMouseEvent) => clickRef.current?.(e);
-    const enter = () => clickRef.current && (map.getCanvas().style.cursor = "pointer");
-    const leave = () => {
-      map.getCanvas().style.cursor = "";
-      hoverRef.current?.(null);
-    };
-    const move = (e: MapLayerMouseEvent) => hoverRef.current?.(e);
-    for (const l of clickable) {
-      map.on("click", l, onClick);
-      map.on("mouseenter", l, enter);
-      map.on("mouseleave", l, leave);
-      map.on("mousemove", l, move);
-    }
+    const removeTarget = addPointerTarget(map, {
+      layers: clickLayersRef.current ?? layersRef.current.map((l) => l.id),
+      active: () => hasFeatures(dataRef.current),
+      onClick: () => clickRef.current,
+      onHover: () => hoverRef.current,
+    });
     return () => {
-      for (const l of clickable) {
-        map.off("click", l, onClick);
-        map.off("mouseenter", l, enter);
-        map.off("mouseleave", l, leave);
-        map.off("mousemove", l, move);
-      }
+      removeTarget();
+      sent.current = null;
       for (const l of layersRef.current) if (map.getLayer(l.id)) map.removeLayer(l.id);
       if (map.getSource(id)) map.removeSource(id);
     };
@@ -82,8 +86,19 @@ export function useGeoJsonLayer(
   // setData re-cuts the source's tiles and places all the map's symbols
   // again, which made zooming stutter with live traffic (updated every second).
   useEffect(() => {
-    if (!map) return;
-    const apply = () => (map.getSource(id) as GeoJSONSource | undefined)?.setData(data);
+    if (!map || sent.current === data) return;
+    const apply = () => {
+      const source = map.getSource(id) as GeoJSONSource | undefined;
+      if (!source) return;
+      const on = hasFeatures(data);
+      const was = sent.current !== null && hasFeatures(sent.current);
+      if (!on && !was) return; // still nothing (live traffic reports every second)
+      if (on !== was) {
+        for (const l of layersRef.current) if (map.getLayer(l.id)) map.setLayoutProperty(l.id, "visibility", visibility(on));
+      }
+      sent.current = data;
+      source.setData(data);
+    };
     if (!map.isZooming()) {
       apply();
       return;

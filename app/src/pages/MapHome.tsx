@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { FlightStatusBar } from "../components/FlightStatusBar";
@@ -17,6 +17,7 @@ import { NetworkPanel, TrafficPanel } from "../components/TrafficDetail";
 import { useLayers, useNetworkTraffic, type TrafficTarget } from "../lib/networks";
 import { AirportsLayer } from "../map/AirportsLayer";
 import { AirportFocus, NetworkLayer, OwnshipLayer, RoutesLayer, TrafficLayer, type RoutePair } from "../map/layers";
+import type { FlightWithPilot } from "../lib/types";
 import { useAirports, useFlight, useLiveTraffic, usePilotFlights, usePositions } from "../lib/queries";
 import { useFlightMedia } from "../lib/media";
 import { addScreenshotsToFlight, markHandled, screenshotKey, screenshotTarget, useNewScreenshots } from "../lib/screenshots";
@@ -37,6 +38,7 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
   const recent = useMemo(() => (flights ?? []).slice(0, 5), [flights]);
   const { data: airports } = useAirports(recent.flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
   const [hover, setHover] = useState<RoutePair | null>(null);
+  const onHover = useCallback((f: FlightWithPilot | null) => setHover(f?.departure_icao && f.arrival_icao ? { from: f.departure_icao, to: f.arrival_icao } : null), []);
   const routes = useMemo(
     () => recent.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
     [recent],
@@ -72,12 +74,7 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
             <Empty title="No flights yet">Your flights appear here once you have flown one.</Empty>
           ) : (
             recent.map((f) => (
-              <FlightCard
-                key={f.id}
-                flight={f}
-                airports={airports}
-                onHover={(h) => setHover(h && f.departure_icao && f.arrival_icao ? { from: f.departure_icao, to: f.arrival_icao } : null)}
-              />
+              <FlightCard key={f.id} flight={f} airports={airports} onHover={onHover} />
             ))
           )}
           {total > recent.length && (

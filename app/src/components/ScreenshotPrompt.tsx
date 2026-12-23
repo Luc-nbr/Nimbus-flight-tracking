@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useAuth } from "../lib/auth";
 import { addScreenshotsToFlight, markHandled, screenshotFile, screenshotKey, screenshotTarget, useNewScreenshots } from "../lib/screenshots";
 import { useTrackerStatus, type FoundScreenshot } from "../lib/tracker";
+import { useTick } from "../lib/useTick";
 import { CloseIcon } from "./icons";
 import { Button } from "./ui";
 
@@ -44,6 +45,7 @@ export function useThumbnails(list: FoundScreenshot[]) {
  */
 export function ScreenshotPrompt() {
   const status = useTrackerStatus();
+  useTick(60_000); // a finished flight takes screenshots for a few hours
   const { session } = useAuth();
   const qc = useQueryClient();
   const target = screenshotTarget(status);

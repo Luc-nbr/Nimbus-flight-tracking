@@ -4,7 +4,12 @@ import { getPrefs } from "./prefs";
  * Values are stored in aviation units (ft, nm, kt, kg, fpm); these format them
  * in the units the pilot chose under Settings → Preferences.
  */
-const n = (v: number, digits = 0) => v.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+// Formatters are made once: toLocaleString with options makes a new one on every call, which a long list of flights notices.
+const numbers: Intl.NumberFormat[] = [];
+const n = (v: number, digits = 0) => (numbers[digits] ??= new Intl.NumberFormat("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits })).format(v);
+const inZones = (o: Intl.DateTimeFormatOptions) => ({ utc: new Intl.DateTimeFormat("en-GB", { ...o, timeZone: "UTC" }), local: new Intl.DateTimeFormat("en-GB", o) });
+const CLOCK = inZones({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const DAY_TIME = inZones({ day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const ok = (v: number | null | undefined): v is number => v !== null && v !== undefined && Number.isFinite(v);
 
 export function altValue(ft: number) {
@@ -58,13 +63,15 @@ export function fmtClock(t: string | number | Date | null | undefined): string {
   const d = new Date(t);
   if (Number.isNaN(d.getTime())) return "-";
   const utc = getPrefs().time === "utc";
-  const s = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(utc ? { timeZone: "UTC" } : {}) });
+  const s = CLOCK[utc ? "utc" : "local"].format(d);
   return utc ? `${s}Z` : s;
 }
 
 /** Day and time, e.g. "30 Nov, 22:43Z". */
 export function fmtDayTime(t: string | number | Date): string {
   const utc = getPrefs().time === "utc";
-  const s = new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(utc ? { timeZone: "UTC" } : {}) });
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return "-";
+  const s = DAY_TIME[utc ? "utc" : "local"].format(d);
   return utc ? `${s}Z` : s;
 }

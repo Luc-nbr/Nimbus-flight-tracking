@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { flightNumbers } from "./flightNumbers";
 import type { AirportRoute, Carrier } from "./routes";
 import { icaoAirline, simbriefDispatchUrl, splitFlight } from "./simbriefLink";
 import { supabase } from "./supabase";
@@ -49,6 +50,7 @@ export interface RosterLeg {
   minutes: number;
   km: number | null;
   airline: Carrier | null;
+  /** A real number of this airline on this route, or "" when none is known. */
   flightNumber: string;
   aircraft: string;
   /** Marked by hand; flown legs are found from the logbook. */
@@ -229,7 +231,6 @@ export async function generateRoster(p: RosterParams): Promise<Roster> {
   const legs: RosterLeg[] = [];
   const notes: string[] = [];
   const visits = new Map<string, number>();
-  const numbers = new Map<string, string>();
   let at = base;
   let repeats = 0;
 
@@ -238,15 +239,6 @@ export async function generateRoster(p: RosterParams): Promise<Roster> {
   const carrierFor = (r: AirportRoute): Carrier | null => {
     const options = r.carriers.filter((c) => c.iata && ours(c));
     return (carrier && options.find((c) => c.iata === carrier!.iata)) || (pick(options) ?? null);
-  };
-  const flightNumber = (c: Carrier | null, dep: string, arr: string) => {
-    const key = `${c?.iata ?? ""}-${dep}-${arr}`;
-    let n = numbers.get(key);
-    if (!n) {
-      n = `${c?.iata ?? "KF"}${100 + Math.floor(Math.random() * 8900)}`;
-      numbers.set(key, n);
-    }
-    return n;
   };
 
   for (let d = 0; d < p.days; d++) {
@@ -344,7 +336,7 @@ export async function generateRoster(p: RosterParams): Promise<Roster> {
         minutes,
         km: choice.km,
         airline: c,
-        flightNumber: flightNumber(c, at, choice.dest_icao!),
+        flightNumber: "",
         aircraft: p.aircraft.trim().toUpperCase(),
       });
       visits.set(choice.dest_icao!, (visits.get(choice.dest_icao!) ?? 0) + 1);
@@ -360,6 +352,13 @@ export async function generateRoster(p: RosterParams): Promise<Roster> {
         (airline ? " Hub airlines fly mostly to and from their hub; add more airlines or pick “Any airline” to roam further." : ""),
     );
   }
+  await Promise.all(
+    legs.map(async (l) => {
+      if (!l.airline) return;
+      const known = await flightNumbers(l.airline, l.dep, l.arr).catch(() => []);
+      l.flightNumber = pick(known)?.number ?? "";
+    }),
+  );
   return { params: { ...p, base, airline }, legs, createdAt: Date.now(), notes };
 }
 

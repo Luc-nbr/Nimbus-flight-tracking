@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RangeSlider } from "../components/RangeSlider";
 import { AtisCard } from "../components/AtisCard";
+import { useFlightNumbers, type FlightNumber } from "../lib/flightNumbers";
 import { AirportOverview } from "../components/AirportOverview";
 import { NO_FILTER, activeFilters, boardDest, boardMatches, routeMatches, scheduleIndex, type ScheduleFilter, type ScheduleIndex } from "../lib/scheduleFilter";
 import { Link, useNavigate, useParams } from "react-router";
@@ -237,6 +238,7 @@ function FilterBox({ filter, onChange, idx, showAircraftHint }: { filter: Schedu
   );
 }
 
+const NO_CARRIERS: Carrier[] = [];
 const openLink = (url: string) => (hasTracker ? void openUrl(url) : void window.open(url, "_blank"));
 const ms = (iso: string | null) => (iso ? Date.parse(iso) : null);
 
@@ -245,8 +247,8 @@ const iataOf = (number: string | null) => /^([A-Z0-9]{2})\s?\d/.exec((number ?? 
 
 /**
  * Plan this route on SimBrief with one button: pick a real flight from the live
- * board (its airline, number, callsign, time and aircraft), or an airline that
- * flies the route with a number of your choice. The aircraft is filled in for
+ * board (its airline, number, callsign, time and aircraft), a flight number an
+ * airline uses on the route, or that airline with a number of your choice. The aircraft is filled in for
  * the chosen flight: the type seen on it, or what that airline flies on a route
  * this long. You can change it.
  */
@@ -257,6 +259,7 @@ export function SimbriefPlanner({
   nm,
   carriers,
   flights,
+  known,
   types,
   single,
   inbound = false,
@@ -268,6 +271,8 @@ export function SimbriefPlanner({
   carriers: Carrier[];
   /** Real flights on this route, from the live board. */
   flights: BoardFlight[];
+  /** The flight numbers the airlines use on this route, any day. */
+  known: FlightNumber[];
   /** The types that fly the route. */
   types: RouteType[];
   /** Under a board row: only that flight. */
@@ -276,20 +281,30 @@ export function SimbriefPlanner({
   inbound?: boolean;
 }) {
   const real = flights
-    .map((f) => ({ f, ...splitFlight(f.callsign, f.number) }))
+    .map((f) => {
+      // The callsign can differ from the number: KL1001 flown as KLM27M.
+      const flown = splitFlight(f.callsign, null);
+      const sold = splitFlight(null, f.number);
+      const airline = flown.airline ?? sold.airline;
+      const number = sold.number ?? flown.number;
+      return { f, airline, number, callsign: flown.airline ? `${flown.airline}${flown.number}` : `${airline}${number}` };
+    })
     .filter((x) => x.airline && x.number)
     .slice(0, single ? 1 : 6);
   const own = carriers.filter((c) => c.iata);
+  const onBoard = new Set(real.map((x) => `${x.airline}${x.number}`));
   const options = [
-    ...real.map(({ f, airline, number }, i) => {
+    ...real.map(({ f, airline, number, callsign }, i) => {
       const board = ms(f.revised ?? f.scheduled);
       const at = board && inbound ? (minutes ? board - minutes * 60_000 : null) : board;
       const iata = iataOf(f.number);
       return {
         key: `f${i}`,
-        label: `${f.number ?? `${airline}${number}`} · ${airline}${number}${at ? ` · ${formatTimeUtc(new Date(at).toISOString()).slice(0, 5)}Z` : ""}`,
+        group: "Real flights (live board)",
+        label: `${f.number ?? `${airline}${number}`} · ${callsign}${at ? ` · ${formatTimeUtc(new Date(at).toISOString()).slice(0, 5)}Z` : ""}`,
         airline,
         number: number as string | null,
+        callsign: callsign as string | null,
         departure: at,
         own: false,
         type: toIcaoType(f.aircraft) ?? likelyType(iata, nm, flights, types),
@@ -297,24 +312,42 @@ export function SimbriefPlanner({
     }),
     ...(single
       ? []
+      : known
+          .filter((n) => !onBoard.has(`${n.airline}${n.digits}`))
+          .map((n) => ({
+            key: `n${n.number}`,
+            group: `${n.carrier.name || n.carrier.iata} on this route`,
+            label: `${n.number} · ${n.airline}${n.digits}`,
+            airline: n.airline as string | null,
+            number: n.digits as string | null,
+            callsign: `${n.airline}${n.digits}` as string | null,
+            departure: null as number | null,
+            own: false,
+            type: likelyType(n.carrier.iata, nm, flights, types),
+          }))),
+    ...(single
+      ? []
       : own.map((c) => ({
           key: `c${c.iata}`,
-          label: `${c.name || c.iata} (${icaoAirline(c.iata) ?? c.iata}) · your own number`,
+          group: "Your own number",
+          label: `${c.name || c.iata} (${icaoAirline(c.iata) ?? c.iata}) · type a number`,
           airline: icaoAirline(c.iata) ?? (c.iata.length === 3 ? c.iata : null),
           number: null as string | null,
+          callsign: null as string | null,
           departure: null as number | null,
           own: true,
           type: likelyType(c.iata, nm, flights, types),
         }))),
   ];
-  const [choice, setChoice] = useState(options[0]?.key ?? "");
+  // Empty until you choose: then the first one, also when better ones come in later.
+  const [choice, setChoice] = useState("");
   const picked = options.find((o) => o.key === choice) ?? options[0];
   const [number, setNumber] = useState("");
   // The aircraft follows the chosen flight until you type or pick one yourself.
   const [typed, setTyped] = useState<string | null>(null);
   const aircraft = typed ?? picked?.type ?? (picked ? lastAircraft() : (types[0]?.type ?? lastAircraft()));
   const flightNo = picked ? (picked.own ? number || null : picked.number) : null;
-  const callsign = picked?.airline && flightNo ? `${picked.airline}${flightNo}` : null;
+  const callsign = picked?.callsign ?? (picked?.airline && flightNo ? `${picked.airline}${flightNo}` : null);
 
   const plan = () => {
     const type = aircraft.trim().toUpperCase();
@@ -346,33 +379,22 @@ export function SimbriefPlanner({
             className="h-8 min-w-0 flex-1 rounded-sm border border-line bg-panel-2 px-2 text-[12px]"
             aria-label="Flight"
           >
-            {real.length > 0 && (
-              <optgroup label="Real flights (live board)">
+            {[...new Set(options.map((o) => o.group))].map((group) => (
+              <optgroup key={group} label={group}>
                 {options
-                  .filter((o) => !o.own)
+                  .filter((o) => o.group === group)
                   .map((o) => (
                     <option key={o.key} value={o.key}>
                       {o.label}
                     </option>
                   ))}
               </optgroup>
-            )}
-            {options.some((o) => o.own) && (
-              <optgroup label="Airlines on this route">
-                {options
-                  .filter((o) => o.own)
-                  .map((o) => (
-                    <option key={o.key} value={o.key}>
-                      {o.label}
-                    </option>
-                  ))}
-              </optgroup>
-            )}
+            ))}
           </select>
           {picked?.own && (
             <input
               value={number}
-              onChange={(e) => setNumber(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 5))}
+              onChange={(e) => (setChoice(picked.key), setNumber(e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, 5)))}
               placeholder="Flight no."
               aria-label="Flight number"
               className="code h-8 w-24 rounded-sm border border-line bg-panel-2 px-2 text-[12px] focus:border-accent focus:outline-none"
@@ -454,6 +476,7 @@ function RouteDetails({
   );
   // An arrival flies from the other airport to this one.
   const inbound = direction === "arrivals";
+  const listed = useFlightNumbers(inbound ? icao : code, inbound ? code : icao, route?.carriers ?? NO_CARRIERS);
   const planner = icao ? (
     <SimbriefPlanner
       orig={inbound ? icao : code}
@@ -462,6 +485,7 @@ function RouteDetails({
       nm={nm}
       carriers={route?.carriers ?? []}
       flights={flight ? [flight] : (board?.departures ?? []).filter(same)}
+      known={listed.numbers}
       types={types}
       single={Boolean(flight)}
       inbound={inbound}
@@ -494,14 +518,27 @@ function RouteDetails({
       {planner}
       {route && route.carriers.length > 0 && (
         <div className="mt-3">
-          <div className="label mb-1.5 px-1">Airlines</div>
-          <div className="flex flex-wrap gap-1.5 px-1">
-            {route.carriers.map((c) => (
-              <span key={c.iata || c.name} className="rounded-sm bg-panel-3 px-2.5 py-0.5 text-[12px] text-text">
-                {c.name || c.iata}
-              </span>
-            ))}
-          </div>
+          <div className="label mb-1.5 px-1">Airlines and flight numbers</div>
+          <ul className="space-y-1.5 px-1 text-[12px]">
+            {route.carriers.map((c) => {
+              const numbers = listed.numbers.filter((n) => n.carrier.iata === c.iata);
+              return (
+                <li key={c.iata || c.name} className="flex gap-3">
+                  <span className="w-28 shrink-0 text-text">{c.name || c.iata}</span>
+                  <span className="tabular min-w-0 text-muted" title={numbers.map((n) => n.number).join(" ")}>
+                    {numbers.length
+                      ? `${numbers.slice(0, 12).map((n) => n.number).join(" · ")}${numbers.length > 12 ? ` · +${numbers.length - 12}` : ""}`
+                      : listed.loading
+                        ? "Looking up…"
+                        : listed.failed
+                          ? "Not available right now"
+                          : "No numbers known"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {listed.numbers.length > 0 && <p className="mt-1.5 px-1 text-micro text-muted">Real numbers on this route. Some may not fly today or this season.</p>}
         </div>
       )}
       <div className="mt-3">
@@ -903,7 +940,7 @@ export function AirportBoard() {
             {tab === "routes" ? (
               <p className="text-micro text-muted">
                 Scheduled passenger routes with flight times, refreshed weekly
-                {allRoutes[0] ? ` (last ${timeAgo(allRoutes[0].updated_at)})` : ""}. Source: airline-route-data. Real-world data; your sim may differ.
+                {allRoutes[0] ? ` (last ${timeAgo(allRoutes[0].updated_at)})` : ""}. Sources: airline-route-data; flight numbers from Virtual Radar Server's Standing Data. Real-world data; your sim may differ.
               </p>
             ) : (
               <>

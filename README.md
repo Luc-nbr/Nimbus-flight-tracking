@@ -321,4 +321,5 @@ fixtures are regenerated with
 
 Map tiles: [OpenFreeMap](https://openfreemap.org) / OpenStreetMap contributors.
 Terrain: AWS Terrain Tiles. Airports: [OurAirports](https://ourairports.com) (public domain).
+Flight numbers per route: [Virtual Radar Server Standing Data](https://github.com/vradarserver/standing-data) (CC0).
 Online traffic: VATSIM and IVAO public data feeds. Airport boards: AirLabs, AeroDataBox, OpenSky Network.

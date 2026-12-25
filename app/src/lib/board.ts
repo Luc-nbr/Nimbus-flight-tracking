@@ -42,6 +42,16 @@ export interface AirportBoard {
   sources: { aerodatabox: SourceState; airlabs: SourceState; opensky: SourceState };
 }
 
+/**
+ * The number on the ticket. The live source lists KLM Cityhopper under its own
+ * code (WA1659), but those flights are sold and flown as KLM: KL1659, KLM1659.
+ */
+const asSold = (f: BoardFlight): BoardFlight => ({
+  ...f,
+  number: f.number?.replace(/^WA(?=\s?\d)/i, "KL") ?? null,
+  callsign: f.callsign?.replace(/^KLC(?=\d)/i, "KLM") ?? null,
+});
+
 /** Real-world departures and arrivals via the airport-board edge function (cached server-side). */
 export function useAirportBoard(icao: string | undefined) {
   return useQuery({
@@ -52,7 +62,13 @@ export function useAirportBoard(icao: string | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase.functions.invoke<AirportBoard>("airport-board", { body: { icao } });
       if (error) throw new Error(error.message);
-      return data!;
+      const b = data!;
+      return {
+        ...b,
+        departures: b.departures.map(asSold),
+        arrivals: b.arrivals.map(asSold),
+        yesterday: { departures: b.yesterday.departures.map(asSold), arrivals: b.yesterday.arrivals.map(asSold) },
+      };
     },
   });
 }

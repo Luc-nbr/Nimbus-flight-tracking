@@ -315,7 +315,7 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
             </Button>
             {rosterHere && (
               <button onClick={() => openLink(simbriefUrl(rosterHere))} className="w-full text-center text-[12px] text-accent-text hover:underline">
-                Plan {rosterHere.flightNumber} from your roster on SimBrief ↗
+                Plan {rosterHere.flightNumber || `${rosterHere.dep} → ${rosterHere.arr}`} from your roster on SimBrief ↗
               </button>
             )}
             <div className="flex items-center justify-between px-1 pt-1 text-[12px]">

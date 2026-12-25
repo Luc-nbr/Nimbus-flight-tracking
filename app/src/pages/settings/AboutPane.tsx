@@ -18,6 +18,7 @@ const REPO_URL = `https://github.com/${REPO}`;
 
 const CREDITS: [string, string, string][] = [
   ["OurAirports", "Airports (public domain)", "https://ourairports.com"],
+  ["Virtual Radar Server", "Flight numbers per route (CC0)", "https://github.com/vradarserver/standing-data"],
   ["OpenStreetMap", "Map data © OpenStreetMap contributors", "https://www.openstreetmap.org/copyright"],
   ["OpenFreeMap", "Vector map tiles", "https://openfreemap.org"],
   ["EOX Sentinel-2 cloudless", "Satellite imagery, contains modified Copernicus Sentinel data", "https://s2maps.eu"],

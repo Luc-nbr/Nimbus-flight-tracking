@@ -28,6 +28,7 @@ import {
   type BoardFlight,
   type Direction,
 } from "./normalize.ts";
+import { collectAround } from "./pages.ts";
 
 const ADB_BASE = Deno.env.get("AERODATABOX_BASE_URL") ?? "https://aerodatabox.p.rapidapi.com";
 const ADB_HOST = Deno.env.get("AERODATABOX_HOST") ?? "aerodatabox.p.rapidapi.com";
@@ -37,7 +38,7 @@ const AIRLABS_KEY = Deno.env.get("AIRLABS_API_KEY") ?? "";
 // Free AirLabs keys return at most 50 results per request.
 const AIRLABS_LIMIT = String(Number(Deno.env.get("AIRLABS_LIMIT")) || 50);
 // Pages per direction per refresh: each page is one AirLabs request.
-const AIRLABS_MAX_PAGES = Math.max(1, Number(Deno.env.get("AIRLABS_MAX_PAGES")) || 4);
+const AIRLABS_MAX_PAGES = Math.max(1, Number(Deno.env.get("AIRLABS_MAX_PAGES")) || 6);
 // Stop paging once this many flights from now on are in.
 const AIRLABS_MIN_UPCOMING = Number(Deno.env.get("AIRLABS_MIN_UPCOMING")) || 20;
 const OSKY_BASE = Deno.env.get("OPENSKY_BASE_URL") ?? "https://opensky-network.org/api";
@@ -51,6 +52,7 @@ const ADB_TTL_MS = 15 * 60_000;
 // AirLabs free plan: 1,000 requests a month, and one refresh costs up to 2 x AIRLABS_MAX_PAGES.
 const AIRLABS_TTL_MS = (Number(Deno.env.get("AIRLABS_TTL_MINUTES")) || 120) * 60_000;
 const OSKY_TTL_MS = 6 * 3600_000;
+const EMPTY_TTL_MS = 30 * 60_000;
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -64,12 +66,14 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const restHeaders = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "application/json" };
 
 type SourceName = "aerodatabox" | "airlabs" | "opensky";
-type Board = Record<Direction, BoardFlight[]>;
+/** `pages`: which pages of the source's list were read, to see how it searched. */
+type Board = Record<Direction, BoardFlight[]> & { pages?: Record<Direction, number[]> };
 interface SourceState {
   configured: boolean;
   ok: boolean;
   fetchedAt: string | null;
   error?: string;
+  pages?: Record<Direction, number[]>;
 }
 
 /**
@@ -96,7 +100,9 @@ async function cached(icao: string, source: SourceName, windowStart: Date, ttlMs
     .then((r) => (r.ok ? r.json() : []))
     .catch(() => [])) as { payload: Board; fetched_at: string }[];
   const data = rows[0];
-  if (data && Date.now() - new Date(data.fetched_at).getTime() < ttlMs) {
+  // An empty board may be a source that had nothing yet: ask again sooner.
+  const empty = data && !data.payload.departures.length && !data.payload.arrivals.length;
+  if (data && Date.now() - new Date(data.fetched_at).getTime() < (empty ? Math.min(ttlMs, EMPTY_TTL_MS) : ttlMs)) {
     return { board: data.payload, fetchedAt: data.fetched_at };
   }
   const board = await load();
@@ -184,15 +190,11 @@ async function loadAirLabs(icao: string): Promise<Board> {
   const code = here?.iata_code ?? icao;
   const now = Date.now();
   const recent = new Date(now - 60 * 60_000); // same look-back as AeroDataBox
-  const nowIso = new Date(now).toISOString();
-  const upcoming = (l: BoardFlight[]) => l.filter((f) => (f.revised ?? f.scheduled ?? "") >= nowIso).length;
   // AirLabs starts its list well before now and a page holds few flights (50 on
-  // the free plan, codeshares included), so page on until enough flights from
-  // now on are in, AirLabs has no more, or AIRLABS_MAX_PAGES is reached.
+  // the free plan, codeshares included): see pages.ts.
   const get = async (direction: Direction) => {
     const side = direction === "departures" ? "dep" : "arr";
-    const flights: BoardFlight[] = [];
-    for (let page = 0; page < AIRLABS_MAX_PAGES; page++) {
+    const load = async (page: number) => {
       const params = new URLSearchParams({
         [`${side}_${key}`]: code,
         limit: AIRLABS_LIMIT,
@@ -201,17 +203,19 @@ async function loadAirLabs(icao: string): Promise<Board> {
       });
       const res = await upstream("AirLabs", `${AIRLABS_BASE}/schedules?${params}`);
       const body = await res.json().catch(() => null);
+      // Too far down the list is no reason to lose the board; a used-up key is.
+      if (page > 0 && (body?.error || !res.ok) && res.status !== 429 && !/limit|key/i.test(`${body?.error?.code} ${body?.error?.message}`)) return { flights: [], more: false };
       if (body?.error) throw new Error(`AirLabs ${body.error.code ?? res.status}${body.error.message ? `: ${body.error.message}` : ""}`);
       if (!res.ok) throw new Error(`AirLabs ${res.status}`);
-      flights.push(...parseAirLabs(body, direction, timeZone));
       const items = Array.isArray(body) ? body : Array.isArray(body?.response) ? body.response : [];
       const hasMore = typeof body?.request?.has_more === "boolean" ? body.request.has_more : items.length >= Number(AIRLABS_LIMIT);
-      if (!hasMore || upcoming(flights) >= AIRLABS_MIN_UPCOMING) break;
-    }
-    return since(flights, recent);
+      return { flights: parseAirLabs(body, direction, timeZone), more: hasMore };
+    };
+    const { flights, pages } = await collectAround(load, { now, minUpcoming: AIRLABS_MIN_UPCOMING, maxPages: AIRLABS_MAX_PAGES });
+    return { flights: since(flights, recent), pages };
   };
   const [departures, arrivals] = await Promise.all([get("departures"), get("arrivals")]);
-  return enrich({ departures, arrivals });
+  return { ...(await enrich({ departures: departures.flights, arrivals: arrivals.flights })), pages: { departures: departures.pages, arrivals: arrivals.pages } };
 }
 
 let osToken: { value: string; expires: number } | null = null;
@@ -288,7 +292,7 @@ Deno.serve(async (req) => {
       try {
         const { board, fetchedAt } = await cached(icao, "airlabs", bucket(now, AIRLABS_TTL_MS), AIRLABS_TTL_MS, () => loadAirLabs(icao));
         Object.assign(live, board);
-        Object.assign(sources.airlabs, { ok: true, fetchedAt });
+        Object.assign(sources.airlabs, { ok: true, fetchedAt, pages: board.pages });
       } catch (e) {
         sources.airlabs.error = message(e);
       }

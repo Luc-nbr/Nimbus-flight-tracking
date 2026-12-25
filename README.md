@@ -140,7 +140,7 @@ Design decisions are documented in [docs/design-system.md](docs/design-system.md
    `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, and the tuning values
    `AIRLABS_TTL_MINUTES` (cache time, default 120), `AIRLABS_LIMIT` (results
    per request, default 50, the free plan's maximum), `AIRLABS_MAX_PAGES`
-   (pages per direction per refresh, default 4), `AIRLABS_MIN_UPCOMING` (stop
+   (pages per direction per refresh, default 6; usually 3 or 4 are needed), `AIRLABS_MIN_UPCOMING` (stop
    paging once this many upcoming flights are in, default 20) and
    `AIRPORT_BOARD_TIMEOUT_MS` (time limit per upstream call, default 8000).
 
@@ -300,7 +300,7 @@ psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -f supabase/tests/r
 ```
 
 ```bash
-node --import tsx --test supabase/functions/airport-board/test/normalize.test.ts
+node --import tsx --test supabase/functions/airport-board/test/normalize.test.ts supabase/functions/airport-board/test/pages.test.ts
 ```
 
 ```bash

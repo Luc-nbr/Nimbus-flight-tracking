@@ -138,22 +138,31 @@ Design decisions are documented in [docs/design-system.md](docs/design-system.md
 
    Other secrets the function reads: `AERODATABOX_API_KEY`,
    `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, and the tuning values
-   `AIRLABS_TTL_MINUTES` (cache time, default 120), `AIRLABS_LIMIT` (results
+   `AIRLABS_MONTHLY_LIMIT` (most requests a month, default 950),
+   `AIRLABS_TTL_MINUTES` (the pace of new look-ups per airport, default 120), `AIRLABS_LIMIT` (results
    per request, default 50, the free plan's maximum), `AIRLABS_MAX_PAGES`
    (pages per direction per refresh, default 6; usually 3 or 4 are needed), `AIRLABS_MIN_UPCOMING` (stop
    paging once this many upcoming flights are in, default 20) and
    `AIRPORT_BOARD_TIMEOUT_MS` (time limit per upstream call, default 8000).
 
-   AirLabs' free plan allows 1,000 requests a month. One board refresh costs
-   2 to 2 × `AIRLABS_MAX_PAGES` requests (departures and arrivals), and the
-   cache makes that at most one refresh per airport per `AIRLABS_TTL_MINUTES`.
+   AirLabs' free plan allows 1,000 requests a month. The function never makes
+   more than `AIRLABS_MONTHLY_LIMIT`, spread over the days of the month
+   (`api_credits`). Every flight it gets is kept for good in `seen_flights`, for
+   both airports, and `board_coverage` remembers which hours are known. A board
+   shows the live flights and, for hours not asked about today, what flew then on
+   the same weekday in the last four weeks ("Usual time"). New requests go only to
+   hours that are not known yet, so boards need fewer of them every week.
+   How much is spent: `select * from api_credits;` in the SQL editor.
+
+   These tables come from `20261225200000_seen_flights.sql`. Run that migration
+   before you deploy the function; without it the function makes no AirLabs requests.
 
    ```bash
    npx supabase functions deploy airport-board
    ```
 
-   Results are cached per airport (AeroDataBox 15 min, AirLabs 2 h,
-   OpenSky 6 h), so all pilots share the same calls.
+   Results are cached per airport (AeroDataBox 15 min, OpenSky 6 h;
+   AirLabs as above), so all pilots share the same calls.
 
 ## 2. Build the app
 
@@ -300,7 +309,7 @@ psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -f supabase/tests/r
 ```
 
 ```bash
-node --import tsx --test supabase/functions/airport-board/test/normalize.test.ts supabase/functions/airport-board/test/pages.test.ts
+node --import tsx --test supabase/functions/airport-board/test/normalize.test.ts supabase/functions/airport-board/test/pages.test.ts supabase/functions/airport-board/test/timetable.test.ts
 ```
 
 ```bash

@@ -28,7 +28,12 @@ export interface BoardFlight {
   registration: string | null;
   status: string | null;
   isCargo: boolean;
-  source: "aerodatabox" | "airlabs" | "opensky";
+  /** "timetable": not live, but usual at this hour (see timetable.ts). */
+  source: "aerodatabox" | "airlabs" | "opensky" | "timetable";
+  /** Scheduled time at the other airport. */
+  otherScheduled?: string | null;
+  /** The same as a wall-clock time there, until its time zone is known. */
+  otherLocal?: string | null;
 }
 
 /** AeroDataBox "Z" times look like "2026-11-30 20:05Z"; make them ISO. */
@@ -100,6 +105,38 @@ export function fromOpenSky(f: Any, direction: Direction): BoardFlight {
   };
 }
 
+const zones = new Map<string, Intl.DateTimeFormat | null>();
+/** One formatter per time zone: making them is slow. Null for an unknown zone. */
+function formatter(timeZone: string): Intl.DateTimeFormat | null {
+  let fmt = zones.get(timeZone);
+  if (fmt === undefined) {
+    try {
+      fmt = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hourCycle: "h23",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+    } catch {
+      fmt = null;
+    }
+    zones.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
+/** How far a time zone is ahead of UTC at a moment, in ms; 0 for an unknown zone. */
+export function zoneOffset(t: number, timeZone: string): number {
+  const fmt = formatter(timeZone);
+  if (!fmt) return 0;
+  const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(t / 1000) * 1000;
+}
+
 /**
  * Wall-clock time in an IANA time zone ("2026-11-30 21:05") to ISO UTC.
  * Uses Intl only, so it runs the same in Deno and Node.
@@ -109,29 +146,10 @@ export function localToUtc(local: string | null | undefined, timeZone: string | 
   if (!m || !timeZone) return null;
   const [y, mo, d, h, mi, s] = m.slice(1).map((v) => Number(v ?? 0));
   const wall = Date.UTC(y, mo - 1, d, h, mi, s);
-  let fmt: Intl.DateTimeFormat;
-  try {
-    fmt = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  } catch {
-    return null; // unknown time zone
-  }
-  // Offset of the zone at instant t, in ms (local minus UTC).
-  const offsetAt = (t: number) => {
-    const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
-    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - t;
-  };
+  if (!formatter(timeZone)) return null; // unknown time zone
   // Two passes settle the offset, also right after a DST switch.
-  let t = wall - offsetAt(wall);
-  t = wall - offsetAt(t);
+  let t = wall - zoneOffset(wall, timeZone);
+  t = wall - zoneOffset(t, timeZone);
   return new Date(t).toISOString();
 }
 
@@ -186,6 +204,8 @@ export function fromAirLabs(f: Any, direction: Direction, timeZone: string | nul
     status: airLabsStatus(f, direction),
     isCargo: false,
     source: "airlabs",
+    otherScheduled: airLabsTime(f, `${there}_time`, null),
+    otherLocal: f[`${there}_time`] ?? null,
   };
 }
 

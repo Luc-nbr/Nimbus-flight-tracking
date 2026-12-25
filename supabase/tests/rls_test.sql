@@ -71,6 +71,13 @@ begin
   end;
 
   assert (select count(*) from airport_board_cache) = 0, 'clients can read the airport board cache';
+  assert (select count(*) from seen_flights) + (select count(*) from board_coverage) + (select count(*) from airport_boards) + (select count(*) from api_credits) = 0,
+    'clients can read the server''s flight history';
+  begin
+    perform take_api_credit('airlabs', 1000);
+    assert false, 'clients can spend credits';
+  exception when insufficient_privilege then null;
+  end;
 
   begin
     update flights set user_id = (select luc from ids) where user_id = (select mav from ids);

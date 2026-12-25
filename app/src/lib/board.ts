@@ -24,7 +24,8 @@ export interface BoardFlight {
   registration: string | null;
   status: string | null;
   isCargo: boolean;
-  source: "aerodatabox" | "airlabs" | "opensky";
+  /** "timetable": not live, but usual at this hour from earlier days. */
+  source: "aerodatabox" | "airlabs" | "opensky" | "timetable";
 }
 
 export interface SourceState {
@@ -86,6 +87,7 @@ const STATUS_TONE: Record<string, string> = {
   Diverted: "text-bad",
   CheckIn: "text-text",
   Expected: "text-text",
+  Usual: "text-muted",
 };
 
 export function statusTone(status: string | null): string {
@@ -94,5 +96,6 @@ export function statusTone(status: string | null): string {
 
 export function statusLabel(status: string | null): string {
   if (!status || status === "Unknown") return "Scheduled";
+  if (status === "Usual") return "Usual time";
   return status.replace(/([a-z])([A-Z])/g, "$1 $2");
 }

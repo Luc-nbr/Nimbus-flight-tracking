@@ -6,7 +6,7 @@ import { collectAround } from "../pages.ts";
 
 const NOW = Date.parse("2026-12-25T19:14:00Z");
 const HOUR = 3600_000;
-const search = { now: NOW, minUpcoming: 20, maxPages: 5 };
+const search = { now: NOW, asked: NOW, minUpcoming: 20, maxPages: 5 };
 
 /** An airport's list like AirLabs': by time, 50 a page, two codeshares per real flight. */
 function airport(rows: number, back: number, ahead: number, rate: (x: number) => number = (x) => x) {
@@ -66,7 +66,9 @@ test("nothing left today, an empty list, and a list without times", async () => 
   assert.equal(since(r.flights, new Date(NOW - HOUR)).length, 0);
   assert.ok(over.asked.length <= 5);
   const none = airport(0, HOUR, HOUR);
-  assert.deepEqual(await collectAround(none.load, search), { flights: [], pages: [0] });
+  const e = await collectAround(none.load, search);
+  assert.deepEqual([e.flights, e.pages], [[], [0]]);
+  assert.ok(e.covered[0].to > NOW + 8 * HOUR, "an empty list is a complete one");
   const { flights } = await collectAround(async () => ({ flights: parseAirLabs([{ flight_iata: "X1" }], "departures", null), more: false }), search);
   assert.equal(flights.length, 1);
 });

@@ -13,13 +13,18 @@
 //
 // Results are cached per airport in public.airport_board_cache, so every
 // pilot looking at the same airport shares one upstream call: AeroDataBox
-// for 15 minutes, AirLabs for 2 hours (AIRLABS_TTL_MINUTES), OpenSky for 6 hours.
+// for 15 minutes, OpenSky for 6 hours.
+// AirLabs has few credits. Every flight it gives is kept in public.seen_flights,
+// and the board is filled from there with what usually flies at this hour; a new
+// look-up is made only when it adds something (timetable.ts) and within a
+// monthly limit (AIRLABS_MONTHLY_LIMIT, public.take_api_credit).
 // Every upstream call has a time limit (AIRPORT_BOARD_TIMEOUT_MS), so a slow
 // or unreachable source can never hold the board up. Keys never leave the server.
 
 import tzlookup from "npm:@photostructure/tz-lookup@11.7.0";
 import {
   fromOpenSky,
+  localToUtc,
   parseAeroDataBox,
   parseAirLabs,
   since,
@@ -29,6 +34,7 @@ import {
   type Direction,
 } from "./normalize.ts";
 import { collectAround } from "./pages.ts";
+import { addLive, mergeUsual, nextLookUp, pageFor, toSeen, usualFlights, type Earlier, type Hint, type LookUp, type Span } from "./timetable.ts";
 
 const ADB_BASE = Deno.env.get("AERODATABOX_BASE_URL") ?? "https://aerodatabox.p.rapidapi.com";
 const ADB_HOST = Deno.env.get("AERODATABOX_HOST") ?? "aerodatabox.p.rapidapi.com";
@@ -51,8 +57,12 @@ const TIMEOUT_MS = Number(Deno.env.get("AIRPORT_BOARD_TIMEOUT_MS")) || 8_000;
 const ADB_TTL_MS = 15 * 60_000;
 // AirLabs free plan: 1,000 requests a month, and one refresh costs up to 2 x AIRLABS_MAX_PAGES.
 const AIRLABS_TTL_MS = (Number(Deno.env.get("AIRLABS_TTL_MINUTES")) || 120) * 60_000;
+// Never more requests a month than this: a little under what the free plan allows.
+const AIRLABS_MONTHLY = Number(Deno.env.get("AIRLABS_MONTHLY_LIMIT")) || 950;
 const OSKY_TTL_MS = 6 * 3600_000;
 const EMPTY_TTL_MS = 30 * 60_000;
+/** Per direction: the next hours at the busiest airports. */
+const MAX_FLIGHTS = 300;
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -66,14 +76,20 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const restHeaders = { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}`, "Content-Type": "application/json" };
 
 type SourceName = "aerodatabox" | "airlabs" | "opensky";
+const DIRECTIONS: Direction[] = ["departures", "arrivals"];
+type PerDirection<T> = Record<Direction, T>;
 /** `pages`: which pages of the source's list were read, to see how it searched. */
-type Board = Record<Direction, BoardFlight[]> & { pages?: Record<Direction, number[]> };
+type Board = PerDirection<BoardFlight[]> & { pages?: PerDirection<number[]> };
+/** The payload of public.airport_boards. */
+type LiveBoard = Board & { hint?: PerDirection<Hint | null> };
 interface SourceState {
   configured: boolean;
   ok: boolean;
   fetchedAt: string | null;
   error?: string;
-  pages?: Record<Direction, number[]>;
+  pages?: PerDirection<number[]>;
+  /** Flights on the board that are not live but usual at this hour. */
+  usual?: number;
 }
 
 /**
@@ -133,8 +149,16 @@ async function airportRows(filter: string): Promise<AirportRow[]> {
   return res.ok ? ((await res.json()) as AirportRow[]) : [];
 }
 
-/** Fill in ICAO, name and city of the other airport from public.airports (AirLabs sends codes only). */
-async function enrich(board: Board): Promise<Board> {
+const zoneOf = (r: AirportRow | undefined | null): string | null => {
+  try {
+    return r ? tzlookup(r.latitude, r.longitude) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Fill in ICAO, name, city and time of the other airport from public.airports (AirLabs sends codes and local times only). */
+async function enrich(board: PerDirection<BoardFlight[]>): Promise<PerDirection<BoardFlight[]>> {
   const flights = [...board.departures, ...board.arrivals].filter((f) => f.other);
   const icaos = [...new Set(flights.map((f) => f.other!.icao).filter(Boolean))] as string[];
   const iatas = [...new Set(flights.filter((f) => !f.other!.icao).map((f) => f.other!.iata).filter(Boolean))] as string[];
@@ -147,11 +171,18 @@ async function enrich(board: Board): Promise<Board> {
   for (const r of [...rows].sort((a, b) => (TYPE_RANK[a.type] ?? 9) - (TYPE_RANK[b.type] ?? 9))) {
     if (r.iata_code && !byIata.has(r.iata_code)) byIata.set(r.iata_code, r);
   }
+  const rowOf = (o: BoardAirport) => (o.icao && byIcao.get(o.icao)) || (o.iata && byIata.get(o.iata)) || null;
+  const zones = new Map(rows.map((r) => [r.ident, zoneOf(r)]));
   const fill = (o: BoardAirport): BoardAirport => {
-    const r = (o.icao && byIcao.get(o.icao)) || (o.iata && byIata.get(o.iata)) || null;
+    const r = rowOf(o);
     return r ? { icao: o.icao ?? r.ident, iata: o.iata ?? r.iata_code, name: o.name ?? r.name, city: o.city ?? r.municipality } : o;
   };
-  const map = (l: BoardFlight[]) => l.map((f) => (f.other ? { ...f, other: fill(f.other) } : f));
+  const map = (l: BoardFlight[]) =>
+    l.map(({ otherLocal, ...f }) => {
+      if (!f.other) return f;
+      const r = rowOf(f.other);
+      return { ...f, other: fill(f.other), otherScheduled: f.otherScheduled ?? localToUtc(otherLocal, r && zones.get(r.ident)) };
+    });
   return { departures: map(board.departures), arrivals: map(board.arrivals) };
 }
 
@@ -175,26 +206,37 @@ async function loadAeroDataBox(icao: string): Promise<Board> {
   return parseAeroDataBox(await res.json());
 }
 
-async function loadAirLabs(icao: string): Promise<Board> {
-  const [here] = await airportRows(`ident=eq.${icao}`).catch(() => [] as AirportRow[]);
-  let timeZone: string | null = null;
-  if (here) {
-    try {
-      timeZone = tzlookup(here.latitude, here.longitude);
-    } catch {
-      timeZone = null;
-    }
-  }
+/** A database function; null when it is not there or failed. */
+async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T | null> {
+  const res = await upstream("Database", `${REST}/rpc/${name}`, { method: "POST", headers: restHeaders, body: JSON.stringify(args) }, 4_000).catch(() => null);
+  return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+}
+
+interface Loaded {
+  /** All flights AirLabs gave, also those that have left: they teach us the timetable. */
+  flights: BoardFlight[];
+  covered: Span[];
+  pages: number[];
+  hint: Hint | null;
+}
+
+async function loadAirLabs(icao: string, here: AirportRow | undefined, want: PerDirection<LookUp | null>, old: LiveBoard | null): Promise<PerDirection<Loaded | null>> {
+  const timeZone = zoneOf(here);
   // AirLabs knows most airports by IATA code; fall back to ICAO.
   const key = here?.iata_code ? "iata" : "icao";
   const code = here?.iata_code ?? icao;
   const now = Date.now();
-  const recent = new Date(now - 60 * 60_000); // same look-back as AeroDataBox
   // AirLabs starts its list well before now and a page holds few flights (50 on
   // the free plan, codeshares included): see pages.ts.
-  const get = async (direction: Direction) => {
+  const get = async (direction: Direction): Promise<Loaded | null> => {
+    const wanted = want[direction];
+    if (!wanted) return null;
+    // An airport nobody looked at before goes first when credits run low.
+    const limit = wanted.reason === "first" ? AIRLABS_MONTHLY : Math.floor(AIRLABS_MONTHLY * 0.85);
     const side = direction === "departures" ? "dep" : "arr";
     const load = async (page: number) => {
+      // Without an answer from the database: no request, so the limit always holds.
+      if ((await rpc<boolean>("take_api_credit", { p_source: "airlabs", p_limit: limit })) !== true) return null;
       const params = new URLSearchParams({
         [`${side}_${key}`]: code,
         limit: AIRLABS_LIMIT,
@@ -205,17 +247,103 @@ async function loadAirLabs(icao: string): Promise<Board> {
       const body = await res.json().catch(() => null);
       // Too far down the list is no reason to lose the board; a used-up key is.
       if (page > 0 && (body?.error || !res.ok) && res.status !== 429 && !/limit|key/i.test(`${body?.error?.code} ${body?.error?.message}`)) return { flights: [], more: false };
+      if (/month|quota|payment|plan/i.test(`${body?.error?.code} ${body?.error?.message}`)) await rpc("block_api_credits", { p_source: "airlabs" });
       if (body?.error) throw new Error(`AirLabs ${body.error.code ?? res.status}${body.error.message ? `: ${body.error.message}` : ""}`);
       if (!res.ok) throw new Error(`AirLabs ${res.status}`);
       const items = Array.isArray(body) ? body : Array.isArray(body?.response) ? body.response : [];
       const hasMore = typeof body?.request?.has_more === "boolean" ? body.request.has_more : items.length >= Number(AIRLABS_LIMIT);
       return { flights: parseAirLabs(body, direction, timeZone), more: hasMore };
     };
-    const { flights, pages } = await collectAround(load, { now, minUpcoming: AIRLABS_MIN_UPCOMING, maxPages: AIRLABS_MAX_PAGES });
-    return { flights: since(flights, recent), pages };
+    const lead = wanted.at - now;
+    const found = await collectAround(load, { now: wanted.at, asked: now, minUpcoming: AIRLABS_MIN_UPCOMING, maxPages: AIRLABS_MAX_PAGES, startPage: pageFor(old?.hint?.[direction], lead) });
+    if (!found.pages.length) throw new Error("Live look-ups are used up for today");
+    return { ...found, hint: found.start === null ? (old?.hint?.[direction] ?? null) : { page: found.start, lead, length: found.length } };
   };
-  const [departures, arrivals] = await Promise.all([get("departures"), get("arrivals")]);
-  return { ...(await enrich({ departures: departures.flights, arrivals: arrivals.flights })), pages: { departures: departures.pages, arrivals: arrivals.pages } };
+  const results = await Promise.allSettled(DIRECTIONS.map(get));
+  const failed = results.find((r) => r.status === "rejected");
+  const [departures, arrivals] = results.map((r) => (r.status === "fulfilled" ? r.value : null));
+  // One half failed: keep the other, it is paid for.
+  if (failed && !departures && !arrivals) throw failed.reason;
+  const full = await enrich({ departures: departures?.flights ?? [], arrivals: arrivals?.flights ?? [] });
+  return { departures: departures && { ...departures, flights: full.departures }, arrivals: arrivals && { ...arrivals, flights: full.arrivals } };
+}
+
+/** public.seen_around: earlier days at this hour, and which hours we know. */
+type Seen = PerDirection<Earlier[]> & { coverage: { direction: Direction; from: number; to: number }[] };
+const SEEN_MS = 30 * 60_000;
+/** Kept in memory for half an hour: apps ask for the same board every few minutes. */
+const seenCache = new Map<string, { at: number; seen: Promise<Seen | null> }>();
+function seenFlights(icao: string, from: number, to: number): Promise<Seen | null> {
+  const kept = seenCache.get(icao);
+  if (kept && Date.now() - kept.at < SEEN_MS) return kept.seen;
+  if (seenCache.size > 40) seenCache.clear();
+  const seen = rpc<Seen>("seen_around", { p_icao: icao, p_from: new Date(from).toISOString(), p_to: new Date(to + SEEN_MS).toISOString() });
+  seenCache.set(icao, { at: Date.now(), seen });
+  void seen.then((s) => s ?? seenCache.delete(icao));
+  return seen;
+}
+
+async function save(table: string, body: unknown) {
+  const res = await upstream("Database", `${REST}/${table}`, { method: "POST", headers: { ...restHeaders, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(body) }, 6_000).catch(() => null);
+  if (!res?.ok) console.error(`Saving to ${table} failed: ${res?.status ?? "unreachable"}`);
+}
+
+/**
+ * The AirLabs board: the last look-up, filled up with the usual flights, and a
+ * new look-up only when that adds something and there are credits for it.
+ */
+async function airLabsBoard(icao: string, state: SourceState): Promise<Board> {
+  const now = Date.now();
+  const from = now - 3600_000; // same look-back as AeroDataBox
+  const to = now + 12 * 3600_000;
+  const [stored, [here], seen] = await Promise.all([
+    upstream("Database", `${REST}/airport_boards?select=payload,fetched_at&icao=eq.${icao}`, { headers: restHeaders }, 4_000)
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => []) as Promise<{ payload: LiveBoard | null; fetched_at: string | null }[]>,
+    airportRows(`ident=eq.${icao}`).catch(() => [] as AirportRow[]),
+    seenFlights(icao, from, to),
+  ]);
+  if (!seen) throw new Error("The database is not ready: run the seen_flights migration");
+  const each = <T>(get: (d: Direction) => T) => ({ departures: get("departures"), arrivals: get("arrivals") });
+  const covered = each((d) => seen.coverage.filter((c) => c.direction === d).map((c): Span => ({ from: c.from * 1000, to: c.to * 1000 })));
+  const usual = each((d) => usualFlights(d, seen[d], covered[d], zoneOf(here), from, to));
+  let live = stored[0]?.payload ?? null;
+  let fetchedAt = live ? stored[0].fetched_at : null;
+  const recent = (l: BoardFlight[]) => since(l, new Date(from));
+  const want = each((d) => nextLookUp({ now, fetchedAt: fetchedAt ? Date.parse(fetchedAt) : null, covered: covered[d], ttl: AIRLABS_TTL_MS }));
+  // False: somebody else looks this airport up right now, or it just failed.
+  if ((want.departures || want.arrivals) && (await rpc<boolean>("claim_airport_board", { p_icao: icao }))) {
+    try {
+      const fresh = await loadAirLabs(icao, here, want, live);
+      const old = live;
+      live = {
+        ...each((d) => recent(addLive(old?.[d] ?? [], fresh[d]?.flights ?? [], fresh[d]?.covered ?? []))),
+        pages: each((d) => fresh[d]?.pages ?? []),
+        hint: each((d) => fresh[d]?.hint ?? old?.hint?.[d] ?? null),
+      };
+      fetchedAt = new Date().toISOString();
+      const spans = DIRECTIONS.flatMap((d) => (fresh[d]?.covered ?? []).map((s) => ({ direction: d, ...s })));
+      for (const s of spans) {
+        covered[s.direction].push(s);
+        seen.coverage.push({ direction: s.direction, from: s.from / 1000, to: s.to / 1000 }); // also for the next half hour
+      }
+      const rows = DIRECTIONS.flatMap((d) => toSeen(icao, d, fresh[d]?.flights ?? []));
+      const unique = [...new Map(rows.map((r) => [`${r.number} ${r.dep_icao} ${r.arr_icao} ${r.day}`, r])).values()];
+      const stamped = unique.map((r) => ({ ...r, seen_at: fetchedAt }));
+      await Promise.all([
+        stamped.length ? save("seen_flights", stamped) : null,
+        spans.length ? save("board_coverage", spans.map((s) => ({ icao, direction: s.direction, from_at: new Date(s.from).toISOString(), to_at: new Date(s.to).toISOString() }))) : null,
+        save("airport_boards", { icao, fetched_at: fetchedAt, payload: live }),
+      ]);
+    } catch (e) {
+      state.error = message(e); // and show what we know
+    }
+  }
+  const result = each((d) => tidy(mergeUsual(recent(live?.[d] ?? []), covered[d], usual[d])).slice(0, MAX_FLIGHTS));
+  const added = DIRECTIONS.flatMap((d) => result[d]).filter((f) => f.source === "timetable").length;
+  Object.assign(state, { ok: Boolean(fetchedAt), fetchedAt, pages: live?.pages, usual: added });
+  // The usual flights know the other airport's code only.
+  return added ? await enrich(result) : result;
 }
 
 let osToken: { value: string; expires: number } | null = null;
@@ -290,9 +418,7 @@ Deno.serve(async (req) => {
     // AirLabs only when AeroDataBox is missing or failed, to save its quota.
     if (sources.airlabs.configured) {
       try {
-        const { board, fetchedAt } = await cached(icao, "airlabs", bucket(now, AIRLABS_TTL_MS), AIRLABS_TTL_MS, () => loadAirLabs(icao));
-        Object.assign(live, board);
-        Object.assign(sources.airlabs, { ok: true, fetchedAt, pages: board.pages });
+        Object.assign(live, await airLabsBoard(icao, sources.airlabs));
       } catch (e) {
         sources.airlabs.error = message(e);
       }

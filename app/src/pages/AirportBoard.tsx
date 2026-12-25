@@ -909,7 +909,9 @@ export function AirportBoard() {
                 ? "Live schedules need an AirLabs or AeroDataBox key on the server (see README)."
                 : tab === "yesterday"
                   ? "No flights recorded here yesterday."
-                  : "Nothing scheduled in the coming hours."}
+                  : board && !board.sources.aerodatabox.ok && !board.sources.airlabs?.ok && board.sources.airlabs?.error
+                    ? `No live schedule right now. ${board.sources.airlabs.error}.`
+                    : "Nothing scheduled in the coming hours."}
             </Empty>
           ) : (
             <>
@@ -951,7 +953,10 @@ export function AirportBoard() {
                 {board?.sources.opensky.configured && (
                   <SourceNote name="Flown yesterday · OpenSky" state={board?.sources.opensky} configuredHint="not configured" />
                 )}
-                <p className="pt-1 text-micro text-muted">Times in UTC. Real-world data; your sim may differ.</p>
+                <p className="pt-1 text-micro text-muted">
+                  {rawList.some((f) => f.source === "timetable") && "“Usual time”: flies at this hour on earlier days, not checked live today. "}
+                  Times in UTC. Real-world data; your sim may differ.
+                </p>
               </>
             )}
           </div>}

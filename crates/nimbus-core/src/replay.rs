@@ -106,6 +106,7 @@ impl Sim {
                 strobe: Some(self.strobe),
                 seatbelt_sign: Some(self.seatbelt),
                 door_open: Some(self.door_open),
+                local_time_s: None,
             },
         });
         self.g = 1.0;
@@ -356,7 +357,7 @@ pub async fn run_route(dep: Airport, arr: Airport, speed: f64, tx: mpsc::Sender<
     let _ = tx
         .send(SimMessage::Aircraft {
             sim,
-            info: AircraftInfo { title: "Kronos Flight Demo A320neo".into(), icao: Some("A20N".into()), callsign: Some("KRF204".into()) },
+            info: AircraftInfo { title: "Kronos Flight Demo A320neo".into(), icao: Some("A20N".into()), callsign: Some("KRF204".into()), ..Default::default() },
         })
         .await;
 

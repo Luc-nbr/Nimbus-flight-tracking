@@ -292,3 +292,63 @@ export function pickTuning(fx: Partial<Tuning>): Partial<Tuning> {
   for (const k of TUNING_KEYS) if (fx[k] !== undefined) out[k] = clone(fx[k]);
   return out as Partial<Tuning>;
 }
+
+/** A number within a range, or `or` when it is none. */
+export const within = (v: unknown, min: number, max: number, or: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : or);
+/** An object, or an empty one. */
+export const record = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/** The ranges of the PA controls; a shared profile stays within them. */
+const TUNING_RANGES: Partial<Record<keyof Tuning, [number, number]>> = {
+  drive: [0, 1],
+  output: [-12, 12],
+  engineBoost: [0, 12],
+  speakers: [0, 1],
+  spread: [0.3, 3],
+  speakerTone: [1000, 8000],
+  reverb: [0, 1],
+  roomSize: [0, 1],
+  roomDamping: [1500, 12000],
+  hiss: [0, 1],
+  hissTone: [800, 8000],
+  hum: [0, 1],
+  click: [0, 1],
+};
+
+/** Tuning from another pilot, on top of `base`: only known values, within the ranges of the controls. */
+export function cleanTuning(input: unknown, base: Tuning): Tuning {
+  const x = record(input);
+  const out = clone(pickTuning(base)) as Tuning & Record<string, unknown>;
+  for (const k of TUNING_KEYS) {
+    const r = TUNING_RANGES[k];
+    if (r) out[k] = within(x[k], r[0], r[1], base[k] as number) as never;
+  }
+  const c = record(x.comp);
+  out.comp = {
+    threshold: within(c.threshold, -50, 0, base.comp.threshold),
+    ratio: within(c.ratio, 1, 20, base.comp.ratio),
+    attack: within(c.attack, 0.5, 100, base.comp.attack),
+    release: within(c.release, 20, 1000, base.comp.release),
+  };
+  const eq = record(x.eq);
+  const pass = (v: unknown, b: Eq["hpf"]): Eq["hpf"] => {
+    const p = record(v);
+    return { on: typeof p.on === "boolean" ? p.on : b.on, freq: within(p.freq, 20, 20000, b.freq), slope: ([12, 24, 36, 48] as const).find((s) => s === p.slope) ?? b.slope };
+  };
+  const bands = Array.isArray(eq.bands) ? eq.bands : [];
+  out.eq = {
+    hpf: pass(eq.hpf, base.eq.hpf),
+    lpf: pass(eq.lpf, base.eq.lpf),
+    bands: base.eq.bands.map((b, i) => {
+      const v = record(bands[i]);
+      return {
+        on: typeof v.on === "boolean" ? v.on : b.on,
+        type: (["peaking", "lowshelf", "highshelf", "notch"] as const).find((t) => t === v.type) ?? b.type,
+        freq: within(v.freq, 20, 20000, b.freq),
+        gain: within(v.gain, -24, 24, b.gain),
+        q: within(v.q, 0.1, 18, b.q),
+      };
+    }),
+  };
+  return out;
+}

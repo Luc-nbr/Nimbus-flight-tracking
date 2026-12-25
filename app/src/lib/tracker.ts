@@ -33,6 +33,8 @@ export interface CabinState {
   strobe: boolean | null;
   seatbeltSign: boolean | null;
   doorOpen: boolean | null;
+  /** Local time at the aircraft in the simulator, seconds after midnight. */
+  localTimeS?: number | null;
 }
 
 export interface FlightSummary {
@@ -176,7 +178,7 @@ export interface CurrentFlight {
 export interface TrackerStatus {
   sim: "msfs" | "xplane" | "replay" | null;
   simDescription: string | null;
-  aircraft: { title: string; icao: string | null; callsign: string | null } | null;
+  aircraft: { title: string; icao: string | null; callsign: string | null; airline?: string | null; livery?: string | null } | null;
   sample: SimSample | null;
   flight: CurrentFlight | null;
   lastFlight: CurrentFlight | null;

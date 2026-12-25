@@ -5,18 +5,17 @@ import { askConfirm } from "../../components/ConfirmDialog";
 import { Button } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import { timeAgo } from "../../lib/format";
-import { PHASES } from "../../lib/omroep/phases";
+import { PHASES, phaseSounds } from "../../lib/omroep/phases";
 import { LANGUAGES, addShared, listShared, shareSound, sharedBytes, unshare, type SharedSound, type ShareSort } from "../../lib/omroep/share";
-import { engine, notify, stopAll, type OmroepConfig } from "../../lib/omroep/store";
-import { Group } from "../settings/controls";
+import { notify, type OmroepConfig } from "../../lib/omroep/store";
+import { Group, Segmented } from "../settings/controls";
 import { PlayIcon, StopIcon, TrashIcon, UploadIcon, fmtDuration, smallSelect } from "./controls";
+import { SharedProfiles } from "./SharedProfiles";
+import { usePreview } from "./usePreview";
 
 const phaseName = (id: string | null) => (id ? (PHASES.find((p) => p.id === id)?.name ?? id) : null);
 const langName = (id: string | null) => (id ? (LANGUAGES.find((l) => l[0] === id)?.[1] ?? id) : null);
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-// One preview at a time.
-let preview: { id: string; stop: () => void } | null = null;
 
 /** Share a sound from your library. */
 function ShareForm({ c, userId, onDone }: { c: OmroepConfig; userId: string; onDone: () => void }) {
@@ -32,7 +31,7 @@ function ShareForm({ c, userId, onDone }: { c: OmroepConfig; userId: string; onD
     const s = c.sounds.find((x) => x.id === id);
     if (s && !title) setTitle(s.name);
     // The phase it plays at in your own PA, as a first guess.
-    const used = PHASES.find((p) => c.phases[p.id]?.sounds.includes(id));
+    const used = PHASES.find((p) => c.phases[p.id] && phaseSounds(c.phases[p.id]).includes(id));
     if (used && !phase) setPhase(used.id);
   };
   const go = async () => {
@@ -105,8 +104,27 @@ function ShareForm({ c, userId, onDone }: { c: OmroepConfig; userId: string; onD
   );
 }
 
-/** Find other pilots' announcements and share your own. */
+/** What other pilots share: complete profiles, and single announcements. */
 export function Shared({ c }: { c: OmroepConfig }) {
+  const [kind, setKind] = useState<"profiles" | "sounds">("profiles");
+  return (
+    <>
+      <Segmented<"profiles" | "sounds">
+        label="Shared"
+        value={kind}
+        options={[
+          ["profiles", "Complete profiles"],
+          ["sounds", "Single announcements"],
+        ]}
+        onChange={setKind}
+      />
+      {kind === "profiles" ? <SharedProfiles c={c} /> : <SharedSounds c={c} />}
+    </>
+  );
+}
+
+/** Find other pilots' announcements and share your own. */
+function SharedSounds({ c }: { c: OmroepConfig }) {
   const { session } = useAuth();
   const me = session?.user.id;
   const qc = useQueryClient();
@@ -115,7 +133,7 @@ export function Shared({ c }: { c: OmroepConfig }) {
   const [language, setLanguage] = useState("");
   const [sort, setSort] = useState<ShareSort>("popular");
   const [mineOnly, setMineOnly] = useState(false);
-  const [playing, setPlaying] = useState<string | null>(null);
+  const [playing, listen] = usePreview();
   const [busy, setBusy] = useState<string | null>(null);
   const [target, setTarget] = useState<Record<string, string>>({});
   const [sharing, setSharing] = useState(false);
@@ -128,31 +146,6 @@ export function Shared({ c }: { c: OmroepConfig }) {
   const refresh = () => void qc.invalidateQueries({ queryKey: ["shared-sounds"] });
   // Already in your library: by title (a sound you added keeps its title).
   const have = new Set(c.sounds.map((s) => s.name));
-
-  const listen = async (s: SharedSound) => {
-    if (preview?.id === s.id) {
-      preview.stop();
-      preview = null;
-      setPlaying(null);
-      return;
-    }
-    preview?.stop();
-    stopAll();
-    setPlaying(s.id);
-    try {
-      const pa = engine();
-      pa.resume();
-      const buf = await pa.ctx.decodeAudioData((await sharedBytes(s)).slice().buffer);
-      const p = pa.playBuffer(buf, { dry: true });
-      preview = { id: s.id, stop: () => p.stop() };
-      await p;
-    } catch (e) {
-      notify(`Cannot play: ${errText(e)}`, true);
-    } finally {
-      if (preview?.id === s.id) preview = null;
-      setPlaying((x) => (x === s.id ? null : x));
-    }
-  };
 
   const add = async (s: SharedSound) => {
     setBusy(s.id);
@@ -246,7 +239,7 @@ export function Shared({ c }: { c: OmroepConfig }) {
             return (
               <div key={s.id} className="flex items-start gap-3 py-2.5">
                 <button
-                  onClick={() => void listen(s)}
+                  onClick={() => void listen(s.id, () => sharedBytes(s))}
                   className="icon-pop mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-panel-3 text-text hover:bg-panel-2"
                   aria-label={playing === s.id ? `Stop ${s.title}` : `Listen to ${s.title}`}
                   title={playing === s.id ? "Stop" : "Listen (without the PA effect)"}

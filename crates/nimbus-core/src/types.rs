@@ -49,6 +49,8 @@ pub struct CabinState {
     pub seatbelt_sign: Option<bool>,
     /// The main cabin door is open.
     pub door_open: Option<bool>,
+    /// Local time of day at the aircraft in the simulator, in seconds after midnight.
+    pub local_time_s: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -65,6 +67,12 @@ pub struct AircraftInfo {
     pub title: String,
     pub icao: Option<String>,
     pub callsign: Option<String>,
+    /// The airline as the simulator names it ("ATC AIRLINE", MSFS), like "TRANSAVIA".
+    #[serde(default)]
+    pub airline: Option<String>,
+    /// The livery, when it is not part of the title (MSFS 2024).
+    #[serde(default)]
+    pub livery: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

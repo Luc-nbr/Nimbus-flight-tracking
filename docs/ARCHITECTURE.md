@@ -143,7 +143,7 @@ Deze staan in de app-datamap `%APPDATA%\app.nimbus.tracker\`:
 | `printer.json` | Printerinstellingen en bonstijl |
 | `app.json` | Shell: sluiten naar tray, starten met Windows |
 | `logs/kronos-flight.log` (+ `.old`) | Logbestand |
-| `omroep/config.json`, `omroep/sounds/` | Cabin PA: omroepen, geluiden, PA-klank, joystickknoppen. Bij de eerste start overgenomen uit de losse Omroep-app (`nl.omroep.cabinpa`) |
+| `omroep/config.json`, `omroep/sounds/` | Cabin PA: omroepen (ook per dagdeel), profielen per maatschappij en toestel, geluiden, PA-klank, joystickknoppen. `phases` en `fx` zijn die van het actieve profiel. Bij de eerste start overgenomen uit de losse Omroep-app (`nl.omroep.cabinpa`) |
 | logo-map van de printer | Eigen logo's van luchtvaartmaatschappijen voor de bonnen |
 
 ## Engine: `crates/nimbus-core`

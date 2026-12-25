@@ -22,6 +22,9 @@ const DEF_TRAFFIC: u32 = 3;
 const DEF_CABIN: u32 = 4;
 const DEF_SEATBELT: u32 = 5;
 const DEF_DOOR: u32 = 6;
+const DEF_CLOCK: u32 = 7;
+const DEF_AIRLINE: u32 = 8;
+const DEF_LIVERY: u32 = 9;
 const REQ_MAIN: u32 = 0;
 const REQ_AIRCRAFT: u32 = 1;
 const REQ_TOUCHDOWN: u32 = 2;
@@ -29,6 +32,9 @@ const REQ_TRAFFIC: u32 = 3;
 const REQ_CABIN: u32 = 4;
 const REQ_SEATBELT: u32 = 5;
 const REQ_DOOR: u32 = 6;
+const REQ_CLOCK: u32 = 7;
+const REQ_AIRLINE: u32 = 8;
+const REQ_LIVERY: u32 = 9;
 /// Radius for other aircraft around the user (about 80 nm).
 const TRAFFIC_RADIUS_M: u32 = 150_000;
 const EVENT_PAUSE: u32 = 0;
@@ -81,6 +87,7 @@ pub fn parse_atc_model(raw: &str) -> Option<String> {
 struct Session {
     paused: bool,
     cabin: CabinState,
+    aircraft: AircraftInfo,
     last_on_ground: Option<bool>,
     touchdown_wanted: Option<Instant>,
     last_touchdown_value: Option<f64>,
@@ -141,8 +148,15 @@ async fn setup(w: &mut (impl AsyncWrite + Unpin), send_id: &mut u32) -> std::io:
     }
     packets.push(p::add_to_data_definition(DEF_SEATBELT, "CABIN SEATBELTS ALERT SWITCH", Some("bool"), DataType::Int32, next()));
     packets.push(p::add_to_data_definition(DEF_DOOR, "EXIT OPEN:0", Some("percent"), DataType::Float64, next()));
-    for (req, def) in [(REQ_CABIN, DEF_CABIN), (REQ_SEATBELT, DEF_SEATBELT), (REQ_DOOR, DEF_DOOR)] {
+    packets.push(p::add_to_data_definition(DEF_CLOCK, "LOCAL TIME", Some("seconds"), DataType::Float64, next()));
+    for (req, def) in [(REQ_CABIN, DEF_CABIN), (REQ_SEATBELT, DEF_SEATBELT), (REQ_DOOR, DEF_DOOR), (REQ_CLOCK, DEF_CLOCK)] {
         packets.push(p::request_data_on_sim_object(req, def, p::OBJECT_ID_USER, Period::Second, 0, 0, 0, 0, next()));
+    }
+    // Airline and livery (the livery only exists in MSFS 2024), for the cabin PA profile.
+    packets.push(p::add_to_data_definition(DEF_AIRLINE, "ATC AIRLINE", None, DataType::String64, next()));
+    packets.push(p::add_to_data_definition(DEF_LIVERY, "LIVERY NAME", None, DataType::String256, next()));
+    for (req, def) in [(REQ_AIRLINE, DEF_AIRLINE), (REQ_LIVERY, DEF_LIVERY)] {
+        packets.push(p::request_data_on_sim_object(req, def, p::OBJECT_ID_USER, Period::Second, p::DATA_REQUEST_FLAG_CHANGED, 0, 0, 0, next()));
     }
     // Other aircraft (AI, SayIntentions, multiplayer), requested every few seconds.
     let traffic: [(&str, Option<&str>, DataType); 8] = [
@@ -207,6 +221,16 @@ pub fn parse_main(data: &[u8], time: i64, paused: bool) -> SimSample {
     s
 }
 
+/// A text value, None when empty.
+fn text(data: &[u8], len: usize) -> Option<String> {
+    Some(Reader::new(data).string(len).trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Seconds after midnight, None when the simulator sends something else.
+fn day_seconds(v: f64) -> Option<f64> {
+    (0.0..=86_400.0).contains(&v).then_some(v)
+}
+
 /// Parse the cabin block (same order as the DEF_CABIN definition) into `cabin`.
 pub fn parse_cabin(data: &[u8], cabin: &mut CabinState) {
     let mut r = Reader::new(data);
@@ -224,7 +248,7 @@ async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &Can
     let mut send_id = 1u32;
     wr.write_all(&p::open("Kronos Flight Tracker", 0)).await?;
 
-    let mut st = Session { paused: false, cabin: CabinState::default(), last_on_ground: None, touchdown_wanted: None, last_touchdown_value: None, pending_touchdown: None };
+    let mut st = Session { paused: false, cabin: CabinState::default(), aircraft: AircraftInfo::default(), last_on_ground: None, touchdown_wanted: None, last_touchdown_value: None, pending_touchdown: None };
     let open_deadline = tokio::time::sleep(Duration::from_secs(10));
     tokio::pin!(open_deadline);
     let mut traffic_tick = tokio::time::interval(Duration::from_secs(4));
@@ -289,12 +313,22 @@ async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &Can
                 REQ_CABIN => parse_cabin(&data, &mut st.cabin),
                 REQ_SEATBELT => st.cabin.seatbelt_sign = Some(Reader::new(&data).i32() == 1),
                 REQ_DOOR => st.cabin.door_open = Some(Reader::new(&data).f64() > 5.0),
-                REQ_AIRCRAFT => {
-                    let mut r = Reader::new(&data);
-                    let title = r.string(256).trim().to_string();
-                    let icao = parse_atc_model(&r.string(32));
-                    let callsign = Some(r.string(32).trim().to_string()).filter(|s| !s.is_empty());
-                    let _ = tx.send(SimMessage::Aircraft { sim, info: AircraftInfo { title, icao, callsign } }).await;
+                REQ_CLOCK => st.cabin.local_time_s = day_seconds(Reader::new(&data).f64()),
+                REQ_AIRCRAFT | REQ_AIRLINE | REQ_LIVERY => {
+                    match request_id {
+                        REQ_AIRLINE => st.aircraft.airline = text(&data, 64),
+                        REQ_LIVERY => st.aircraft.livery = text(&data, 256),
+                        _ => {
+                            let mut r = Reader::new(&data);
+                            st.aircraft.title = r.string(256).trim().to_string();
+                            st.aircraft.icao = parse_atc_model(&r.string(32));
+                            st.aircraft.callsign = Some(r.string(32).trim().to_string()).filter(|s| !s.is_empty());
+                        }
+                    }
+                    // Airline or livery may arrive before the aircraft itself.
+                    if !st.aircraft.title.is_empty() {
+                        let _ = tx.send(SimMessage::Aircraft { sim, info: st.aircraft.clone() }).await;
+                    }
                 }
                 REQ_TOUCHDOWN => {
                     let mut r = Reader::new(&data);
@@ -377,5 +411,16 @@ mod tests {
         assert_eq!(c.indicated_altitude_ft, Some(10_120.0));
         assert_eq!((c.pushback, c.gear_down, c.strobe), (Some(false), Some(true), Some(false)));
         assert_eq!(c.seatbelt_sign, None);
+    }
+
+    #[test]
+    fn airline_and_clock_parsing() {
+        let mut data = b"TRANSAVIA".to_vec();
+        data.resize(64, 0);
+        assert_eq!(text(&data, 64).as_deref(), Some("TRANSAVIA"));
+        assert_eq!(text(&[0u8; 64], 64), None);
+        assert_eq!(day_seconds(52_200.0), Some(52_200.0));
+        assert_eq!(day_seconds(-1.0), None);
+        assert_eq!(day_seconds(f64::NAN), None);
     }
 }

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../components/ui";
 import { CHIMES } from "../lib/omroep/engine";
-import { CABIN_PHASE_LABEL, PHASES, PHASE_GROUPS, type PhaseDef, type PlayMode } from "../lib/omroep/phases";
+import { CABIN_PHASE_LABEL, PHASES, PHASE_GROUPS, byTime, phaseReady, phaseSounds, type PhaseDef, type PlayMode } from "../lib/omroep/phases";
 import { PRESETS } from "../lib/omroep/presets";
 import {
   ALLOWED_EXT,
   BIND_ACTIONS,
+  activeProfile,
   bindingText,
   clearBinding,
   deleteSound,
@@ -23,6 +24,7 @@ import {
   renameSound,
   resetFlight,
   saveTake,
+  setAuto,
   setInputDevice,
   setOutputDevice,
   startBindCapture,
@@ -46,8 +48,10 @@ import { Check, FolderIcon, MicIcon, PlayIcon, ReplayIcon, Slider, SlidersIcon, 
 import { drawMini } from "./omroep/eqDraw";
 import { EqDialog } from "./omroep/EqDialog";
 import { PresetBar } from "./omroep/PresetBar";
+import { ProfileBar } from "./omroep/Profiles";
 import { Shared } from "./omroep/Shared";
 import { Studio } from "./omroep/Studio";
+import { TimeSounds } from "./omroep/TimeSounds";
 
 const TABS = [
   ["announcements", "Announcements"],
@@ -154,12 +158,12 @@ export function Omroep() {
           <div className="mx-auto my-10 h-0.5 w-24 animate-pulse rounded-full bg-accent" />
         ) : (
           <div className="space-y-5 pb-2">
-            {tab === "announcements" && <Announcements st={st} c={c} goLibrary={() => setTab("library")} />}
+            {tab === "announcements" && <Announcements st={st} c={c} goLibrary={() => setTab("library")} goShared={() => setTab("shared")} />}
             {tab === "library" && <Library c={c} />}
             {tab === "record" && <Record st={st} c={c} />}
             {tab === "studio" && <Studio c={c} />}
             {tab === "shared" && <Shared c={c} />}
-            {tab === "sound" && <Sound c={c} openEq={() => setEqOpen(true)} />}
+            {tab === "sound" && <Sound st={st} c={c} openEq={() => setEqOpen(true)} />}
             {tab === "joystick" && <Joystick st={st} c={c} />}
             {tab === "log" && <Log st={st} />}
           </div>
@@ -172,13 +176,14 @@ export function Omroep() {
 
 // ------------------------------------------------------------------ announcements
 
-function Announcements({ st, c, goLibrary }: { st: OmroepState; c: OmroepConfig; goLibrary: () => void }) {
+function Announcements({ st, c, goLibrary, goShared }: { st: OmroepState; c: OmroepConfig; goLibrary: () => void; goShared: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <>
+      <ProfileBar st={st} c={c} onShare={goShared} />
       {c.sounds.length === 0 && (
         <div className="tile flex flex-wrap items-center justify-between gap-3 p-4">
-          <p className="text-[12.5px] text-muted">Add or record a few announcements first, then choose which one plays at each moment.</p>
+          <p className="text-[12.5px] text-muted">Add or record a few announcements first, then choose which one plays at each moment. Or load a complete profile another pilot shared.</p>
           <Button variant="secondary" onClick={goLibrary}>
             Add sounds
           </Button>
@@ -211,10 +216,10 @@ function PhaseRow({ def, st, c, open, onToggle }: { def: PhaseDef; st: OmroepSta
             {playing ? <StatusPill tone="accent">Playing</StatusPill> : fired ? <StatusPill tone="muted">Done</StatusPill> : null}
           </div>
           <div className="mt-0.5 truncate text-[11.5px] text-muted">
-            {names.length ? `${names.length > 1 ? `${names.length} sounds · ${modeLabel(pc.mode)}` : names[0]}${pc.delay ? ` · after ${pc.delay} s` : ""}` : "No sound yet"} · {def.trigger}
+            {byTime(pc) ? `Morning, afternoon and evening${pc.delay ? ` · after ${pc.delay} s` : ""}` : names.length ? `${names.length > 1 ? `${names.length} sounds · ${modeLabel(pc.mode)}` : names[0]}${pc.delay ? ` · after ${pc.delay} s` : ""}` : "No sound yet"} · {def.trigger}
           </div>
         </button>
-        <button className={iconBtn} disabled={!pc.sounds.length} onClick={() => triggerPhase(def.id, { manual: true })} aria-label={`Play ${def.name}`} title="Play now">
+        <button className={iconBtn} disabled={!phaseReady(pc)} onClick={() => triggerPhase(def.id, { manual: true })} aria-label={`Play ${def.name}`} title="Play now">
           <PlayIcon size={14} />
         </button>
         <Toggle checked={pc.enabled} onChange={(v) => updatePhase(def.id, { enabled: v })} label={`${def.name} on`} />
@@ -245,6 +250,7 @@ function PhaseRow({ def, st, c, open, onToggle }: { def: PhaseDef; st: OmroepSta
             )}
             {c.sounds.length === 0 && <span className="text-[12px] text-muted">The library is empty.</span>}
           </div>
+          <TimeSounds def={def} c={c} />
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             {pc.sounds.length > 1 && (
               <Segmented<PlayMode>
@@ -288,7 +294,11 @@ function Library({ c }: { c: OmroepConfig }) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
-  const used = (id: string) => PHASES.filter((p) => c.phases[p.id].sounds.includes(id)).map((p) => p.name);
+  const used = (id: string) => [
+    ...PHASES.filter((p) => phaseSounds(c.phases[p.id]).includes(id)).map((p) => p.name),
+    // Used by a profile that is not on now.
+    ...c.profiles.filter((p) => p.id !== c.active && Object.values(p.phases).some((pc) => phaseSounds(pc).includes(id))).map((p) => `profile “${p.name}”`),
+  ];
   return (
     <>
       <div
@@ -548,17 +558,28 @@ export function AudioDevicesGroup({ c }: { c: OmroepConfig }) {
   );
 }
 
-function Sound({ c, openEq }: { c: OmroepConfig; openEq: () => void }) {
+function Sound({ st, c, openEq }: { st: OmroepState; c: OmroepConfig; openEq: () => void }) {
   const fx = c.fx;
   const mini = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     if (mini.current) drawMini(mini.current, engine(), fx.eq);
   });
   const preset = PRESETS[fx.preset];
+  const profile = activeProfile(c);
   return (
     <>
       <AudioDevicesGroup c={c} />
       <Group title="Aircraft" description="Each preset copies the PA system of an aircraft family: its speakers, amplifier and cabin.">
+        <Row
+          label="Follow the aircraft"
+          hint={
+            profile.types.length
+              ? `The profile “${profile.name}” is made for certain aircraft and brings its own PA sound.`
+              : `${st.aircraft?.type ? `${st.aircraft.type} is in the simulator. ` : ""}Use the PA sound of the aircraft in the simulator. A preset you choose yourself is remembered for that aircraft.`
+          }
+        >
+          <Toggle checked={c.auto.sound} onChange={(v) => setAuto({ sound: v })} label="PA sound follows the aircraft" />
+        </Row>
         <div className="space-y-3 py-3">
           <PresetBar />
           <p className="text-[12px] text-muted">

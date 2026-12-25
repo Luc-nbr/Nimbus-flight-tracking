@@ -15,7 +15,7 @@ const M_TO_FT: f64 = 3.28084;
 const MS_TO_KT: f64 = 1.943844;
 
 /// Main datarefs, streamed at the sample rate. Index = position in this list.
-pub const MAIN_DATAREFS: [&str; 23] = [
+pub const MAIN_DATAREFS: [&str; 24] = [
     "sim/flightmodel/position/latitude",
     "sim/flightmodel/position/longitude",
     "sim/flightmodel/position/elevation",   // metres MSL
@@ -40,6 +40,7 @@ pub const MAIN_DATAREFS: [&str; 23] = [
     "sim/cockpit2/controls/gear_handle_down",
     "sim/cockpit2/switches/strobe_lights_on",
     "sim/cockpit/switches/fasten_seat_belts", // 0 off, 1 auto, 2 on
+    "sim/time/local_time_sec",                // after midnight
 ];
 
 const IDX_LAT: i32 = 0;
@@ -142,6 +143,7 @@ pub fn to_sample(v: &HashMap<i32, f32>, time: i64) -> Option<SimSample> {
         strobe: flag(IDX_CABIN + 2),
         seatbelt_sign: flag(IDX_CABIN + 3),
         door_open: None,
+        local_time_s: get(IDX_CABIN + 4).filter(|s| (0.0..=86_400.0).contains(s)),
     };
     Some(SimSample {
         time,
@@ -266,6 +268,7 @@ pub async fn run(opts: XPlaneOptions, tx: mpsc::Sender<SimMessage>, cancel: Canc
                         title,
                         icao: (!icao.is_empty()).then_some(icao),
                         callsign: (!tail.is_empty()).then_some(tail),
+                        ..Default::default()
                     };
                     let _ = tx.send(SimMessage::Aircraft { sim, info }).await;
                 }
@@ -296,7 +299,7 @@ mod tests {
 
     #[test]
     fn parses_response_into_sample() {
-        let entries: [(usize, f32); 12] = [
+        let entries: [(usize, f32); 13] = [
             (0, 52.3),
             (1, 4.76),
             (2, 1000.0),
@@ -309,6 +312,7 @@ mod tests {
             (11, 1.02),
             (12, 4000.0),
             (15, 1.0),
+            (23, 30_600.0),
         ];
         let mut msg = b"RREF,".to_vec();
         for (i, v) in entries {
@@ -326,6 +330,7 @@ mod tests {
         assert!(!s.on_ground);
         assert_eq!(s.fuel_kg, Some(4000.0));
         assert_eq!(s.cabin.seatbelt_sign, None);
+        assert_eq!(s.cabin.local_time_s, Some(30_600.0));
     }
 
     #[test]

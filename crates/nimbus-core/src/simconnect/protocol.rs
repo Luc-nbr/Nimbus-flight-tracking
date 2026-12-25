@@ -13,6 +13,7 @@ pub enum DataType {
     Int32 = 1,
     Float64 = 4,
     String32 = 6,
+    String64 = 7,
     String256 = 9,
 }
 

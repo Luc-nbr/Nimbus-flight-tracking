@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PRESETS, PRESET_GROUPS } from "../../lib/omroep/presets";
-import { deleteUserPreset, loadPreset, resetPreset, saveUserPreset, useOmroep } from "../../lib/omroep/store";
+import { choosePreset, deleteUserPreset, resetPreset, saveUserPreset, useOmroep } from "../../lib/omroep/store";
 import { smallSelect } from "./controls";
 
 /** Choose an aircraft preset, go back to it, or keep the current sound as your own preset. */
@@ -34,7 +34,7 @@ export function PresetBar() {
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <select value={fx.preset} onChange={(e) => loadPreset(e.target.value)} className={`${smallSelect} max-w-[280px]`} aria-label="Aircraft preset">
+      <select value={fx.preset} onChange={(e) => choosePreset(e.target.value)} className={`${smallSelect} max-w-[280px]`} aria-label="Aircraft preset">
         {PRESET_GROUPS.map((g) => (
           <optgroup key={g} label={g}>
             {Object.entries(PRESETS)

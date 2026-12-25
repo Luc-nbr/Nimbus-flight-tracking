@@ -7,7 +7,7 @@ import { supabase } from "../supabase";
 import { keepSound, soundById } from "./store";
 
 export const SHARE_BUCKET = "cabin-sounds";
-const MAX_BYTES = 10 * 1024 * 1024;
+export const MAX_BYTES = 10 * 1024 * 1024;
 
 export interface SharedSound {
   id: string;
@@ -36,7 +36,7 @@ export const LANGUAGES: [string, string][] = [
   ["other", "Other"],
 ];
 
-const MIME: Record<string, string> = {
+export const MIME: Record<string, string> = {
   wav: "audio/wav",
   mp3: "audio/mpeg",
   ogg: "audio/ogg",
@@ -47,7 +47,7 @@ const MIME: Record<string, string> = {
   flac: "audio/flac",
 };
 
-const extOf = (path: string) => (path.split(".").pop() ?? "").toLowerCase();
+export const extOf = (path: string) => (path.split(".").pop() ?? "").toLowerCase();
 
 export type ShareSort = "new" | "popular";
 

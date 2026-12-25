@@ -51,6 +51,21 @@ export const CABIN_PHASE_LABEL: Record<string, string> = {
 
 export type PlayMode = "random" | "sequence" | "all";
 
+export type TimeSlot = "morning" | "afternoon" | "evening";
+
+/** The parts of the day, from an hour up to the next one's. Evening runs through the night. */
+export const TIME_SLOTS: { id: TimeSlot; label: string; from: number; hours: string }[] = [
+  { id: "morning", label: "Morning", from: 5, hours: "05–12" },
+  { id: "afternoon", label: "Afternoon", from: 12, hours: "12–18" },
+  { id: "evening", label: "Evening", from: 18, hours: "18–05" },
+];
+
+/** The part of the day at a time in seconds after midnight. */
+export function slotAt(seconds: number): TimeSlot {
+  const h = (seconds / 3600) % 24;
+  return h >= 5 && h < 12 ? "morning" : h >= 12 && h < 18 ? "afternoon" : "evening";
+}
+
 export interface PhaseConfig {
   enabled: boolean;
   /** Seconds to wait after the trigger. */
@@ -60,7 +75,16 @@ export interface PhaseConfig {
   sounds: string[];
   seq: number;
   last?: string;
+  /** A sound per part of the day; used instead of `sounds` once all three are filled in. */
+  times?: Partial<Record<TimeSlot, string>>;
 }
+
+/** All three parts of the day have a sound: the local time picks one. */
+export const byTime = (pc: PhaseConfig) => TIME_SLOTS.every((t) => pc.times?.[t.id]);
+/** This announcement has something to play. */
+export const phaseReady = (pc: PhaseConfig | undefined) => Boolean(pc && (pc.sounds.length || byTime(pc)));
+/** Every sound the announcement can use. */
+export const phaseSounds = (pc: PhaseConfig): string[] => [...pc.sounds, ...Object.values(pc.times ?? {}).filter((x): x is string => Boolean(x))];
 
 export function defaultPhaseConfig(id: string): PhaseConfig {
   return {

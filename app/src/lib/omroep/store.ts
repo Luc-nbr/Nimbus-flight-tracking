@@ -6,10 +6,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { hasTracker, type TrackerStatus } from "../tracker";
+import { hasTracker, tracker, type TrackerStatus } from "../tracker";
 import { CHIMES, DEFAULT_FX, PAEngine, type AnnounceJob, type Fx } from "./engine";
-import { PHASES, defaultPhaseConfig, type PhaseConfig } from "./phases";
-import { DEFAULT_PRESET, PRESETS, TUNING_KEYS, clone, pickTuning, type Tuning } from "./presets";
+import { PHASES, TIME_SLOTS, byTime, defaultPhaseConfig, phaseReady, phaseSounds, slotAt, type PhaseConfig, type TimeSlot } from "./phases";
+import { DEFAULT_PRESET, PRESETS, TUNING_KEYS, cleanTuning, clone, pickTuning, type Tuning } from "./presets";
+import { DEFAULT_PROFILE, FAMILIES, aircraftOf, bestProfile, familyOf, matchesType, profileFit, type PaAircraft, type PaProfile } from "./profiles";
 
 export interface Sound {
   id: string;
@@ -17,6 +18,8 @@ export interface Sound {
   file: string;
   /** Seconds. */
   duration?: number;
+  /** Came with this (shared) profile. */
+  profile?: string;
 }
 
 export interface Binding {
@@ -33,8 +36,20 @@ export interface UserPreset {
 export interface OmroepConfig {
   version: number;
   sounds: Sound[];
+  /** The active profile's announcements and PA sound: the same objects as in `profiles`. */
   phases: Record<string, PhaseConfig>;
   fx: Fx;
+  /** Always holds the default profile. */
+  profiles: PaProfile[];
+  active: string;
+  /** Follow the aircraft in the simulator: its profile, and its PA sound. */
+  auto: { profile: boolean; sound: boolean };
+  /** Choices made by hand, remembered: a profile per aircraft and airline, a PA preset per type. */
+  chosen: { profile: Record<string, string>; sound: Record<string, string> };
+  /** A changed preset, kept while another aircraft's PA sound is on. */
+  tuned: Record<string, Partial<Tuning>>;
+  /** Whose clock tells morning from evening. */
+  clock: "sim" | "computer";
   userPresets: Record<string, UserPreset>;
   bindings: Record<string, Binding>;
   /** Audio devices for the PA; empty ids mean the system default. Labels are kept to show a device that is unplugged. */
@@ -86,6 +101,8 @@ export interface OmroepState {
   /** Phases that went off in the last few seconds (highlighted). */
   recent: string[];
   cabin: { key: string; t: CabinTelemetry | null };
+  /** The aircraft in the simulator. */
+  aircraft: PaAircraft | null;
   recording: { mode: "rec" | "ptt"; startedAt: number } | null;
   /** The last recording, ready to replay or save. */
   take: { duration: number } | null;
@@ -116,6 +133,7 @@ let state: OmroepState = {
   fired: [],
   recent: [],
   cabin: { key: "unknown", t: null },
+  aircraft: null,
   recording: null,
   take: null,
   capturing: null,
@@ -144,7 +162,7 @@ function publishSoon() {
       recording: state.recording?.mode ?? null,
       recordingSince: state.recording?.startedAt ?? null,
       take: state.take ? state.take.duration : null,
-      phases: PHASES.map((p) => ({ id: p.id, name: p.name, sounds: c.phases[p.id]?.sounds.length ?? 0, enabled: c.phases[p.id]?.enabled ?? false, fired: state.fired.includes(p.id) })),
+      phases: PHASES.map((p) => ({ id: p.id, name: p.name, sounds: c.phases[p.id] ? (byTime(c.phases[p.id]) ? 1 : c.phases[p.id].sounds.length) : 0, enabled: c.phases[p.id]?.enabled ?? false, fired: state.fired.includes(p.id) })),
     };
     const json = JSON.stringify(pa);
     if (json === published) return;
@@ -329,20 +347,54 @@ async function loadConfig() {
   } catch (e) {
     notify(`Could not load the cabin PA settings: ${errText(e)}`, true);
   }
-  const c: OmroepConfig = { version: 1, sounds: [], phases: {}, userPresets: {}, bindings: {}, ...(stored ?? {}), fx: migrateFx((stored?.fx ?? {}) as Partial<Fx> & Record<string, unknown>) };
+  const c: OmroepConfig = {
+    version: 1,
+    sounds: [],
+    phases: {},
+    userPresets: {},
+    bindings: {},
+    profiles: [],
+    active: DEFAULT_PROFILE,
+    tuned: {},
+    clock: "sim",
+    ...(stored ?? {}),
+    auto: { profile: true, sound: true, ...stored?.auto },
+    chosen: { profile: { ...stored?.chosen?.profile }, sound: { ...stored?.chosen?.sound } },
+    fx: (stored?.fx ?? {}) as Fx,
+  };
   // Settings of the stand-alone app that do not apply here (Kronos connects to the simulator).
   const loose = c as unknown as Record<string, unknown>;
   delete loose.source;
   delete loose.dllPath;
-  const ids = new Set(c.sounds.map((s) => s.id));
-  for (const p of PHASES) {
-    const pc = { ...defaultPhaseConfig(p.id), ...(c.phases[p.id] ?? {}) };
-    pc.sounds = pc.sounds.filter((id) => ids.has(id));
-    c.phases[p.id] = pc;
-  }
-  if (c.fx.chime.startsWith("sound:") && !ids.has(c.fx.chime.slice(6))) c.fx.chime = "dingdong";
+  // Settings from before there were profiles become the default profile.
+  if (!c.profiles.some((p) => p.id === DEFAULT_PROFILE)) c.profiles.unshift({ id: DEFAULT_PROFILE, name: "Default", airline: "", airlineName: "", types: [], phases: c.phases, fx: c.fx });
+  for (const p of c.profiles) cleanProfile(p, c.sounds);
+  useProfile(c, c.active);
   set({ config: c });
   void applyOutput();
+}
+
+/** Fill in what is missing in a profile and drop sounds that are gone. */
+function cleanProfile(p: PaProfile, sounds: Sound[]) {
+  const ids = new Set(sounds.map((s) => s.id));
+  const phases: Record<string, PhaseConfig> = {};
+  for (const { id } of PHASES) {
+    const pc: PhaseConfig = { ...defaultPhaseConfig(id), ...(p.phases?.[id] ?? {}) };
+    pc.sounds = pc.sounds.filter((x) => ids.has(x));
+    pc.times = Object.fromEntries(TIME_SLOTS.map((t) => [t.id, pc.times?.[t.id]] as const).filter(([, x]) => x && ids.has(x)));
+    phases[id] = pc;
+  }
+  p.phases = phases;
+  p.fx = migrateFx(p.fx as Partial<Fx> & Record<string, unknown>);
+  if (p.fx.chime.startsWith("sound:") && !ids.has(p.fx.chime.slice(6))) p.fx.chime = "dingdong";
+}
+
+/** Make a profile the active one: `phases` and `fx` point into it. */
+function useProfile(c: OmroepConfig, id: string) {
+  const p = c.profiles.find((x) => x.id === id) ?? c.profiles.find((x) => x.id === DEFAULT_PROFILE)!;
+  c.active = p.id;
+  c.phases = p.phases;
+  c.fx = p.fx;
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -424,7 +476,8 @@ export async function sampleBuffer(value: string): Promise<AudioBuffer> {
   return (await chimeBuffer()) ?? fetchBuffer(CHIMES.dingdong.file!);
 }
 
-async function addSound(bytes: Uint8Array, ext: string, name: string): Promise<Sound | null> {
+/** Put audio in the library; `profile` for a sound that comes with a shared profile. */
+export async function addSound(bytes: Uint8Array, ext: string, name: string, profile?: string): Promise<Sound | null> {
   let buf: AudioBuffer;
   try {
     buf = await engine().ctx.decodeAudioData(bytes.slice().buffer);
@@ -439,7 +492,7 @@ async function addSound(bytes: Uint8Array, ext: string, name: string): Promise<S
     notify(`${name}: saving failed (${errText(e)}).`, true);
     return null;
   }
-  const s: Sound = { id: res.id, name, file: res.file, duration: buf.duration };
+  const s: Sound = { id: res.id, name, file: res.file, duration: buf.duration, ...(profile ? { profile } : {}) };
   cfg().sounds.push(s);
   bufferCache.set(s.id, Promise.resolve(buf));
   touch();
@@ -447,15 +500,18 @@ async function addSound(bytes: Uint8Array, ext: string, name: string): Promise<S
   return s;
 }
 
-export async function importFiles(files: File[]) {
+export async function importFiles(files: File[]): Promise<Sound[]> {
+  const added: Sound[] = [];
   for (const f of files) {
     const ext = (f.name.split(".").pop() ?? "").toLowerCase();
     if (!ALLOWED_EXT.includes(ext)) {
       notify(`${f.name}: this file type is not supported.`, true);
       continue;
     }
-    await addSound(new Uint8Array(await f.arrayBuffer()), ext, f.name.replace(/\.[^.]+$/, ""));
+    const s = await addSound(new Uint8Array(await f.arrayBuffer()), ext, f.name.replace(/\.[^.]+$/, ""));
+    if (s) added.push(s);
   }
+  return added;
 }
 
 export function renameSound(id: string, name: string) {
@@ -475,12 +531,21 @@ export async function deleteSound(id: string) {
   }
   const c = cfg();
   c.sounds = c.sounds.filter((x) => x.id !== id);
-  for (const pc of Object.values(c.phases)) pc.sounds = pc.sounds.filter((x) => x !== id);
-  if (c.fx.chime === `sound:${id}`) c.fx.chime = "dingdong";
+  for (const p of c.profiles) {
+    for (const pc of Object.values(p.phases)) {
+      pc.sounds = pc.sounds.filter((x) => x !== id);
+      for (const t of TIME_SLOTS) if (pc.times?.[t.id] === id) delete pc.times[t.id];
+    }
+    if (p.fx.chime === `sound:${id}`) p.fx.chime = "dingdong";
+  }
   bufferCache.delete(id);
   chimeCache.delete(`sound:${id}`);
   touch();
   log(`Deleted: ${s.name}`);
+}
+
+export async function removeSounds(ids: string[]) {
+  for (const id of ids) await deleteSound(id);
 }
 
 export const openFolder = () => invoke("omroep_open_folder").catch((e) => notify(errText(e), true));
@@ -550,11 +615,13 @@ export function triggerPhase(id: string, { manual = false } = {}) {
     setTimeout(() => set({ recent: state.recent.filter((x) => x !== id) }), 4000);
   }
   if (!manual && !pc.enabled) return log(`${def.name}: switched off`);
-  if (!pc.sounds.length) return log(`${def.name}: no sound assigned`);
+  if (!phaseReady(pc)) return log(`${def.name}: no sound assigned`);
 
-  const ids = pickSounds(pc);
+  // With a sound for each part of the day, the local time picks one.
+  const slot = byTime(pc) ? currentSlot() : null;
+  const ids = slot ? [pc.times![slot]!] : pickSounds(pc);
   const delay = manual ? 0 : Math.max(0, Number(pc.delay) || 0);
-  log(`${def.name}${manual ? " (by hand)" : ""}${delay ? ` · in ${delay} s` : ""}`);
+  log(`${def.name}${slot ? ` · ${TIME_SLOTS.find((t) => t.id === slot)!.label.toLowerCase()}` : ""}${manual ? " (by hand)" : ""}${delay ? ` · in ${delay} s` : ""}`);
   const go = async () => {
     try {
       const buffers = await Promise.all(ids.map(getBuffer));
@@ -599,6 +666,224 @@ export async function resetFlight() {
   }
   set({ fired: [], recent: [] });
   log("New flight: every announcement is armed again.");
+}
+
+// ------------------------------------------------------------------ local time
+
+/** The simulator's local time at the last report, seconds after midnight. */
+let simTime: number | null = null;
+
+/** The local time the parts of the day go by: at the aircraft in the simulator, else this computer's. */
+export function localTime(): { seconds: number; source: "sim" | "computer" } {
+  if (state.config?.clock !== "computer" && simTime !== null) return { seconds: simTime, source: "sim" };
+  const d = new Date();
+  return { seconds: d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(), source: "computer" };
+}
+export const currentSlot = (): TimeSlot => slotAt(localTime().seconds);
+
+export function setClock(clock: OmroepConfig["clock"]) {
+  cfg().clock = clock;
+  touch();
+}
+
+/** Set or clear the sound for a part of the day. */
+export function setTimeSound(phaseId: string, slot: TimeSlot, soundId: string) {
+  const pc = cfg().phases[phaseId];
+  pc.times = { ...pc.times };
+  if (soundId) pc.times[slot] = soundId;
+  else delete pc.times[slot];
+  touch();
+}
+
+// ------------------------------------------------------------------ profiles
+
+export const activeProfile = (c: OmroepConfig) => c.profiles.find((p) => p.id === c.active) ?? c.profiles[0];
+
+/** Switch the announcements and the PA sound to a profile. */
+function activate(id: string) {
+  const c = cfg();
+  const volume = c.fx.volume; // the volume is yours, not the profile's
+  useProfile(c, id);
+  c.fx.volume = volume;
+  followSound();
+  engine().apply(c.fx);
+  touch();
+}
+
+/** The aircraft a profile was last chosen for by hand. */
+let picked = "";
+
+/** Choose a profile by hand; remembered for the aircraft in the simulator. */
+export function chooseProfile(id: string) {
+  const c = cfg();
+  if (state.aircraft) {
+    c.chosen.profile[state.aircraft.key] = id;
+    picked = state.aircraft.key;
+  }
+  activate(id);
+  log(`Profile: ${activeProfile(c).name}`);
+}
+
+/** The aircraft's own PA sound, unless the profile is made for certain aircraft and brings one. */
+function followSound() {
+  const c = cfg();
+  const type = state.aircraft?.type;
+  if (!c.auto.sound || !type || activeProfile(c).types.length) return;
+  const mine = c.chosen.sound[type];
+  const exists = mine && (mine.startsWith("user:") ? c.userPresets[mine.slice(5)] : PRESETS[mine]);
+  const key = exists ? mine : familyOf(type)?.preset;
+  if (!key || key === c.fx.preset) return;
+  // Changes to a preset are kept, and come back with the aircraft.
+  if (c.fx.presetDirty) c.tuned[c.fx.preset] = pickTuning(c.fx);
+  const src = c.tuned[key] ?? (key.startsWith("user:") ? c.userPresets[key.slice(5)].tuning : PRESETS[key]);
+  Object.assign(c.fx, pickTuning(src), { preset: key, presetDirty: Boolean(c.tuned[key]) });
+  delete c.tuned[key];
+  engine().apply(c.fx);
+  log(`PA sound: ${presetName(c.fx, c.userPresets)} for the ${type}`);
+}
+
+let seen = { key: "", since: 0 };
+let applied = "";
+/** The report of the simulator has to stay the same this long: title, livery and airline arrive one by one. */
+const SETTLE_MS = 2000;
+
+/** Follow the aircraft in the simulator: another one brings its profile and PA sound. */
+function followAircraft(status: TrackerStatus) {
+  const next = aircraftOf(status);
+  if (!next) {
+    if (state.aircraft) set({ aircraft: null });
+    return;
+  }
+  const now = state.aircraft;
+  // The flight plan is gone after a flight: the same aircraft keeps its airline.
+  if (now && !next.airline && !next.airlineName && next.title === now.title && next.type === now.type) return;
+  const id = `${next.key}|${next.title}`;
+  if (seen.key !== id) seen = { key: id, since: Date.now() };
+  if (now && id === `${now.key}|${now.title}`) return;
+  if (Date.now() - seen.since < SETTLE_MS) return;
+  // Loading a flight plan tells the airline: that does not undo a choice made a moment ago.
+  if (now && picked === now.key && !now.airline && now.title === next.title) {
+    cfg().chosen.profile[next.key] ??= cfg().active;
+    picked = next.key;
+  }
+  set({ aircraft: next });
+  if (applied === id) return; // the simulator reconnected with the same aircraft
+  applied = id;
+  matchAircraft(true);
+}
+
+/** Pick the profile (your own choice for this aircraft, else the best fit, else the default) and the PA sound. */
+function matchAircraft(tell: boolean) {
+  const c = state.config;
+  const a = state.aircraft;
+  if (!c || !a) return;
+  if (c.auto.profile) {
+    const mine = c.chosen.profile[a.key];
+    const id = mine && c.profiles.some((p) => p.id === mine) ? mine : bestProfile(c.profiles, a);
+    if (id !== c.active) {
+      activate(id);
+      const text = `${a.type ?? a.title}: profile “${activeProfile(c).name}”`;
+      log(text);
+      if (tell) notify(text);
+      return;
+    }
+  }
+  followSound();
+  touch();
+}
+
+export function setAuto(patch: Partial<OmroepConfig["auto"]>) {
+  Object.assign(cfg().auto, patch);
+  touch();
+  matchAircraft(false);
+}
+
+/** Forget choices by hand for the aircraft a new or changed profile is meant for, so it is picked. */
+function forgetChoices(p: PaProfile) {
+  const chosen = cfg().chosen.profile;
+  for (const [key, id] of Object.entries(chosen)) {
+    const [type, airline] = key.split("|");
+    if (id !== p.id && (p.types.length ? matchesType(p, type) : p.airline && p.airline === airline)) delete chosen[key];
+  }
+}
+
+/** Use a profile that was just made or loaded; remembered for the aircraft in the simulator only if it is meant for it. */
+function startUsing(p: PaProfile) {
+  forgetChoices(p);
+  if (state.aircraft && profileFit(p, state.aircraft)) chooseProfile(p.id);
+  else activate(p.id);
+}
+
+const newId = () => `p${Date.now().toString(36)}`;
+
+/** A new profile, empty or as a copy of the active one, and use it. */
+export function createProfile(info: Pick<PaProfile, "name" | "airline" | "airlineName" | "types">, copy: boolean) {
+  const c = cfg();
+  const p: PaProfile = { ...info, id: newId(), phases: copy ? clone(c.phases) : {}, fx: clone(c.fx) };
+  cleanProfile(p, c.sounds);
+  // Made for an aircraft: start with that aircraft's PA sound.
+  const preset = FAMILIES.find((f) => f.id === info.types[0] || f.types.includes(info.types[0]))?.preset;
+  if (preset && preset !== p.fx.preset) Object.assign(p.fx, pickTuning(PRESETS[preset]), { preset, presetDirty: false });
+  c.profiles.push(p);
+  startUsing(p);
+  return p;
+}
+
+/** Change a profile's name, airline or aircraft. */
+export function editProfile(id: string, info: Pick<PaProfile, "name" | "airline" | "airlineName" | "types">) {
+  const p = cfg().profiles.find((x) => x.id === id);
+  if (!p) return;
+  Object.assign(p, info);
+  forgetChoices(p);
+  touch();
+}
+
+/** Sounds that came with a profile and that no other profile uses. */
+export function soundsOnlyIn(id: string): Sound[] {
+  const c = cfg();
+  const elsewhere = new Set(c.profiles.filter((p) => p.id !== id).flatMap((p) => [...Object.values(p.phases).flatMap(phaseSounds), p.fx.chime.replace(/^sound:/, "")]));
+  return c.sounds.filter((s) => s.profile === id && !elsewhere.has(s.id));
+}
+
+/** Delete a profile, with the sounds that came with it. Your own sounds stay in the library. */
+export async function deleteProfile(id: string) {
+  const c = cfg();
+  if (id === DEFAULT_PROFILE) return;
+  const p = c.profiles.find((x) => x.id === id);
+  if (!p) return;
+  const sounds = soundsOnlyIn(id);
+  c.profiles = c.profiles.filter((x) => x.id !== id);
+  for (const [k, v] of Object.entries(c.chosen.profile)) if (v === id) delete c.chosen.profile[k];
+  if (c.active === id) activate(state.aircraft && c.auto.profile ? bestProfile(c.profiles, state.aircraft) : DEFAULT_PROFILE);
+  touch();
+  await removeSounds(sounds.map((s) => s.id));
+  notify(`Deleted: ${p.name}`);
+}
+
+/** Preset key and, for a preset of your own, its name: what another pilot needs. */
+export function bundleFx(fx: Fx): { preset: string; label?: string } {
+  if (!fx.preset.startsWith("user:")) return { preset: fx.preset };
+  return { preset: "user", label: cfg().userPresets[fx.preset.slice(5)]?.label ?? "Shared" };
+}
+
+/** Add a profile another pilot shared (its sounds are in the library already) and use it. */
+export function installProfile(p: PaProfile, presetLabel?: string) {
+  const c = cfg();
+  const known = Object.keys(PRESETS).includes(p.fx.preset);
+  const tuning = cleanTuning(p.fx, PRESETS[known ? p.fx.preset : DEFAULT_PRESET]);
+  let preset = p.fx.preset;
+  if (!known) {
+    // Tuned from a preset the other pilot made: keep it as one of yours.
+    const key = Date.now().toString(36);
+    c.userPresets[key] = { label: presetLabel ?? p.name, tuning: clone(tuning) };
+    preset = `user:${key}`;
+  }
+  const changed = known && JSON.stringify(tuning) !== JSON.stringify(pickTuning(PRESETS[preset]));
+  p.fx = { ...tuning, preset, presetDirty: changed, chime: p.fx.chime, chimeVolume: p.fx.chimeVolume, volume: c.fx.volume };
+  cleanProfile(p, c.sounds);
+  c.profiles.push(p);
+  startUsing(p);
+  notify(`“${p.name}” is loaded.`);
 }
 
 /** Change a phase's settings. */
@@ -872,7 +1157,12 @@ export async function startOmroep() {
     set({ cabin: e.payload });
     pa.setEngines(e.payload.t.engines > 0); // the PA level step, as in the real aircraft
   });
+  const follow = (s: TrackerStatus) => {
+    simTime = s.sim ? (s.sample?.cabin?.localTimeS ?? null) : null;
+    followAircraft(s);
+  };
   await listen<TrackerStatus>("tracker://status", (e) => {
+    follow(e.payload);
     if (!e.payload.sim && state.cabin.t) {
       set({ cabin: { key: "unknown", t: null } });
       pa.setEngines(true); // without a simulator: the reference level
@@ -881,6 +1171,8 @@ export async function startOmroep() {
   await listen<JoyDevice[]>("omroep://joy-devices", (e) => set({ devices: e.payload }));
   await listen<JoyButton>("omroep://joy-button", (e) => onJoyButton(e.payload));
   await listen<{ action: string; phase?: string }>("omroep://remote", (e) => onRemote(e.payload));
+  // The simulator may be running already.
+  void tracker.status().then((s) => s && follow(s)).catch(() => undefined);
   publishSoon();
   const devices = async () => set({ devices: await invoke<JoyDevice[]>("omroep_joy_devices").catch(() => []) });
   await devices();
@@ -908,6 +1200,21 @@ export function loadPreset(key: string) {
   Object.assign(c.fx, pickTuning(src), { preset: key, presetDirty: false });
   engine().apply(c.fx);
   touch();
+}
+
+/** Choose a preset by hand; remembered for the aircraft in the simulator. */
+export function choosePreset(key: string) {
+  const c = cfg();
+  const type = state.aircraft?.type;
+  if (type && c.auto.sound && !activeProfile(c).types.length) c.chosen.sound[type] = key;
+  const mine = c.tuned[key];
+  delete c.tuned[key];
+  loadPreset(key);
+  // Your own changes to this preset, set aside when the aircraft changed.
+  if (mine) {
+    Object.assign(c.fx, pickTuning(mine));
+    fxChanged();
+  }
 }
 
 export function saveUserPreset(label: string) {

@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { SceneryFolders, ScenerySummary } from "../../components/Scenery";
+import { SceneryFolders, ScenerySite, ScenerySummary } from "../../components/Scenery";
 import { setPref, usePrefs } from "../../lib/prefs";
 import { hasTracker } from "../../lib/tracker";
 import { Group, Row, Toggle } from "./controls";
@@ -18,6 +18,15 @@ export function SceneryPane() {
           </p>
         </div>
         <SceneryFolders />
+      </section>
+      <section className="space-y-2">
+        <div className="px-1">
+          <h3 className="caps">Website to find sceneries</h3>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
+            "Find scenery" on an airport's page opens this website. Search for EHAM on the site you like and paste the address here: Kronos Flight fills in the right airport each time.
+          </p>
+        </div>
+        <ScenerySite />
       </section>
       <Group title="On the map">
         <Row label="Airports with scenery in gold" hint="Filled gold: the simulator loads the scenery. A gold ring: it is only in your library.">

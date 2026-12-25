@@ -9,7 +9,7 @@ import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs, fmtWeight } from "../lib/un
 import { Segmented, StatusPill, Toggle, useTrackerSettings } from "../pages/settings/controls";
 import { useProfileField } from "../pages/settings/ConnectionsPane";
 import { Logo } from "./Logo";
-import { SceneryFolders, ScenerySummary } from "./Scenery";
+import { SceneryFolders, ScenerySite, ScenerySummary } from "./Scenery";
 import { Button, inputClass } from "./ui";
 
 type StepId = "welcome" | "sim" | "scenery" | "simbrief" | "screenshots" | "units" | "look" | "done";
@@ -203,6 +203,8 @@ function SceneryStep() {
       <ScenerySummary />
       <div className="label mb-1.5 mt-4">Folders Kronos Flight looks in</div>
       <SceneryFolders />
+      <div className="label mb-1.5 mt-4">Website to find more: search for EHAM there and paste the address</div>
+      <ScenerySite />
       <div className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-panel-2 px-4 py-3">
         <span className="text-body text-text">Show these airports in gold on the map</span>
         <Toggle checked={p.goldAirports} onChange={(v) => setPref("goldAirports", v)} label="Show these airports in gold on the map" />

@@ -32,6 +32,8 @@ export interface Prefs {
   pathWallOpacity: number;
   /** Airports with a scenery on this PC in gold on the map (desktop app). */
   goldAirports: boolean;
+  /** The website that "Find scenery" opens; "{icao}" stands for the airport's code. */
+  scenerySite: string;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -50,6 +52,7 @@ export const DEFAULT_PREFS: Prefs = {
   autoUpdate: false,
   pathWallOpacity: 0.5,
   goldAirports: true,
+  scenerySite: "https://flightsim.to/search?q={icao}",
 };
 
 const KEY = "kronos.prefs";

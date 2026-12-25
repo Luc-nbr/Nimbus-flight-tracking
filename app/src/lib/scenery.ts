@@ -3,6 +3,7 @@
 // here the ICAO codes it found are matched with the airports we know.
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
+import { getPrefs } from "./prefs";
 import type { Airport } from "./queries";
 import { supabase } from "./supabase";
 import { hasTracker } from "./tracker";
@@ -78,8 +79,35 @@ export const useSceneryAirports = () => useSyncExternalStore(subscribe, () => cu
 export const sceneryAt = (ident: string) => current.airports.get(ident);
 
 export const sceneryTitle = (p: SceneryPackage) => p.title || p.name;
-/** Where to look for a scenery: Flightsim.to lists free and paid ones, by ICAO code. */
-export const findSceneryUrl = (icao: string) => `https://flightsim.to/search?q=${encodeURIComponent(icao)}`;
+/** The website to look for a scenery, chosen by the pilot (Settings → Scenery): "{icao}" is the airport's code. */
+export const findSceneryUrl = (icao: string, site = getPrefs().scenerySite) => site.replaceAll("{icao}", encodeURIComponent(icao));
+/** Its name on the button: "Flightsim.to", or the address of another site. */
+export function scenerySiteName(site: string) {
+  try {
+    const host = new URL(site).hostname.replace(/^www\./, "");
+    return host === "flightsim.to" ? "Flightsim.to" : host;
+  } catch {
+    return "the web";
+  }
+}
+/**
+ * The address the pilot typed or pasted, as one that works for every airport.
+ * A search for EHAM is the example we give, so that code becomes "{icao}".
+ * Null when it is no web address.
+ */
+export function readScenerySite(text: string): string | null {
+  const typed = text.trim();
+  const url = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`;
+  try {
+    const { protocol, hostname } = new URL(url);
+    if (!/^https?:$/.test(protocol) || !hostname.includes(".") || /\s/.test(typed)) return null;
+  } catch {
+    return null;
+  }
+  // Copied from a browser, the braces may come as %7B and %7D.
+  const site = url.replace(/(?:\{|%7B)icao(?:\}|%7D)/gi, "{icao}");
+  return site.includes("{icao}") ? site : site.replace(/\beham\b/gi, "{icao}");
+}
 
 // ---------------------------------------------------------------------------
 // Which airport a code belongs to: asked once, then kept on this device

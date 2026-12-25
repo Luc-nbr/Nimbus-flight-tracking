@@ -2,13 +2,16 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useId, useRef, useState } from "react";
 import { timeAgo } from "../lib/format";
 import { openLink } from "../lib/links";
+import { DEFAULT_PREFS, setPref, usePrefs } from "../lib/prefs";
 import {
   addSceneryFolder,
   findSceneryUrl,
   openSceneryFolder,
+  readScenerySite,
   removeSceneryFolder,
   scanScenery,
   sceneryImage,
+  scenerySiteName,
   sceneryTitle,
   switchSceneryFolder,
   useScenery,
@@ -17,7 +20,7 @@ import {
 } from "../lib/scenery";
 import { hasTracker } from "../lib/tracker";
 import { Toggle } from "../pages/settings/controls";
-import { Button } from "./ui";
+import { Button, inputClass } from "./ui";
 
 /** The gold airport marker of the map: filled when the simulator loads the scenery, a ring when it is only in your library. */
 export function GoldMark({ active = true, size = 22 }: { active?: boolean; size?: number }) {
@@ -100,6 +103,7 @@ export function SceneryRow({ p }: { p: SceneryPackage }) {
 /** On an airport: the sceneries you have for it, and where to find (more). */
 export function SceneryCard({ code }: { code: string }) {
   const s = useScenery();
+  const { scenerySite } = usePrefs();
   const here = s.airports.get(code);
   return (
     <section className={here ? "gold-card px-4 py-3" : "tile px-4 py-3"} aria-label={`Scenery for ${code}`}>
@@ -118,15 +122,77 @@ export function SceneryCard({ code }: { code: string }) {
           ))}
         </ul>
       )}
-      <button onClick={() => openLink(findSceneryUrl(code))} className="press mt-2 flex w-full items-center justify-between rounded-md bg-panel-3 px-3 py-2 text-left text-[12px] text-text hover:bg-[var(--primary-hover)]">
+      <button onClick={() => openLink(findSceneryUrl(code, scenerySite))} className="press mt-2 flex w-full items-center justify-between rounded-md bg-panel-3 px-3 py-2 text-left text-[12px] text-text hover:bg-[var(--primary-hover)]">
         <span>
-          Find {here ? "more " : ""}scenery for {code} on Flightsim.to
+          Find {here ? "more " : ""}scenery for {code} on {scenerySiteName(scenerySite)}
         </span>
         <span className="text-muted" aria-hidden>
           ↗
         </span>
       </button>
     </section>
+  );
+}
+
+/** The website that "Find scenery" on an airport opens: any address, saved on Enter or when leaving the field. */
+export function ScenerySite() {
+  const { scenerySite } = usePrefs();
+  const [text, setText] = useState(scenerySite);
+  const [bad, setBad] = useState(false);
+  useEffect(() => setText(scenerySite), [scenerySite]);
+  const save = () => {
+    if (!text.trim()) return setPref("scenerySite", DEFAULT_PREFS.scenerySite);
+    const site = readScenerySite(text);
+    setBad(!site);
+    if (!site) return;
+    setPref("scenerySite", site);
+    setText(site);
+  };
+  const perAirport = scenerySite.includes("{icao}");
+  return (
+    <div>
+      <input
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setBad(false);
+        }}
+        onBlur={save}
+        onKeyDown={(e) => e.key === "Enter" && save()}
+        placeholder={DEFAULT_PREFS.scenerySite}
+        aria-label="Website to find sceneries"
+        aria-invalid={bad}
+        spellCheck={false}
+        autoComplete="off"
+        inputMode="url"
+        className={inputClass}
+      />
+      <div className="mt-1.5 flex items-start justify-between gap-3 text-[12px] leading-relaxed" role="status">
+        <span className={bad ? "text-bad" : "text-muted"}>
+          {bad
+            ? "This is not a web address. It should look like https://example.com/search?q={icao}"
+            : perAirport
+              ? `Opens ${scenerySiteName(scenerySite)} with the airport's code in place of {icao}.`
+              : `Opens this page of ${scenerySiteName(scenerySite)} for every airport. Put {icao} in the address where the airport's code belongs.`}
+        </span>
+        <span className="flex shrink-0 gap-3">
+          <button onClick={() => openLink(findSceneryUrl("EHAM", scenerySite))} className="text-accent hover:underline">
+            Try with EHAM ↗
+          </button>
+          {scenerySite !== DEFAULT_PREFS.scenerySite && (
+            <button
+              onClick={() => {
+                setBad(false);
+                setPref("scenerySite", DEFAULT_PREFS.scenerySite);
+              }}
+              className="text-muted hover:text-text hover:underline"
+            >
+              Reset
+            </button>
+          )}
+        </span>
+      </div>
+    </div>
   );
 }
 

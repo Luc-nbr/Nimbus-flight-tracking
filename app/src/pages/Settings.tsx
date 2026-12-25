@@ -17,7 +17,7 @@ const SECTIONS = [
   { id: "appearance", label: "Appearance", hint: "Colour, map style, motion", pane: AppearancePane },
   { id: "connections", label: "Connections", hint: "SimBrief, VATSIM, IVAO…", pane: ConnectionsPane },
   { id: "simulator", label: "Simulator", hint: "Connection, screenshots", pane: SimulatorPane },
-  { id: "scenery", label: "Scenery", hint: "Folders, gold airports", pane: SceneryPane },
+  { id: "scenery", label: "Scenery", hint: "Folders, website, map", pane: SceneryPane },
   { id: "printer", label: "Printer", hint: "Flight papers, Stream Deck", pane: PrinterPane },
   { id: "data", label: "Data", hint: "Import and export", pane: DataPane },
   { id: "about", label: "About", hint: "Version, updates, credits", pane: AboutPane },

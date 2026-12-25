@@ -5,11 +5,12 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 /// Passed by the Windows login entry, so the app starts in the tray.
 pub const MINIMIZED_ARG: &str = "--minimized";
@@ -34,6 +35,8 @@ pub struct Shell {
     settings: Mutex<ShellSettings>,
     log: Mutex<Option<std::fs::File>>,
     log_path: PathBuf,
+    /// Nobody can see the window: it is in the tray or minimized.
+    quiet: AtomicBool,
 }
 
 /// Start a new log file once it passes this size (the old one is kept as .old).
@@ -46,7 +49,7 @@ impl Shell {
         let log_dir = data_dir.join("logs");
         let _ = std::fs::create_dir_all(&log_dir);
         let log_path = log_dir.join("kronos-flight.log");
-        Self { path, settings: Mutex::new(settings), log: Mutex::new(None), log_path }
+        Self { path, settings: Mutex::new(settings), log: Mutex::new(None), log_path, quiet: AtomicBool::new(false) }
     }
 
     pub fn settings(&self) -> ShellSettings {
@@ -58,6 +61,10 @@ impl Shell {
         std::fs::write(&self.path, bytes).map_err(|e| e.to_string())?;
         *self.settings.lock().unwrap() = s;
         Ok(())
+    }
+
+    pub fn quiet(&self) -> bool {
+        self.quiet.load(Ordering::Relaxed)
     }
 
     pub fn log_path(&self) -> &Path {
@@ -92,6 +99,32 @@ pub fn show_main(app: &AppHandle) {
         let _ = w.show();
         let _ = w.set_focus();
     }
+}
+
+/// Call when the window may have been hidden, minimized or opened. While nobody
+/// can see it the web view is asked to use little memory (it keeps running: the
+/// tracker and the cabin announcements go on) and the map lets its tiles go
+/// (app/src/lib/mapMemory.ts), so the simulator gets the memory.
+pub fn update_quiet(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let Some(shell) = app.try_state::<std::sync::Arc<Shell>>() else { return };
+    let quiet = !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false);
+    if shell.quiet.swap(quiet, Ordering::Relaxed) == quiet {
+        return;
+    }
+    let _ = app.emit("window://quiet", quiet);
+    #[cfg(windows)]
+    let _ = w.with_webview(move |view| {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_19};
+        use windows_core::Interface;
+        let level = if quiet { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        // An older WebView2 without this setting just keeps its normal use.
+        unsafe {
+            if let Ok(core) = view.controller().CoreWebView2().and_then(|c| c.cast::<ICoreWebView2_19>()) {
+                let _ = core.SetMemoryUsageTargetLevel(level);
+            }
+        }
+    });
 }
 
 /// The tray icon: click to open, menu to open or quit.

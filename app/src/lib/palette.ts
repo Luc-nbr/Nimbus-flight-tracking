@@ -26,6 +26,7 @@ export const palette = {
   ai: "#9b9b9b",
   airport: "#af7da3",
   airportHighlight: "#e7b9dc",
+  gold: ["#fff0b8", "#efbe4b", "#a96f10"], // airports with a scenery on this PC: light, middle, dark
   halo: "#141416",
   labelText: "#bdbdbd",
 } as const;

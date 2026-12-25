@@ -30,7 +30,9 @@ import { Sidebar } from "./shell/Sidebar";
 import { TitleBar } from "./shell/TitleBar";
 import { usePrefs } from "./lib/prefs";
 import { startOmroep } from "./lib/omroep/store";
+import { startScenery } from "./lib/scenery";
 import { Omroep } from "./pages/Omroep";
+import { SceneryPage } from "./pages/Scenery";
 import { memo, useEffect } from "react";
 import { useTick } from "./lib/useTick";
 
@@ -67,6 +69,7 @@ const Screens = memo(function Screens() {
         <Route path="/teams" element={<Teams />} />
         <Route path="/teams/:id" element={<TeamDetail />} />
         <Route path="/cabin" element={<Omroep />} />
+        <Route path="/scenery" element={<SceneryPage />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/settings/:section" element={<Settings />} />
         <Route path="*" element={<LiveMap />} />
@@ -84,6 +87,11 @@ function Shell() {
   useEffect(() => {
     if (hasTracker) void startOmroep();
   }, []);
+  // The sceneries on this PC (gold airports), once signed in: the airports come from the database.
+  const signedIn = Boolean(session);
+  useEffect(() => {
+    if (signedIn) startScenery();
+  }, [signedIn]);
   return (
     <div className="flex h-full flex-col bg-bg">
       <TitleBar status={status} />

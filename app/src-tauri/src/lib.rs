@@ -4,6 +4,7 @@
 
 mod oauth;
 mod omroep;
+mod scenery;
 mod shell;
 
 use std::path::PathBuf;
@@ -344,6 +345,12 @@ fn app_save_settings(app: tauri::AppHandle, shell: State<'_, Arc<Shell>>, settin
     shell.save(settings)
 }
 
+/// True while the window is in the tray or minimized (changes come as "window://quiet").
+#[tauri::command]
+fn window_quiet(shell: State<'_, Arc<Shell>>) -> bool {
+    shell.quiet()
+}
+
 /// Open the log file in the default text editor.
 #[tauri::command]
 fn open_log_file(app: tauri::AppHandle, shell: State<'_, Arc<Shell>>) -> Result<(), String> {
@@ -402,6 +409,7 @@ pub fn run() {
                 }
             }
             app.manage(shell.clone());
+            shell::update_quiet(app.handle());
 
             let handle = app.handle().clone();
             let mut status = tracker.watch_status();
@@ -440,6 +448,7 @@ pub fn run() {
             // Cabin announcements (Omroep): follows the tracker, reads joystick buttons.
             omroep::setup(app.handle(), &data_dir, &tracker);
 
+            app.manage(scenery::Scenery::load(&data_dir));
             app.manage(AppState { tracker, settings_path, printing });
             Ok(())
         })
@@ -475,6 +484,7 @@ pub fn run() {
             streamdeck_install,
             app_settings,
             app_save_settings,
+            window_quiet,
             open_log_file,
             app_log_error,
             omroep::omroep_load_config,
@@ -486,7 +496,12 @@ pub fn run() {
             omroep::omroep_reset_flight,
             omroep::omroep_publish_state,
             omroep::omroep_phase,
-            omroep::omroep_joy_devices
+            omroep::omroep_joy_devices,
+            scenery::scenery_state,
+            scenery::scenery_scan,
+            scenery::scenery_save,
+            scenery::scenery_image,
+            scenery::scenery_open
         ])
         .on_window_event(|window, event| {
             // Closing the window keeps tracking in the tray, unless switched off.
@@ -495,6 +510,10 @@ pub fn run() {
                     api.prevent_close();
                     let _ = window.hide();
                 }
+            }
+            // Hidden, minimized or opened again: each comes with one of these.
+            if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Resized(_) | WindowEvent::Focused(_)) {
+                shell::update_quiet(window.app_handle());
             }
         })
         .build(tauri::generate_context!())

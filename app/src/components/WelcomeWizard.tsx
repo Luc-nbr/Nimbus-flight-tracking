@@ -1,20 +1,22 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../lib/auth";
-import { finishWelcome, useWelcomeOpen } from "../lib/onboarding";
+import { finishWelcome, useWelcome } from "../lib/onboarding";
 import { setPref, setPrefs, usePrefs, type Prefs } from "../lib/prefs";
+import { useScenery } from "../lib/scenery";
 import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type ScreenshotFolder, type TrackerSettings } from "../lib/tracker";
 import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs, fmtWeight } from "../lib/units";
 import { Segmented, StatusPill, Toggle, useTrackerSettings } from "../pages/settings/controls";
 import { useProfileField } from "../pages/settings/ConnectionsPane";
 import { Logo } from "./Logo";
+import { SceneryFolders, ScenerySummary } from "./Scenery";
 import { Button, inputClass } from "./ui";
 
-type StepId = "welcome" | "sim" | "simbrief" | "screenshots" | "units" | "look" | "done";
+type StepId = "welcome" | "sim" | "scenery" | "simbrief" | "screenshots" | "units" | "look" | "done";
 
-const STEPS: { id: StepId; title: string }[] = [
+const ALL: { id: StepId; title: string }[] = [
   { id: "welcome", title: "Welcome" },
-  ...(hasTracker ? [{ id: "sim" as const, title: "Simulator" }] : []),
+  ...(hasTracker ? [{ id: "sim" as const, title: "Simulator" }, { id: "scenery" as const, title: "Sceneries" }] : []),
   { id: "simbrief", title: "SimBrief" },
   ...(hasTracker ? [{ id: "screenshots" as const, title: "Screenshots" }] : []),
   { id: "units", title: "Units and time" },
@@ -23,12 +25,14 @@ const STEPS: { id: StepId; title: string }[] = [
 ];
 
 /**
- * First-run setup: simulator, SimBrief, screenshot folders, units, time and
- * theme. Every step saves straight away and can be skipped; everything is
- * also in Settings.
+ * First-run setup: simulator, sceneries, SimBrief, screenshot folders, units,
+ * time and theme (only the new step for pilots who did it before). Every step
+ * saves straight away and can be skipped; everything is also in Settings.
  */
 export function WelcomeWizard() {
-  const open = useWelcomeOpen();
+  const mode = useWelcome();
+  const open = mode !== "closed";
+  const steps = mode === "new" ? ALL.filter((s) => s.id === "scenery") : ALL;
   const { profile } = useAuth();
   const [i, setI] = useState(0);
   const [dir, setDir] = useState<"next" | "back">("next");
@@ -43,8 +47,8 @@ export function WelcomeWizard() {
   // Wait for the pilot name dialog of a new account first.
   if (!open || !profile || profile.needs_setup) return null;
 
-  const step = STEPS[i];
-  const last = i === STEPS.length - 1;
+  const step = steps[Math.min(i, steps.length - 1)];
+  const last = i >= steps.length - 1;
   const go = (to: number) => {
     setDir(to > i ? "next" : "back");
     beforeNext.current = null;
@@ -65,8 +69,9 @@ export function WelcomeWizard() {
     <div className="fade-enter absolute inset-0 z-50 grid place-items-center bg-bg/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Set up Kronos Flight">
       <div className="pop-enter flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
         <header className="flex items-center gap-3 px-6 pt-5">
-          <ol className="flex flex-1 gap-1.5" aria-label="Steps">
-            {STEPS.map((s, n) => (
+          {steps.length === 1 && <span className="gold-pill">New in Kronos Flight</span>}
+          <ol className={steps.length === 1 ? "hidden" : "flex flex-1 gap-1.5"} aria-label="Steps">
+            {steps.map((s, n) => (
               <li key={s.id} className="h-1 flex-1 overflow-hidden rounded-full bg-panel-3" aria-current={n === i ? "step" : undefined} title={s.title}>
                 <span className="block h-full rounded-full bg-accent transition-[width] duration-300 ease-out" style={{ width: n <= i ? "100%" : "0%" }} />
               </li>
@@ -82,6 +87,7 @@ export function WelcomeWizard() {
         <div key={step.id} className={`scroll-thin min-h-[360px] flex-1 overflow-y-auto px-6 pb-2 pt-5 ${dir === "next" ? "step-next" : "step-back"}`}>
           {step.id === "welcome" && <Welcome name={profile.display_name || profile.username} />}
           {step.id === "sim" && <SimStep />}
+          {step.id === "scenery" && <SceneryStep />}
           {step.id === "simbrief" && <SimBriefStep setBeforeNext={setBeforeNext} />}
           {step.id === "screenshots" && <ScreenshotsStep />}
           {step.id === "units" && <UnitsStep />}
@@ -91,7 +97,7 @@ export function WelcomeWizard() {
 
         <footer className="flex items-center gap-2 border-t border-hair px-6 py-4">
           <span className="text-[12px] text-muted">
-            {i + 1} of {STEPS.length} · {step.title}
+            {steps.length === 1 ? "Later in Settings → Scenery" : `${i + 1} of ${steps.length} · ${step.title}`}
           </span>
           <div className="ml-auto flex gap-2">
             {i > 0 && !last && (
@@ -100,7 +106,7 @@ export function WelcomeWizard() {
               </Button>
             )}
             <Button onClick={() => void next()} disabled={busy}>
-              {busy ? "Saving…" : i === 0 ? "Get started" : last ? "Open the map" : "Next"}
+              {busy ? "Saving…" : last ? (mode === "new" ? "Done" : "Open the map") : i === 0 ? "Get started" : "Next"}
             </Button>
           </div>
         </footer>
@@ -155,7 +161,7 @@ function Welcome({ name }: { name: string }) {
       <h2 className="display mt-5 text-h2 leading-tight">Welcome, {name}</h2>
       <p className="mt-3 max-w-sm text-body leading-relaxed text-muted">
         {hasTracker
-          ? "Kronos Flight records your flights from MSFS and X-Plane on its own. Let's set it up in a minute: your simulator, SimBrief, screenshots and how you like your numbers."
+          ? "Kronos Flight records your flights from MSFS and X-Plane on its own. Let's set it up in a minute: your simulator, your sceneries, SimBrief, screenshots and how you like your numbers."
           : "Let's set up the web companion in a minute: SimBrief, your units and how the app looks. Flights are recorded by the desktop app on the PC you fly on."}
       </p>
       <p className="mt-3 text-[12px] text-muted">Every step is optional and can be changed later in Settings.</p>
@@ -182,6 +188,24 @@ function SimStep() {
       <div className="mt-4 flex items-center justify-between gap-3 rounded-xl bg-panel-2 px-4 py-3">
         <span className="text-[12px] text-muted">{status?.sim ? `Connected to ${status.simDescription ?? status.sim}` : "Start your simulator whenever you like; Kronos Flight waits for it."}</span>
         {status?.sim ? <StatusPill tone="good">Connected</StatusPill> : <StatusPill tone="muted">Waiting</StatusPill>}
+      </div>
+    </>
+  );
+}
+
+function SceneryStep() {
+  const p = usePrefs();
+  return (
+    <>
+      <Heading title="Your sceneries, in gold">
+        Airports you have a scenery for get a gold marker on the map, and their page shows what you have. Kronos Flight finds your Community folder and Addons Linker library by itself; it only reads them.
+      </Heading>
+      <ScenerySummary />
+      <div className="label mb-1.5 mt-4">Folders Kronos Flight looks in</div>
+      <SceneryFolders />
+      <div className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-panel-2 px-4 py-3">
+        <span className="text-body text-text">Show these airports in gold on the map</span>
+        <Toggle checked={p.goldAirports} onChange={(v) => setPref("goldAirports", v)} label="Show these airports in gold on the map" />
       </div>
     </>
   );
@@ -401,9 +425,11 @@ function Done() {
   const { profile } = useAuth();
   const p = usePrefs();
   const [s] = useTrackerSettings();
+  const airports = useScenery().airports.size;
   const sim = { auto: "MSFS and X-Plane, automatically", msfs: "Microsoft Flight Simulator", xplane: "X-Plane", off: "Off" }[s?.sim ?? "auto"];
   const rows: [string, string][] = [
     ...(hasTracker ? ([["Simulator", sim]] as [string, string][]) : []),
+    ...(hasTracker ? ([["Sceneries", airports ? `${airports} ${airports === 1 ? "airport" : "airports"} in gold` : "None found yet"]] as [string, string][]) : []),
     ["SimBrief", profile?.simbrief_username || "Not connected"],
     ...(hasTracker && s ? ([["Screenshots", s.screenshotDetection ? "Offered after flights" : "Off"]] as [string, string][]) : []),
     ["Units", `${fmtAlt(37000)} · ${fmtSpeed(452)} · ${fmtDist(790)}`],

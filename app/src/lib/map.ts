@@ -1,4 +1,5 @@
 import type { Map as MlMap } from "maplibre-gl";
+import { palette } from "./palette";
 
 
 /** Free vector tiles from OpenFreeMap (OpenStreetMap data, no API key). */
@@ -165,6 +166,72 @@ export function addAirportIcon(map: MlMap, name: string, color: string) {
     ctx.lineTo(c + dx * 9 - px * 3, c + dy * 9 - py * 3);
     ctx.closePath();
     ctx.fill();
+  }
+  map.addImage(name, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
+}
+
+/**
+ * The marker of an airport with a scenery on this PC: the aerodrome symbol in
+ * polished gold, with a soft glow and a highlight. `idle`: the scenery is only
+ * in the library, so a gold ring without the glow.
+ */
+export function addGoldAirportIcon(map: MlMap, name: string, idle: boolean) {
+  if (map.hasImage(name)) return;
+  const [light, middle, dark] = palette.gold;
+  const size = 56; // at 2x, like the other markers: shrinking a larger one makes its edges grainy
+  const c = 28;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  if (!idle) {
+    const glow = ctx.createRadialGradient(c, c, 8, c, c, 27);
+    glow.addColorStop(0, "rgba(255, 205, 92, 0.6)");
+    glow.addColorStop(0.55, "rgba(255, 190, 70, 0.2)");
+    glow.addColorStop(1, "rgba(255, 190, 70, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 56, 56);
+  }
+  const gold = ctx.createLinearGradient(c - 14, c - 16, c + 14, c + 16);
+  gold.addColorStop(0, light);
+  gold.addColorStop(0.45, middle);
+  gold.addColorStop(1, dark);
+  const symbol = new Path2D();
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    symbol.moveTo(c + dx * 19, c + dy * 19);
+    symbol.lineTo(c + dx * 10 - dy * 3.6, c + dy * 10 + dx * 3.6);
+    symbol.lineTo(c + dx * 10 + dy * 3.6, c + dy * 10 - dx * 3.6);
+    symbol.closePath();
+  }
+  const disc = new Path2D();
+  disc.arc(c, c, 12, 0, Math.PI * 2);
+  // A thin dark rim, so the gold stands out on snow and desert too.
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = "rgba(38, 24, 0, 0.75)";
+  ctx.stroke(symbol);
+  ctx.stroke(disc);
+  ctx.fillStyle = gold;
+  ctx.fill(symbol);
+  ctx.fill(disc);
+  if (idle) {
+    ctx.fillStyle = "rgba(24, 20, 12, 0.92)";
+    ctx.beginPath();
+    ctx.arc(c, c, 7.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Bevel: a lighter inner edge at the top left, and the light on it.
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(255, 250, 225, 0.85)";
+    ctx.beginPath();
+    ctx.arc(c, c, 9.6, Math.PI * 0.95, Math.PI * 1.6);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(95, 58, 4, 0.55)";
+    ctx.beginPath();
+    ctx.arc(c, c, 9.6, -Math.PI * 0.05, Math.PI * 0.6);
+    ctx.stroke();
   }
   map.addImage(name, ctx.getImageData(0, 0, size, size), { pixelRatio: 2 });
 }

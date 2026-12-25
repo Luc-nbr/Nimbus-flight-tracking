@@ -25,6 +25,9 @@ export const PlanIcon = (p: SVGProps<SVGSVGElement>) => (
 export const RosterIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 9.5h17M8 3v4M16 3v4M7.5 13h3M13.5 13h3M7.5 16.5h3" /></svg>
 );
+export const SceneryIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="M3 20.5h18M5 20.5v-6h6v6M8 14.5V9M5.5 9h5L10 5.5H6L5.5 9ZM8 5.5V3M14 20.5v-9l6 2.5v6.5" /></svg>
+);
 export const PlaneIcon =(p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M21 15.5v-2l-8-5V3.8a1.5 1.5 0 0 0-3 0v4.7l-8 5v2l8-2.5v5l-2 1.5V21l3.5-1 3.5 1v-1.5l-2-1.5v-5l8 2.5Z" /></svg>
 );

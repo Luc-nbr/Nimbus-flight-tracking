@@ -1,6 +1,8 @@
 import { Popup } from "maplibre-gl";
 import { palette } from "../lib/palette";
-import { useEffect, useRef, useState } from "react";
+import { usePrefs } from "../lib/prefs";
+import { sceneryAt, useSceneryAirports } from "../lib/scenery";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMapInstance } from "./MapProvider";
 import { useNavigate } from "react-router";
 import { supabase } from "../lib/supabase";
@@ -45,7 +47,7 @@ const spacing = (z: number) => (z <= 2 ? 34 : z >= 8 ? 16 : 34 - ((z - 2) / 6) *
  * markers, which kept re-sorting tens of thousands of them while zooming
  * (stuttering, and markers popping in and out).
  */
-function showFrom(rows: Row[]): Uint8Array {
+function showFrom(rows: Row[], room = spacing, minZoom: readonly number[] = RANK_MIN_ZOOM): Uint8Array {
   const n = rows.length;
   const x = new Float64Array(n);
   const y = new Float64Array(n);
@@ -61,7 +63,7 @@ function showFrom(rows: Row[]): Uint8Array {
   const z = new Uint8Array(n).fill(ALL_FROM + 1);
   const shown: number[] = [];
   for (let zoom = 1; zoom <= ALL_FROM; zoom++) {
-    const cell = spacing(zoom) / (512 * 2 ** zoom);
+    const cell = room(zoom) / (512 * 2 ** zoom);
     const grid = new Map<number, number[]>();
     const key = (cx: number, cy: number) => cx * 4_194_304 + cy;
     const add = (i: number) => {
@@ -73,7 +75,7 @@ function showFrom(rows: Row[]): Uint8Array {
     shown.forEach(add);
     for (const i of order) {
       // Each size from its own zoom on (the layer's minzoom hides it until then).
-      if (z[i] <= ALL_FROM || Math.floor(RANK_MIN_ZOOM[rank[i]]) > zoom) continue;
+      if (z[i] <= ALL_FROM || Math.floor(minZoom[rank[i]]) > zoom) continue;
       const cx = Math.floor(x[i] / cell);
       const cy = Math.floor(y[i] / cell);
       let free = true;
@@ -240,11 +242,62 @@ function hoverCard(ident: string, info: Named | null) {
     place.textContent = info.place;
     box.append(place);
   }
+  const scenery = sceneryAt(ident);
+  if (scenery) {
+    const n = scenery.sceneries.length;
+    const line = document.createElement("div");
+    line.className = "mt-1 text-[11px] font-medium text-gold";
+    line.textContent = scenery.active ? (n === 1 ? "Scenery installed" : `${n} sceneries installed`) : "Scenery in your library, not linked";
+    box.append(line);
+  }
   const hint = document.createElement("div");
   hint.className = "mt-1.5 border-t border-hair pt-1.5 text-[11px] text-muted";
   hint.textContent = "Click to view the airport";
   box.append(hint);
   return box;
+}
+
+/** Hover: a card with the airport's name over its marker. Click: its page. */
+function useAirportCard() {
+  const navigate = useNavigate();
+  const map = useMapInstance();
+  const popup = useRef<Popup | null>(null);
+  const hovered = useRef<string | null>(null);
+  const clicked = useRef<string | null>(null);
+  const hide = () => {
+    hovered.current = null;
+    popup.current?.remove();
+  };
+  useEffect(() => () => void popup.current?.remove(), []);
+  const onHover = (e: FeatureHit | null) => {
+    const f = e?.features?.[0];
+    if (!map || !f || f.geometry.type !== "Point") return hide();
+    const ident = String(f.properties?.ident);
+    if (hovered.current === ident) return;
+    hovered.current = ident;
+    const at = f.geometry.coordinates as [number, number];
+    popup.current ??= new Popup({ closeButton: false, closeOnClick: false, offset: 12, focusAfterOpen: false, className: "airport-hover-popup" });
+    const show = (info: Named | null) => {
+      if (hovered.current !== ident) return;
+      popup.current!.setLngLat(at).setDOMContent(hoverCard(ident, info)).addTo(map);
+    };
+    show(null);
+    void airportName(ident).then(show);
+  };
+  // One click can hit a marker in several layers (a gold one lies over the
+  // ordinary one): the last, topmost one counts, and opens one page.
+  const open = (ident: string) => {
+    if (clicked.current === null) {
+      queueMicrotask(() => {
+        const to = clicked.current;
+        clicked.current = null;
+        hide();
+        navigate(`/airports/${to}`);
+      });
+    }
+    clicked.current = ident;
+  };
+  return { open, onHover };
 }
 
 /** One size of airport: its own source, so the map only works on it from its zoom on. */
@@ -289,15 +342,70 @@ function useAirportSize(rank: 0 | 1 | 2, data: Fc, onClick: (ident: string) => v
   );
 }
 
+const GOLD: Fc = EMPTY;
+/** Gold markers may stand closer together, and show from far out: there are few, and the pilot looks for them. */
+const goldSpacing = (z: number) => spacing(z) * 0.6;
+
+/** The airports with a scenery on this PC, in gold on top of the other markers. */
+function useGoldAirports(card: ReturnType<typeof useAirportCard>, shown: boolean) {
+  const airports = useSceneryAirports();
+  const data = useMemo(() => {
+    if (!shown || !airports.size) return GOLD;
+    const list = [...airports.values()];
+    const z = showFrom(list.map(({ airport: a }) => [a.ident, a.type as Kind, a.latitude, a.longitude]), goldSpacing, [1, 1, 1]);
+    return {
+      type: "FeatureCollection" as const,
+      features: list.map(({ airport: a, active }, i) => ({
+        type: "Feature" as const,
+        properties: { ident: a.ident, active, z: z[i] },
+        geometry: { type: "Point" as const, coordinates: [a.longitude, a.latitude] },
+      })),
+    };
+  }, [airports, shown]);
+  useGeoJsonLayer(
+    "airports-gold",
+    data,
+    [
+      {
+        id: "airports-gold",
+        type: "symbol",
+        filter: ["<=", ["get", "z"], ["zoom"]],
+        layout: {
+          "icon-image": ["case", ["get", "active"], "nimbus-airport-gold", "nimbus-airport-gold-idle"],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 2, 0.6, 5, 0.95, 8, 1.3, 11, 1.65],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "text-field": ["step", ["zoom"], "", 5, ["get", "ident"]],
+          "text-font": ["Noto Sans Regular"],
+          "text-size": 10,
+          "text-offset": [0, 1],
+          "text-anchor": "top",
+          "text-optional": true,
+        },
+        paint: { "text-color": palette.labelText, "text-halo-color": palette.halo, "text-halo-width": 1.2 },
+      },
+    ],
+    { onClick: (e) => card.open(String(e.features?.[0]?.properties?.ident)), onHover: card.onHover, source: { maxzoom: 10, buffer: 32 } },
+  );
+}
+
+/** Only the gold airports (the sceneries screen). */
+export function GoldAirportsLayer({ always = false }: { always?: boolean }) {
+  const { goldAirports } = usePrefs();
+  useGoldAirports(useAirportCard(), always || goldAirports);
+  return null;
+}
+
 /**
  * Airports scaled to the zoom and to their size: zoomed out only the large
  * airports (which also give way to each other, see showFrom), medium fields
  * from zoom 5.5, small fields from zoom 8. Each size is its own map source, so the 43,000
  * small fields cost nothing until zoom 8 (zooming in and out stays smooth).
- * Click one to open its board and routes.
+ * Click one to open its board and routes. Those with a scenery on this PC are gold.
  */
 export function AirportsLayer() {
-  const navigate = useNavigate();
+  const card = useAirportCard();
+  const { goldAirports } = usePrefs();
   const [data, setData] = useState<Split>(() => parts ?? [EMPTY, EMPTY, EMPTY]);
   useEffect(() => {
     listeners.add(setData);
@@ -308,39 +416,11 @@ export function AirportsLayer() {
     };
   }, []);
 
-  // Hover: a card with the airport's name over its marker.
-  const map = useMapInstance();
-  const popup = useRef<Popup | null>(null);
-  const hovered = useRef<string | null>(null);
-  const hide = () => {
-    hovered.current = null;
-    popup.current?.remove();
-  };
-  useEffect(() => () => void popup.current?.remove(), []);
-  const onHover = (e: FeatureHit | null) => {
-    const f = e?.features?.[0];
-    if (!map || !f || f.geometry.type !== "Point") return hide();
-    const ident = String(f.properties?.ident);
-    if (hovered.current === ident) return;
-    hovered.current = ident;
-    const at = f.geometry.coordinates as [number, number];
-    popup.current ??= new Popup({ closeButton: false, closeOnClick: false, offset: 12, focusAfterOpen: false, className: "airport-hover-popup" });
-    const show = (info: Named | null) => {
-      if (hovered.current !== ident) return;
-      popup.current!.setLngLat(at).setDOMContent(hoverCard(ident, info)).addTo(map);
-    };
-    show(null);
-    void airportName(ident).then(show);
-  };
-
-  const open = (ident: string) => {
-    hide();
-    navigate(`/airports/${ident}`);
-  };
-  // Smallest first, so the large airports lie on top and are placed first.
-  useAirportSize(2, data[2], open, onHover);
-  useAirportSize(1, data[1], open, onHover);
-  useAirportSize(0, data[0], open, onHover);
+  // Smallest first, so the large airports lie on top and are placed first; the gold ones over all.
+  useAirportSize(2, data[2], card.open, card.onHover);
+  useAirportSize(1, data[1], card.open, card.onHover);
+  useAirportSize(0, data[0], card.open, card.onHover);
+  useGoldAirports(card, goldAirports);
   // Zoomed in: the runways in use at each airport in view.
   return <ActiveRunwaysLayer />;
 }

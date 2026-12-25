@@ -46,6 +46,7 @@
   --t-ivao: #7c6cf0;
   --t-ai: #6b6b6b;
   --airport: #a8478f; /* aerodrome marker */
+  --gold: #85600f; /* installed sceneries: gold text, 5.6:1 on white */
   /* type scale: 11 / 13.5 / 15 / 20 / 30 */
   --fs-micro: 11px;
   --fs-body: 13.5px;
@@ -87,6 +88,7 @@
   --t-ivao: #bbb2f5;
   --t-ai: #a6a6ab;
   --airport: #c58fb4;
+  --gold: #f0cf7a;
 }
 
 /* The dark frame keeps light-on-dark colours in both themes. */
@@ -270,6 +272,27 @@ textarea,
 /* Accent-coloured text (links, values): lime is for surfaces, so text gets the readable tint. */
 .text-accent {
   color: var(--accent-text);
+}
+
+/* Gold: what is installed on this PC (sceneries), like its markers on the map. */
+.text-gold {
+  color: var(--gold);
+}
+.gold-card {
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, color-mix(in srgb, #efbe4b 24%, var(--card)), color-mix(in srgb, #efbe4b 6%, var(--muted)) 62%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #d9a63a 50%, transparent);
+}
+.gold-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 2px 9px;
+  background: linear-gradient(135deg, #ffedb3, #efbe4b 55%, #d29a2c);
+  color: #2b1c00;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 /* Floating cards over the map lift off it a little. */

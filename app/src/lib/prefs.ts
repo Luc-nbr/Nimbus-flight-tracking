@@ -26,10 +26,12 @@ export interface Prefs {
   simbriefAutoAttach: boolean;
   /** End a flight with one click instead of holding the button. */
   endWithClick: boolean;
-  /** Download new versions by themselves and install them when not flying (desktop app). */
+  /** Install new versions without asking, when not flying (desktop app). */
   autoUpdate: boolean;
   /** Opacity of the wall under the 3D flight path, 0 (only the line) to 1 (solid). */
   pathWallOpacity: number;
+  /** Airports with a scenery on this PC in gold on the map (desktop app). */
+  goldAirports: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -45,14 +47,16 @@ export const DEFAULT_PREFS: Prefs = {
   reduceMotion: false,
   simbriefAutoAttach: false,
   endWithClick: false,
-  autoUpdate: true,
+  autoUpdate: false,
   pathWallOpacity: 0.5,
+  goldAirports: true,
 };
 
 const KEY = "kronos.prefs";
 
 const RESTYLE_KEY = "kronos.restyle.theme";
 const PLAN_CHOICE_KEY = "kronos.planChoice";
+const ASK_UPDATE_KEY = "kronos.askUpdate";
 
 function load(): Prefs {
   try {
@@ -71,6 +75,15 @@ function load(): Prefs {
       localStorage.setItem(PLAN_CHOICE_KEY, "1");
       if (stored.simbriefAutoAttach) {
         stored.simbriefAutoAttach = false;
+        localStorage.setItem(KEY, JSON.stringify(stored));
+      }
+    }
+    // Ask before installing an update (December 2026): was automatic for
+    // everyone; pilots who prefer that can switch it back on.
+    if (localStorage.getItem(ASK_UPDATE_KEY) !== "1") {
+      localStorage.setItem(ASK_UPDATE_KEY, "1");
+      if (stored.autoUpdate) {
+        stored.autoUpdate = false;
         localStorage.setItem(KEY, JSON.stringify(stored));
       }
     }

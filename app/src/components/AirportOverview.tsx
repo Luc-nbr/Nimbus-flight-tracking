@@ -5,6 +5,7 @@ import { useMetar, type FlightCategory } from "../lib/metar";
 import { PILOT, type Airport } from "../lib/queries";
 import { supabase } from "../lib/supabase";
 import { hasTracker } from "../lib/tracker";
+import { SceneryCard } from "./Scenery";
 
 type Pilot = { username: string | null; display_name: string | null; avatar_url: string | null } | null;
 type Row = { user_id: string; started_at: string; pilot: Pilot };
@@ -101,6 +102,8 @@ export function AirportOverview({ code, airport, myCount, me, rank }: { code: st
         {m?.raw && <div className="selectable tabular mt-2 rounded-md bg-panel-2 px-2.5 py-1.5 text-[11px] leading-relaxed text-muted">{m.raw}</div>}
         {place && <div className="mt-2 text-[12px] text-muted">{place}</div>}
       </div>
+
+      <SceneryCard code={code} />
 
       {rank}
 

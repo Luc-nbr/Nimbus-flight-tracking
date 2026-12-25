@@ -1,5 +1,5 @@
 import { NavLink } from "react-router";
-import { CabinPaIcon, CommunityIcon, LogbookIcon, MapIcon, PlaneIcon, PlanIcon, RosterIcon, SettingsIcon, StatsIcon, TeamIcon } from "../components/icons";
+import { CabinPaIcon, CommunityIcon, LogbookIcon, MapIcon, PlaneIcon, PlanIcon, RosterIcon, SceneryIcon, SettingsIcon, StatsIcon, TeamIcon } from "../components/icons";
 import { useAuth } from "../lib/auth";
 import { hasTracker, type TrackerStatus } from "../lib/tracker";
 
@@ -73,6 +73,7 @@ export function Sidebar({ status }: { status: TrackerStatus | null }) {
       {ITEMS.map((i) => (
         <Item key={i.to} {...i} />
       ))}
+      {hasTracker && <Item to="/scenery" label="Your sceneries" icon={SceneryIcon} end={false} />}
       {hasTracker && <Item to="/cabin" label="Cabin PA" icon={CabinPaIcon} end={false} />}
       <div className="mt-auto flex w-full flex-col items-center gap-2 pb-1 max-md:mt-0 max-md:h-full max-md:w-auto max-md:flex-1 max-md:flex-row max-md:pb-0">
         {hasTracker && (

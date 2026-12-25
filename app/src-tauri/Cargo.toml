@@ -27,3 +27,8 @@ serde_json.workspace = true
 tokio.workspace = true
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+
+[target.'cfg(windows)'.dependencies]
+# Same versions as Tauri's own: to ask the web view to use less memory while the window is hidden.
+webview2-com = "0.39"
+windows-core = "0.62"

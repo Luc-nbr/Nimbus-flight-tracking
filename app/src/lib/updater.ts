@@ -3,12 +3,15 @@
 // signature and installs the new version. The app checks shortly after start
 // and every few hours.
 //
-// Automatic (the default, Settings → About): a new version is downloaded in the
-// background, also during a flight, and installed (the app restarts) only when
-// no flight is in progress and the pilot is not using the window: it is in the
-// tray or minimised, or the app has only just started. Otherwise it waits, and
-// "Restart now" installs it at once. With automatic updates off, installing is
-// one click, never during a flight.
+// By default the app asks whether to install a new version, yes or no (see
+// UpdateBanner), and downloads nothing before the pilot says yes. After "no" it
+// asks again the next time it starts.
+//
+// Automatic (Settings → About): a new version is downloaded in the background,
+// also during a flight, and installed (the app restarts) only when no flight is
+// in progress and the pilot is not using the window: it is in the tray or
+// minimised, or the app has only just started. Otherwise it waits, and "Restart
+// now" installs it at once. Nothing is ever installed during a flight.
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
@@ -20,11 +23,14 @@ export type UpdateState =
   | { state: "idle" }
   | { state: "checking" }
   | { state: "current" }
-  | { state: "available"; version: string; notes: string | null }
+  /** `failed`: why installing it did not work, just now. */
+  | { state: "available"; version: string; notes: string | null; failed?: string }
   | { state: "downloading"; version: string; notes: string | null; progress: number | null }
   | { state: "ready"; version: string; notes: string | null }
   | { state: "installing"; version: string; progress: number | null }
   | { state: "error"; message: string };
+
+export const RELEASES_URL = "https://github.com/luc-nbr/nimbus-flight-tracking/releases";
 
 const FIRST_CHECK_MS = 10_000;
 const RECHECK_MS = 6 * 60 * 60 * 1000;
@@ -48,9 +54,12 @@ function set(next: UpdateState) {
 /** Ask GitHub for a newer version. Quiet: never throws. With automatic updates on, a new version is downloaded too. */
 export async function checkForUpdate() {
   if (!hasTracker || ["checking", "downloading", "ready", "installing"].includes(current.state)) return;
-  set({ state: "checking" });
+  // A version we already asked about stays on screen while we look for a newer one.
+  const known = current.state === "available" ? current : null;
+  if (!known) set({ state: "checking" });
   try {
     const update = await check();
+    if ((current as UpdateState).state === "installing") return void update?.close(); // "yes" in the meantime
     if (pending && pending !== update) void pending.close();
     pending = update;
     if (!update) return set({ state: "current" });
@@ -58,6 +67,7 @@ export async function checkForUpdate() {
     if (getPrefs().autoUpdate) await download(update, notes);
     else set({ state: "available", version: update.version, notes });
   } catch (e) {
+    if (known && current === known) return;
     set({ state: "error", message: e instanceof Error ? e.message : String(e) });
   }
 }
@@ -108,6 +118,7 @@ export async function installUpdate() {
   const update = pending;
   if (!update || flying || (current.state !== "available" && current.state !== "ready")) return;
   const version = update.version;
+  const notes = current.notes;
   try {
     if (current.state === "ready") {
       set({ state: "installing", version, progress: 1 });
@@ -126,11 +137,12 @@ export async function installUpdate() {
     }
     await relaunch();
   } catch (e) {
-    set({ state: "error", message: e instanceof Error ? e.message : String(e) });
+    dismissed = null; // the pilot said yes: tell them
+    set({ state: "available", version, notes, failed: e instanceof Error ? e.message : String(e) });
   }
 }
 
-/** Hide the banner for this version until the app restarts (Settings still shows it). */
+/** "No": do not ask again for this version until the app restarts (Settings still shows it). */
 export function dismissUpdate() {
   if (current.state === "available" || current.state === "ready") {
     dismissed = current.version;

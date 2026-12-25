@@ -4,10 +4,11 @@ import { Map as MapLibreMap, NavigationControl, setWorkerUrl, type Map as MlMap 
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { MAP_STYLE, addCameraIcon, addAirportIcon, addPlaneIcon, tuneDarkStyle } from "../lib/map";
+import { MAP_STYLE, addCameraIcon, addAirportIcon, addGoldAirportIcon, addPlaneIcon, tuneDarkStyle } from "../lib/map";
 import { onAccentChange, onRouteColorChange } from "../lib/accent";
 import { palette } from "../lib/palette";
 import { onPlaneColorChange, planeColor } from "../lib/planeColor";
+import { SCREENS_KEPT, TILES_KEPT, leanMap } from "../lib/mapMemory";
 import { cacheRequest, installTileCache, prefetchTiles } from "../lib/tilecache";
 
 setWorkerUrl(workerUrl);
@@ -39,17 +40,19 @@ export function MapProvider({ children }: { children: ReactNode }) {
       renderWorldCopies: true,
       // Lets the chase cam put the camera target at flight altitude.
       centerClampedToGround: false,
-      // Fast map: tiles from the persistent cache (lib/tilecache), more tiles
-      // kept in memory, no fade-in, and tiles requested mid-zoom still finish.
+      // Fast map: tiles from the persistent cache (lib/tilecache), no fade-in,
+      // and tiles requested mid-zoom still finish. Few tiles are kept in
+      // memory: the cache on disk is quick enough (lib/mapMemory).
       transformRequest: cacheRequest,
-      maxTileCacheSize: 4000,
-      maxTileCacheZoomLevels: 8,
+      maxTileCacheSize: TILES_KEPT,
+      maxTileCacheZoomLevels: SCREENS_KEPT,
       fadeDuration: 0,
       cancelPendingTileRequestsWhileZooming: false,
       // Multisampling: smooth edges on the 3D flight path (curtain and lines) and the globe's rim.
       canvasContextAttributes: { antialias: true },
     });
     let stopPrefetch = () => {};
+    let stopLean = () => {};
     m.touchZoomRotate.disableRotation();
     m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     m.on("load", () => {
@@ -64,7 +67,10 @@ export function MapProvider({ children }: { children: ReactNode }) {
       addCameraIcon(m);
       addAirportIcon(m, "nimbus-airport", palette.airport);
       addAirportIcon(m, "nimbus-airport-hl", palette.airportHighlight);
+      addGoldAirportIcon(m, "nimbus-airport-gold", false);
+      addGoldAirportIcon(m, "nimbus-airport-gold-idle", true);
       stopPrefetch = prefetchTiles(m);
+      stopLean = leanMap(m);
       setMap(m);
     });
     // A new accent or route colour: recolour the app's layers that use the old one.
@@ -95,6 +101,7 @@ export function MapProvider({ children }: { children: ReactNode }) {
       offAccent();
       offPlane();
       stopPrefetch();
+      stopLean();
       setMap(null);
       m.remove();
     };

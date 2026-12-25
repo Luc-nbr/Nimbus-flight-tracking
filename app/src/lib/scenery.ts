@@ -1,0 +1,205 @@
+// The sceneries installed on this PC, per airport. The desktop side searches the
+// Community folders and the Addons Linker library (crates/nimbus-core/scenery);
+// here the ICAO codes it found are matched with the airports we know.
+import { invoke } from "@tauri-apps/api/core";
+import { useSyncExternalStore } from "react";
+import type { Airport } from "./queries";
+import { supabase } from "./supabase";
+import { hasTracker } from "./tracker";
+
+/** Mirrors nimbus_core::scenery (camelCase over the bridge). */
+export interface SceneryFolder {
+  path: string;
+  /** A Community folder (the simulator loads what is in it), or a library such as Addons Linker's. */
+  kind: "community" | "library";
+  /** The simulator it belongs to ("MSFS 2024"), when known. */
+  sim: string | null;
+  /** Added by the pilot. */
+  custom: boolean;
+  /** Switched off by the pilot: not searched. */
+  off: boolean;
+  exists: boolean;
+}
+
+export interface SceneryPackage {
+  path: string;
+  name: string;
+  title: string;
+  creator: string;
+  version: string;
+  /** ICAO codes in its name, and in its scenery files. */
+  named: string[];
+  found: string[];
+  /** In a Community folder, so the simulator loads it. */
+  active: boolean;
+  sims: string[];
+  image: string | null;
+}
+
+interface State {
+  folders: SceneryFolder[];
+  packages: SceneryPackage[];
+  scannedAtMs: number | null;
+}
+
+export interface AirportScenery {
+  airport: Airport;
+  sceneries: SceneryPackage[];
+  /** At least one of them is loaded by the simulator. */
+  active: boolean;
+}
+
+export interface Sceneries {
+  /** False until the folders and the last scan are known. */
+  ready: boolean;
+  folders: SceneryFolder[];
+  airports: Map<string, AirportScenery>;
+  /** Sceneries that belong to no airport (libraries, landmarks, ground handling). */
+  other: SceneryPackage[];
+  scanning: boolean;
+  scannedAtMs: number | null;
+  error: string | null;
+}
+
+let current: Sceneries = { ready: false, folders: [], airports: new Map(), other: [], scanning: false, scannedAtMs: null, error: null };
+const subs = new Set<() => void>();
+const set = (next: Partial<Sceneries>) => {
+  current = { ...current, ...next };
+  subs.forEach((f) => f());
+};
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => subs.delete(f);
+};
+
+export const useScenery = () => useSyncExternalStore(subscribe, () => current);
+/** Changes only when the sceneries do (not while scanning), for the map. */
+export const useSceneryAirports = () => useSyncExternalStore(subscribe, () => current.airports);
+export const sceneryAt = (ident: string) => current.airports.get(ident);
+
+export const sceneryTitle = (p: SceneryPackage) => p.title || p.name;
+/** Where to look for a scenery: Flightsim.to lists free and paid ones, by ICAO code. */
+export const findSceneryUrl = (icao: string) => `https://flightsim.to/search?q=${encodeURIComponent(icao)}`;
+
+// ---------------------------------------------------------------------------
+// Which airport a code belongs to: asked once, then kept on this device
+
+const KNOWN_KEY = "kronos.scenery.airports.v1";
+const COLUMNS = "ident, name, type, latitude, longitude, municipality, iso_country, iata_code";
+/** Per code: the airport, or null when there is none ("PLUS" in a name is no airport). */
+type Known = Record<string, Airport | null>;
+
+function loadKnown(): Known {
+  try {
+    return (JSON.parse(localStorage.getItem(KNOWN_KEY) ?? "{}") as Known) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+async function airportsFor(codes: string[]): Promise<Known> {
+  const known = loadKnown();
+  const missing = codes.filter((c) => !(c in known));
+  for (let i = 0; i < missing.length; i += 200) {
+    const part = missing.slice(i, i + 200);
+    const { data, error } = await supabase.from("airports").select(COLUMNS).in("ident", part);
+    if (error) throw new Error("Your sceneries were found, but not the airports they belong to. Check your internet connection.");
+    for (const c of part) known[c] = null;
+    for (const a of (data ?? []) as Airport[]) known[a.ident] = a;
+  }
+  if (missing.length) {
+    try {
+      localStorage.setItem(KNOWN_KEY, JSON.stringify(known));
+    } catch {
+      /* no room: ask again next time */
+    }
+  }
+  return known;
+}
+
+/** The airports of a package: what its files say, else the first airport in its name. */
+export function airportsOf(p: Pick<SceneryPackage, "named" | "found">, exists: (code: string) => boolean): string[] {
+  const found = p.found.filter(exists);
+  const both = found.filter((c) => p.named.includes(c));
+  if (both.length) return both;
+  if (found.length) return found;
+  const named = p.named.find(exists);
+  return named ? [named] : [];
+}
+
+async function show(state: State) {
+  set({ ready: true, folders: state.folders, scannedAtMs: state.scannedAtMs });
+  const known = await airportsFor([...new Set(state.packages.flatMap((p) => [...p.found, ...p.named]))]);
+  const airports = new Map<string, AirportScenery>();
+  const other: SceneryPackage[] = [];
+  for (const p of state.packages) {
+    const codes = airportsOf(p, (c) => Boolean(known[c]));
+    if (!codes.length) other.push(p);
+    for (const c of codes) {
+      const at = airports.get(c) ?? { airport: known[c]!, sceneries: [], active: false };
+      at.sceneries.push(p);
+      at.active ||= p.active;
+      airports.set(c, at);
+    }
+  }
+  // What the simulator loads first.
+  for (const a of airports.values()) a.sceneries.sort((x, y) => Number(y.active) - Number(x.active) || sceneryTitle(x).localeCompare(sceneryTitle(y)));
+  set({ airports, other });
+}
+
+// ---------------------------------------------------------------------------
+// Searching
+
+/** Runs one request at a time, in order, and shows its result. */
+let queue: Promise<void> = Promise.resolve();
+function run(command: string, args?: Record<string, unknown>) {
+  queue = queue.then(async () => {
+    set({ scanning: true, error: null });
+    try {
+      const state = await invoke<State | null>(command, args);
+      if (state) await show(state);
+    } catch (e) {
+      set({ error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      set({ scanning: false });
+    }
+  });
+  return queue;
+}
+
+export const scanScenery = () => run("scenery_scan");
+
+const save = (folders: SceneryFolder[]) => {
+  set({ folders }); // the switch moves at once
+  return run("scenery_save", { settings: { folders: folders.filter((f) => f.custom).map((f) => f.path), off: folders.filter((f) => f.off).map((f) => f.path) } });
+};
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+export function addSceneryFolder(path: string) {
+  const known = current.folders.find((f) => same(f.path, path));
+  if (known) return known.off ? switchSceneryFolder(known.path, true) : Promise.resolve();
+  return save([...current.folders, { path, kind: "library", sim: null, custom: true, off: false, exists: true }]);
+}
+export const removeSceneryFolder = (path: string) => save(current.folders.filter((f) => f.path !== path));
+export const switchSceneryFolder = (path: string, on: boolean) => save(current.folders.map((f) => (f.path === path ? { ...f, off: !on } : f)));
+
+export const openSceneryFolder = (p: SceneryPackage) => invoke<void>("scenery_open", { path: p.path });
+/** The package's own picture. The caller revokes the URL. */
+export async function sceneryImage(p: SceneryPackage) {
+  return URL.createObjectURL(new Blob([await invoke<ArrayBuffer>("scenery_image", { path: p.path })]));
+}
+
+const RESCAN_MS = 5 * 60_000;
+let started = false;
+/** The last scan at once, then a new one; again when the pilot comes back to the app (from Addons Linker, say). */
+export function startScenery() {
+  if (!hasTracker || started) return;
+  started = true;
+  void run("scenery_state").then(() => setTimeout(() => void scanScenery(), 3000));
+  let last = Date.now();
+  window.addEventListener("focus", () => {
+    if (Date.now() - last < RESCAN_MS) return;
+    last = Date.now();
+    void scanScenery();
+  });
+}

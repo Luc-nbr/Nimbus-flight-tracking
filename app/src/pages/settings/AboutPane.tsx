@@ -119,7 +119,9 @@ export function AboutPane() {
                         : "Checking for updates…"
               }
               hint={
-                update.state === "available"
+                update.state === "available" && update.failed
+                  ? `The update could not be installed: ${update.failed}`
+                  : update.state === "available"
                   ? flying
                     ? "You can install it after this flight. The app restarts to finish."
                     : "The app restarts to finish. Your settings and sign-in stay."
@@ -157,8 +159,8 @@ export function AboutPane() {
               )}
             </Row>
             <Row
-              label="Install updates automatically"
-              hint="New versions download in the background and install when you are not flying and Kronos Flight is in the tray, or when it starts. Never during a flight."
+              label="Install updates without asking"
+              hint="Off: Kronos Flight asks you first. On: new versions download in the background and install when you are not flying and Kronos Flight is in the tray, or when it starts. Never during a flight."
             >
               <Toggle
                 checked={p.autoUpdate}
@@ -167,7 +169,7 @@ export function AboutPane() {
                   // Switched on with a version waiting: fetch it now.
                   if (v && update.state === "available") void checkForUpdate();
                 }}
-                label="Install updates automatically"
+                label="Install updates without asking"
               />
             </Row>
             {(update.state === "available" || update.state === "ready" || update.state === "downloading") && update.notes && (
@@ -209,7 +211,7 @@ export function AboutPane() {
             </Button>
           </Row>
         )}
-        <Row label="Setup wizard" hint="Simulator, SimBrief, screenshots, units, time and theme, step by step.">
+        <Row label="Setup wizard" hint="Simulator, sceneries, SimBrief, screenshots, units, time and theme, step by step.">
           <Button variant="secondary" onClick={openWelcome}>
             Run again
           </Button>

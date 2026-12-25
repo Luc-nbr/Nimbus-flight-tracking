@@ -85,7 +85,7 @@ Desktop app (Tauri 2, Rust + React) for Windows, macOS and Linux, with a web com
 - **Start with Windows**, straight into the tray, ready for your next flight.
 - **Single instance:** opening it again brings the running window to the front.
 - **Log file** with one-click open, for bug reports.
-- **Signed automatic updates.**
+- **Signed updates** that ask before they install.
 - **First-run wizard:** simulator, SimBrief, screenshot folders, units, time and theme. Every step can be skipped.
 
 ## 📋 Everything Kronos Flight does

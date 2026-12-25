@@ -20,6 +20,8 @@ import { useFlightPath3D } from "./FlightPath3D";
 import { AircraftHover } from "./AircraftHover";
 import { useTilted } from "./useTilted";
 import { usePlaneColor } from "../lib/planeColor";
+import { usePrefs } from "../lib/prefs";
+import { useSceneryAirports } from "../lib/scenery";
 import { approachLabel, usePlanRunways, type RunwayInUse } from "../lib/runways";
 import { RunwayLightsLayer, offsetPoint, threshold } from "./RunwayLights";
 
@@ -603,16 +605,19 @@ export function RoutesLayer({
     }));
     return { lines: { type: "FeatureCollection" as const, features }, pts, many, bounds: boundsOf([...pts.values()]) };
   }, [routes, airports, arcs]);
+  // Airports with a scenery on this PC are gold here too.
+  const { goldAirports } = usePrefs();
+  const sceneries = useSceneryAirports();
   const points = useMemo(
     () => ({
       type: "FeatureCollection" as const,
       features: [...pts.entries()].map(([ident, c]) => ({
         type: "Feature" as const,
-        properties: { ident, hl: ident === hlFrom || ident === hlTo, many },
+        properties: { ident, hl: ident === hlFrom || ident === hlTo, many, gold: goldAirports ? (sceneries.get(ident)?.active ?? null) : null },
         geometry: { type: "Point" as const, coordinates: c },
       })),
     }),
-    [pts, many, hlFrom, hlTo],
+    [pts, many, hlFrom, hlTo, sceneries, goldAirports],
   );
 
   const clickable = Boolean(onRouteClick) || routes.some((r) => r.flightId);
@@ -664,7 +669,7 @@ export function RoutesLayer({
         id: `${id}-airports`,
         type: "symbol",
         layout: {
-        "icon-image": ["case", ["get", "hl"], "nimbus-airport-hl", "nimbus-airport"],
+        "icon-image": ["case", ["==", ["get", "gold"], true], "nimbus-airport-gold", ["==", ["get", "gold"], false], "nimbus-airport-gold-idle", ["get", "hl"], "nimbus-airport-hl", "nimbus-airport"],
         "icon-size": ROUTE_AIRPORT_SIZE,
         "icon-allow-overlap": true,
         "text-field": ["step", ["zoom"], "", 4.5, ["get", "ident"]],

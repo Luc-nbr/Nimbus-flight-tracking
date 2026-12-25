@@ -47,13 +47,24 @@ export function adbTime(t?: { utc?: string | null } | null): string | null {
 // deno-lint-ignore no-explicit-any
 type Any = any;
 
-/** One AeroDataBox AirportFlightContract (withLeg=false: `movement` is this airport, `movement.airport` the other end). */
-export function fromAeroDataBox(f: Any): BoardFlight {
-  const m = f.movement ?? f.departure ?? f.arrival ?? {};
-  const other = m.airport ?? null;
+/**
+ * The number as sold, without spaces, the same from every source. KLM Cityhopper
+ * is listed as WA1659 / KLC1659, but sold and flown as KL1659 / KLM1659.
+ */
+const asSold = (number: Any): string | null => (number ? String(number).replace(/\s+/g, "").replace(/^WA(?=\d)/i, "KL") : null);
+const asFlown = (callsign: Any): string | null => (callsign ? String(callsign).trim().replace(/^KLC(?=\d)/i, "KLM") : null);
+
+/**
+ * One AeroDataBox AirportFlightContract. withLeg=true: `departure` and `arrival`.
+ * withLeg=false: `movement` is this airport, `movement.airport` the other end.
+ */
+export function fromAeroDataBox(f: Any, direction: Direction): BoardFlight {
+  const [here, there] = direction === "departures" ? [f.departure, f.arrival] : [f.arrival, f.departure];
+  const m = f.movement ?? here ?? {};
+  const other = (f.movement ? m.airport : there?.airport) ?? null;
   return {
-    number: f.number ?? null,
-    callsign: f.callSign ?? null,
+    number: asSold(f.number),
+    callsign: asFlown(f.callSign),
     airline: f.airline?.name ?? null,
     other: other
       ? { icao: other.icao ?? null, iata: other.iata ?? null, name: other.name ?? other.shortName ?? null, city: other.municipalityName ?? null }
@@ -70,14 +81,20 @@ export function fromAeroDataBox(f: Any): BoardFlight {
     status: f.status ?? null,
     isCargo: Boolean(f.isCargo),
     source: "aerodatabox",
+    otherScheduled: f.movement ? null : adbTime(there?.scheduledTime),
   };
 }
 
 export function parseAeroDataBox(body: Any): Record<Direction, BoardFlight[]> {
   return {
-    departures: (body?.departures ?? []).map(fromAeroDataBox),
-    arrivals: (body?.arrivals ?? []).map(fromAeroDataBox),
+    departures: (body?.departures ?? []).map((f: Any) => fromAeroDataBox(f, "departures")),
+    arrivals: (body?.arrivals ?? []).map((f: Any) => fromAeroDataBox(f, "arrivals")),
   };
+}
+
+/** An old look-up still knows gates and cancellations, but not who is boarding now. */
+export function withoutOldStatus(list: BoardFlight[]): BoardFlight[] {
+  return list.map((f) => (f.source === "timetable" || !f.status || /^(Cancel|Divert)/.test(f.status) ? f : { ...f, status: null }));
 }
 
 /** OpenSky /flights/departure|arrival item: actual flights seen by ADS-B. */
@@ -188,8 +205,8 @@ export function fromAirLabs(f: Any, direction: Direction, timeZone: string | nul
   const otherIcao = f[`${there}_icao`] ?? null;
   const otherIata = f[`${there}_iata`] ?? null;
   return {
-    number,
-    callsign: f.flight_icao ?? null,
+    number: asSold(number),
+    callsign: asFlown(f.flight_icao),
     airline: null,
     other: otherIcao || otherIata ? { icao: otherIcao, iata: otherIata, name: null, city: null } : null,
     scheduled: airLabsTime(f, `${here}_time`, timeZone),

@@ -1,7 +1,7 @@
 // Run: node --import tsx --test supabase/functions/airport-board/test/normalize.test.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adbTime, fromOpenSky, localToUtc, parseAeroDataBox, parseAirLabs, since, tidy } from "../normalize.ts";
+import { adbTime, fromOpenSky, localToUtc, parseAeroDataBox, parseAirLabs, since, tidy, withoutOldStatus } from "../normalize.ts";
 
 // Shaped after AeroDataBox's OpenAPI AirportFidsContract / AirportFlightContract.
 const adb = {
@@ -50,7 +50,7 @@ test("AeroDataBox times become ISO UTC", () => {
 test("AeroDataBox flights keep gate, terminal, aircraft and the other airport", () => {
   const board = parseAeroDataBox(adb);
   const kl = board.departures[0];
-  assert.equal(kl.number, "KL 1009");
+  assert.equal(kl.number, "KL1009", "written the same as other sources");
   assert.equal(kl.gate, "D7");
   assert.equal(kl.terminal, "1");
   assert.equal(kl.aircraft, "Embraer 190");
@@ -63,7 +63,26 @@ test("AeroDataBox flights keep gate, terminal, aircraft and the other airport", 
 
 test("tidy sorts by time", () => {
   const sorted = tidy(parseAeroDataBox(adb).departures);
-  assert.deepEqual(sorted.map((f) => f.number), ["AF 1241", "KL 1009"]);
+  assert.deepEqual(sorted.map((f) => f.number), ["AF1241", "KL1009"]);
+});
+
+test("AeroDataBox with both legs: this airport's gate, the other one's name and time", () => {
+  const item = {
+    number: "WA 1659", callSign: "KLC1659", status: "Boarding", isCargo: false,
+    departure: { scheduledTime: { utc: "2026-12-26 08:05Z" }, gate: "B12", quality: ["Basic"] },
+    arrival: { airport: { icao: "LIRQ", iata: "FLR", name: "Florence" }, scheduledTime: { utc: "2026-12-26 10:10Z" }, gate: "4", quality: ["Basic"] },
+  };
+  const [dep] = parseAeroDataBox({ departures: [item] }).departures;
+  assert.deepEqual([dep.number, dep.callsign, dep.gate, dep.other?.icao], ["KL1659", "KLM1659", "B12", "LIRQ"]);
+  assert.deepEqual([dep.scheduled, dep.otherScheduled], ["2026-12-26T08:05:00.000Z", "2026-12-26T10:10:00.000Z"]);
+  const back = { ...item, departure: { ...item.arrival }, arrival: { ...item.departure } };
+  const [arr] = parseAeroDataBox({ arrivals: [back] }).arrivals;
+  assert.deepEqual([arr.gate, arr.other?.icao, arr.scheduled], ["B12", "LIRQ", "2026-12-26T08:05:00.000Z"]);
+});
+
+test("an old look-up keeps cancellations, not who is boarding", () => {
+  const f = parseAeroDataBox(adb).departures[0];
+  assert.deepEqual(withoutOldStatus([{ ...f, status: "Boarding" }, { ...f, status: "Canceled" }, { ...f, status: "Usual", source: "timetable" }]).map((x) => x.status), [null, "Canceled", "Usual"]);
 });
 
 test("OpenSky flights use the other airport and actual time", () => {

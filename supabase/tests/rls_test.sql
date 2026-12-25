@@ -71,7 +71,7 @@ begin
   end;
 
   assert (select count(*) from airport_board_cache) = 0, 'clients can read the airport board cache';
-  assert (select count(*) from seen_flights) + (select count(*) from board_coverage) + (select count(*) from airport_boards) + (select count(*) from api_credits) = 0,
+  assert (select count(*) from seen_flights) + (select count(*) from board_coverage) + (select count(*) from airport_boards) + (select count(*) from api_credits) + (select count(*) from api_spend) = 0,
     'clients can read the server''s flight history';
   begin
     perform take_api_credit('airlabs', 1000);

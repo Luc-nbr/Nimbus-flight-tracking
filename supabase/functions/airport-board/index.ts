@@ -4,20 +4,21 @@
 //
 // Sources (all optional; set the secrets you have, see README):
 //   AeroDataBox (RapidAPI): live schedules with gate, terminal, aircraft and
-//     status. Secret AERODATABOX_API_KEY.
+//     status, 12 hours in one request. Secret AERODATABOX_API_KEY. For large
+//     airports, and others whose list does not fit in one AirLabs answer.
 //   AirLabs: live schedules (next ~10 hours); gates and terminals when your
-//     plan includes them. Secret AIRLABS_API_KEY. Used when AeroDataBox is not
-//     configured or fails.
+//     plan includes them. Secret AIRLABS_API_KEY. The free plan gives the first
+//     50 rows only: enough for small airports.
 //   OpenSky Network: yesterday's flights actually seen by ADS-B, free.
 //     Secrets OPENSKY_CLIENT_ID and OPENSKY_CLIENT_SECRET (API client).
 //
-// Results are cached per airport in public.airport_board_cache, so every
-// pilot looking at the same airport shares one upstream call: AeroDataBox
-// for 15 minutes, OpenSky for 6 hours.
-// AirLabs has few credits. Every flight it gives is kept in public.seen_flights,
-// and the board is filled from there with what usually flies at this hour; a new
-// look-up is made only when it adds something (timetable.ts) and within a
-// monthly limit (AIRLABS_MONTHLY_LIMIT, public.take_api_credit).
+// Every pilot looking at the same airport shares the same requests. Both live
+// sources have few credits: every flight they give is kept in public.seen_flights
+// (AeroDataBox: 7 days, by its terms), and the board is filled from there with
+// what usually flies at this hour. A new look-up is made only when it adds
+// something (timetable.ts) and within a limit per 31 days (AIRLABS_MONTHLY_LIMIT,
+// AERODATABOX_MONTHLY_LIMIT, public.take_api_credit).
+// OpenSky's answer is kept for 6 hours in public.airport_board_cache.
 // Every upstream call has a time limit (AIRPORT_BOARD_TIMEOUT_MS), so a slow
 // or unreachable source can never hold the board up. Keys never leave the server.
 
@@ -29,6 +30,7 @@ import {
   parseAirLabs,
   since,
   tidy,
+  withoutOldStatus,
   type BoardAirport,
   type BoardFlight,
   type Direction,
@@ -43,8 +45,9 @@ const AIRLABS_BASE = Deno.env.get("AIRLABS_BASE_URL") ?? "https://airlabs.co/api
 const AIRLABS_KEY = Deno.env.get("AIRLABS_API_KEY") ?? "";
 // Free AirLabs keys return at most 50 results per request.
 const AIRLABS_LIMIT = String(Number(Deno.env.get("AIRLABS_LIMIT")) || 50);
-// Pages per direction per refresh: each page is one AirLabs request.
-const AIRLABS_MAX_PAGES = Math.max(1, Number(Deno.env.get("AIRLABS_MAX_PAGES")) || 6);
+// Pages per direction per refresh: each page is one AirLabs request. The free
+// plan answers the second page with nothing, so 1 unless you have a paid plan.
+const AIRLABS_MAX_PAGES = Math.max(1, Number(Deno.env.get("AIRLABS_MAX_PAGES")) || 1);
 // Stop paging once this many flights from now on are in.
 const AIRLABS_MIN_UPCOMING = Number(Deno.env.get("AIRLABS_MIN_UPCOMING")) || 20;
 const OSKY_BASE = Deno.env.get("OPENSKY_BASE_URL") ?? "https://opensky-network.org/api";
@@ -54,11 +57,14 @@ const OSKY_ID = Deno.env.get("OPENSKY_CLIENT_ID") ?? "";
 const OSKY_SECRET = Deno.env.get("OPENSKY_CLIENT_SECRET") ?? "";
 
 const TIMEOUT_MS = Number(Deno.env.get("AIRPORT_BOARD_TIMEOUT_MS")) || 8_000;
-const ADB_TTL_MS = 15 * 60_000;
-// AirLabs free plan: 1,000 requests a month, and one refresh costs up to 2 x AIRLABS_MAX_PAGES.
-const AIRLABS_TTL_MS = (Number(Deno.env.get("AIRLABS_TTL_MINUTES")) || 120) * 60_000;
-// Never more requests a month than this: a little under what the free plan allows.
+/** The pace of new look-ups per airport. */
+const LIVE_TTL_MS = (Number(Deno.env.get("AIRLABS_TTL_MINUTES")) || 120) * 60_000;
+// Never more requests in 31 days than this: a little under what the free plans
+// allow (AirLabs 1,000 requests; AeroDataBox 400 units, 2 for each board).
 const AIRLABS_MONTHLY = Number(Deno.env.get("AIRLABS_MONTHLY_LIMIT")) || 950;
+const ADB_MONTHLY = Number(Deno.env.get("AERODATABOX_MONTHLY_LIMIT")) || 190;
+/** A status like "Boarding" is worth nothing after this. */
+const STATUS_MS = 45 * 60_000;
 const OSKY_TTL_MS = 6 * 3600_000;
 const EMPTY_TTL_MS = 30 * 60_000;
 /** Per direction: the next hours at the busiest airports. */
@@ -81,9 +87,18 @@ type PerDirection<T> = Record<Direction, T>;
 /** `pages`: which pages of the source's list were read, to see how it searched. */
 type Board = PerDirection<BoardFlight[]> & { pages?: PerDirection<number[]>; log?: PerDirection<string[]> };
 /** The payload of public.airport_boards. */
-type LiveBoard = Board & { hint?: PerDirection<Hint | null> };
+type LiveBoard = Board & {
+  hint?: PerDirection<Hint | null>;
+  /** Who gave the last look-up; not in old rows. */
+  source?: LiveSource;
+  /** AirLabs had more flights here than it gives. */
+  cut?: boolean;
+};
+type LiveSource = "aerodatabox" | "airlabs";
 interface SourceState {
   configured: boolean;
+  /** Not used for this airport (then also not `configured`, for older apps). */
+  idle?: boolean;
   ok: boolean;
   fetchedAt: string | null;
   error?: string;
@@ -188,11 +203,13 @@ async function enrich(board: PerDirection<BoardFlight[]>): Promise<PerDirection<
   return { departures: map(board.departures), arrivals: map(board.arrivals) };
 }
 
-async function loadAeroDataBox(icao: string): Promise<Board> {
+/** Both directions, from an hour ago to 11 hours ahead, in one request. */
+async function loadAeroDataBox(icao: string, first: boolean): Promise<PerDirection<Loaded>> {
+  if ((await rpc<boolean>("take_api_credit", { p_source: "aerodatabox", p_limit: first ? ADB_MONTHLY : Math.floor(ADB_MONTHLY * 0.85) })) !== true) throw new Error("Live look-ups are used up for now");
   const params = new URLSearchParams({
     offsetMinutes: "-60",
     durationMinutes: "720",
-    withLeg: "false",
+    withLeg: "true",
     direction: "Both",
     withCancelled: "true",
     withCodeshared: "false",
@@ -203,9 +220,24 @@ async function loadAeroDataBox(icao: string): Promise<Board> {
   const res = await upstream("AeroDataBox", `${ADB_BASE}/flights/airports/icao/${icao}?${params}`, {
     headers: { "X-RapidAPI-Key": ADB_KEY, "X-RapidAPI-Host": ADB_HOST },
   });
-  if (res.status === 204) return { departures: [], arrivals: [] };
-  if (!res.ok) throw new Error(`AeroDataBox ${res.status}`);
-  return parseAeroDataBox(await res.json());
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    if (/month|quota/i.test(text)) await rpc("block_api_credits", { p_source: "aerodatabox" });
+    throw new Error(`AeroDataBox ${res.status}${/month|quota/i.test(text) ? ": monthly quota used up" : ""}`);
+  }
+  const now = Date.now();
+  const board = await enrich(res.status === 204 ? { departures: [], arrivals: [] } : parseAeroDataBox(await res.json()));
+  // An airport without any flight may be one it does not know: ask again sooner.
+  const hours = board.departures.length || board.arrivals.length ? 11 : 4;
+  const loaded = (flights: BoardFlight[]): Loaded => ({
+    flights,
+    covered: [{ from: now - 59 * 60_000, to: now + hours * 3600_000 - 60_000 }],
+    pages: [],
+    log: [`${res.status}, ${flights.length} flights`],
+    hint: null,
+    cut: false,
+  });
+  return { departures: loaded(board.departures), arrivals: loaded(board.arrivals) };
 }
 
 /** A database function; null when it is not there or failed. */
@@ -221,6 +253,8 @@ interface Loaded {
   pages: number[];
   log: string[];
   hint: Hint | null;
+  /** There was more than the source gives. */
+  cut: boolean;
 }
 
 async function loadAirLabs(icao: string, here: AirportRow | undefined, want: PerDirection<LookUp | null>, old: LiveBoard | null): Promise<PerDirection<Loaded | null>> {
@@ -238,6 +272,7 @@ async function loadAirLabs(icao: string, here: AirportRow | undefined, want: Per
     const limit = wanted.reason === "first" ? AIRLABS_MONTHLY : Math.floor(AIRLABS_MONTHLY * 0.85);
     const side = direction === "departures" ? "dep" : "arr";
     const log: string[] = [];
+    let cut = false;
     const load = async (page: number) => {
       // Without an answer from the database: no request, so the limit always holds.
       if ((await rpc<boolean>("take_api_credit", { p_source: "airlabs", p_limit: limit })) !== true) return null;
@@ -259,13 +294,14 @@ async function loadAirLabs(icao: string, here: AirportRow | undefined, want: Per
       if (body?.error) throw new Error(`AirLabs ${body.error.code ?? res.status}${body.error.message ? `: ${body.error.message}` : ""}`);
       if (!res.ok) throw new Error(`AirLabs ${res.status}`);
       const more = typeof body?.request?.has_more === "boolean" ? body.request.has_more : full;
+      cut = more;
       // Nothing after a full page is no proof that the list was over.
       return { flights: parseAirLabs(body, direction, timeZone), more, end: !more && !full && (items.length > 0 || page === 0) };
     };
     const lead = wanted.at - now;
-    const found = await collectAround(load, { now: wanted.at, asked: now, minUpcoming: AIRLABS_MIN_UPCOMING, maxPages: AIRLABS_MAX_PAGES, startPage: pageFor(old?.hint?.[direction], lead) });
+    const found = await collectAround(load, { now: wanted.at, asked: now, minUpcoming: AIRLABS_MIN_UPCOMING, maxPages: AIRLABS_MAX_PAGES, startPage: AIRLABS_MAX_PAGES > 1 ? pageFor(old?.hint?.[direction], lead) : 0 });
     if (!found.pages.length) throw new Error("Live look-ups are used up for today");
-    return { ...found, log, hint: found.start === null ? (old?.hint?.[direction] ?? null) : { page: found.start, lead, length: found.length } };
+    return { ...found, log, cut: cut || found.pages.length > 1, hint: found.start === null ? (old?.hint?.[direction] ?? null) : { page: found.start, lead, length: found.length } };
   };
   const results = await Promise.allSettled(DIRECTIONS.map(get));
   const failed = results.find((r) => r.status === "rejected");
@@ -291,16 +327,16 @@ function seenFlights(icao: string, from: number, to: number): Promise<Seen | nul
   return seen;
 }
 
-async function save(table: string, body: unknown) {
-  const res = await upstream("Database", `${REST}/${table}`, { method: "POST", headers: { ...restHeaders, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(body) }, 6_000).catch(() => null);
+async function save(table: string, body: unknown, conflict: "merge" | "ignore" = "merge") {
+  const res = await upstream("Database", `${REST}/${table}`, { method: "POST", headers: { ...restHeaders, Prefer: `resolution=${conflict}-duplicates,return=minimal` }, body: JSON.stringify(body) }, 6_000).catch(() => null);
   if (!res?.ok) console.error(`Saving to ${table} failed: ${res?.status ?? "unreachable"}`);
 }
 
 /**
- * The AirLabs board: the last look-up, filled up with the usual flights, and a
+ * The live board: the last look-up, filled up with the usual flights, and a
  * new look-up only when that adds something and there are credits for it.
  */
-async function airLabsBoard(icao: string, state: SourceState): Promise<Board> {
+async function liveBoard(icao: string, sources: Record<LiveSource, SourceState>): Promise<Board> {
   const now = Date.now();
   const from = now - 3600_000; // same look-back as AeroDataBox
   const to = now + 12 * 3600_000;
@@ -318,17 +354,26 @@ async function airLabsBoard(icao: string, state: SourceState): Promise<Board> {
   let live = stored[0]?.payload ?? null;
   let fetchedAt = live ? stored[0].fetched_at : null;
   const recent = (l: BoardFlight[]) => since(l, new Date(from));
-  const want = each((d) => nextLookUp({ now, fetchedAt: fetchedAt ? Date.parse(fetchedAt) : null, covered: covered[d], ttl: AIRLABS_TTL_MS }));
+  const want = each((d) => nextLookUp({ now, fetchedAt: fetchedAt ? Date.parse(fetchedAt) : null, covered: covered[d], ttl: LIVE_TTL_MS }));
+  const big = here?.type === "large_airport" || Boolean(live?.cut) || !sources.airlabs.configured;
   // False: somebody else looks this airport up right now, or it just failed.
-  if ((want.departures || want.arrivals) && (await rpc<boolean>("claim_airport_board", { p_icao: icao }))) {
+  const claimed = (want.departures || want.arrivals) && (await rpc<boolean>("claim_airport_board", { p_icao: icao }));
+  let done = false;
+  for (const source of !claimed ? [] : big ? (["aerodatabox", "airlabs"] as const) : (["airlabs", "aerodatabox"] as const)) {
+    if (!sources[source].configured || done) continue;
     try {
-      const fresh = await loadAirLabs(icao, here, want, live);
       const old = live;
+      const fresh = source === "airlabs" ? await loadAirLabs(icao, here, want, old) : await loadAeroDataBox(icao, fetchedAt === null);
+      const cut = Boolean(fresh.departures?.cut || fresh.arrivals?.cut);
+      // More flights than AirLabs gives: AeroDataBox has them all.
+      done = !(source === "airlabs" && cut && !big);
       live = {
         ...each((d) => recent(addLive(old?.[d] ?? [], fresh[d]?.flights ?? [], fresh[d]?.covered ?? []))),
         pages: each((d) => fresh[d]?.pages ?? []),
         log: each((d) => fresh[d]?.log ?? []),
         hint: each((d) => fresh[d]?.hint ?? old?.hint?.[d] ?? null),
+        source,
+        cut: cut || Boolean(old?.cut),
       };
       fetchedAt = new Date().toISOString();
       const spans = DIRECTIONS.flatMap((d) => (fresh[d]?.covered ?? []).map((s) => ({ direction: d, ...s })));
@@ -338,19 +383,26 @@ async function airLabsBoard(icao: string, state: SourceState): Promise<Board> {
       }
       const rows = DIRECTIONS.flatMap((d) => toSeen(icao, d, fresh[d]?.flights ?? []));
       const unique = [...new Map(rows.map((r) => [`${r.number} ${r.dep_icao} ${r.arr_icao} ${r.day}`, r])).values()];
-      const stamped = unique.map((r) => ({ ...r, seen_at: fetchedAt }));
+      const stamped = unique.map((r) => ({ ...r, source, seen_at: fetchedAt }));
       await Promise.all([
-        stamped.length ? save("seen_flights", stamped) : null,
-        spans.length ? save("board_coverage", spans.map((s) => ({ icao, direction: s.direction, from_at: new Date(s.from).toISOString(), to_at: new Date(s.to).toISOString() }))) : null,
+        stamped.length ? save("seen_flights", stamped, source === "airlabs" ? "merge" : "ignore") : null,
+        spans.length ? save("board_coverage", spans.map((s) => ({ icao, direction: s.direction, from_at: new Date(s.from).toISOString(), to_at: new Date(s.to).toISOString(), source, seen_at: fetchedAt }))) : null,
         save("airport_boards", { icao, fetched_at: fetchedAt, payload: live }),
       ]);
     } catch (e) {
-      state.error = message(e); // and show what we know
+      sources[source].error = message(e); // and show what we know
     }
   }
-  const result = each((d) => tidy(mergeUsual(recent(live?.[d] ?? []), covered[d], usual[d])).slice(0, MAX_FLIGHTS));
+  const old = !fetchedAt || now - Date.parse(fetchedAt) > STATUS_MS;
+  const current = (d: Direction) => (old ? withoutOldStatus(recent(live?.[d] ?? [])) : recent(live?.[d] ?? []));
+  const result = each((d) => tidy(mergeUsual(current(d), covered[d], usual[d])).slice(0, MAX_FLIGHTS));
   const added = DIRECTIONS.flatMap((d) => result[d]).filter((f) => f.source === "timetable").length;
-  Object.assign(state, { ok: Boolean(fetchedAt), fetchedAt, pages: live?.pages, log: live?.log, usual: added });
+  const used: LiveSource = live ? (live.source ?? "airlabs") : big && sources.aerodatabox.configured ? "aerodatabox" : "airlabs";
+  for (const source of ["aerodatabox", "airlabs"] as const) {
+    const state = sources[source];
+    if (source === used) Object.assign(state, { ok: Boolean(fetchedAt), fetchedAt, pages: live?.pages, log: live?.log, usual: added });
+    else if (state.configured && !state.error) Object.assign(state, { configured: false, idle: true });
+  }
   // The usual flights know the other airport's code only.
   return added ? await enrich(result) : result;
 }
@@ -389,7 +441,6 @@ async function loadOpenSky(icao: string, dayStart: Date): Promise<Board> {
   };
 }
 
-const bucket = (now: Date, ms: number) => new Date(Math.floor(now.getTime() / ms) * ms);
 const message = (e: unknown) => String((e as Error)?.message ?? e);
 
 Deno.serve(async (req) => {
@@ -414,23 +465,11 @@ Deno.serve(async (req) => {
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
 
   const loadLive = async () => {
-    if (sources.aerodatabox.configured) {
-      try {
-        const { board, fetchedAt } = await cached(icao, "aerodatabox", bucket(now, ADB_TTL_MS), ADB_TTL_MS, () => loadAeroDataBox(icao));
-        Object.assign(live, board);
-        Object.assign(sources.aerodatabox, { ok: true, fetchedAt });
-        return;
-      } catch (e) {
-        sources.aerodatabox.error = message(e);
-      }
-    }
-    // AirLabs only when AeroDataBox is missing or failed, to save its quota.
-    if (sources.airlabs.configured) {
-      try {
-        Object.assign(live, await airLabsBoard(icao, sources.airlabs));
-      } catch (e) {
-        sources.airlabs.error = message(e);
-      }
+    if (!sources.aerodatabox.configured && !sources.airlabs.configured) return;
+    try {
+      Object.assign(live, await liveBoard(icao, sources));
+    } catch (e) {
+      for (const s of [sources.aerodatabox, sources.airlabs]) if (s.configured) s.error = message(e);
     }
   };
 

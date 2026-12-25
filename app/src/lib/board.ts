@@ -30,6 +30,8 @@ export interface BoardFlight {
 
 export interface SourceState {
   configured: boolean;
+  /** Not used for this airport. */
+  idle?: boolean;
   ok: boolean;
   fetchedAt: string | null;
   error?: string;

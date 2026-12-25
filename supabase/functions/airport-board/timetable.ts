@@ -1,6 +1,8 @@
 // What earlier look-ups teach about an airport: which flights usually leave and
 // arrive at this hour, which hours are still unknown, and so whether a new
 // (paid) look-up is worth it and for what time.
+// AeroDataBox flights may be kept for 7 days only; the database removes them, and
+// which hours they covered with them.
 // No Deno or Node APIs here, so the same file is unit-tested with Node.
 import { zoneOffset, type BoardFlight, type Direction } from "./normalize.ts";
 
@@ -136,9 +138,19 @@ const same = (a: BoardFlight, b: BoardFlight) => keyOf(a) === keyOf(b) && !(Math
 /** A new look-up over the flights of earlier ones: today's board grows with each. */
 export function addLive(old: BoardFlight[], fresh: BoardFlight[], read: Span[]): BoardFlight[] {
   const known = new Map<string, BoardFlight[]>();
-  for (const f of fresh) known.set(keyOf(f), [...(known.get(keyOf(f)) ?? []), f]);
-  // Not in a stretch that was read again: no longer planned.
-  return [...old.filter((f) => !within(timeOf(f), read) && !known.get(keyOf(f))?.some((x) => same(x, f))), ...fresh];
+  for (const f of old) known.set(keyOf(f), [...(known.get(keyOf(f)) ?? []), f]);
+  const replaced = new Set<BoardFlight>();
+  const merged = fresh.map((f) => {
+    const before = known.get(keyOf(f))?.find((x) => same(x, f));
+    if (!before) return f;
+    replaced.add(before);
+    // AirLabs' free plan has no gates or aircraft: keep what AeroDataBox said.
+    return { ...f, terminal: f.terminal ?? before.terminal, gate: f.gate ?? before.gate, checkIn: f.checkIn ?? before.checkIn, baggageBelt: f.baggageBelt ?? before.baggageBelt, aircraft: f.aircraft ?? before.aircraft, registration: f.registration ?? before.registration };
+  });
+  // Not in a stretch that was read again: no longer planned. AeroDataBox lists
+  // more than AirLabs, so only itself can say that of its flights.
+  const gone = (f: BoardFlight) => within(timeOf(f), read) && (f.source !== "aerodatabox" || fresh.some((x) => x.source === "aerodatabox"));
+  return [...old.filter((f) => !replaced.has(f) && !gone(f)), ...merged];
 }
 
 /** Live flights, and the usual ones for the hours the live source was not asked about today. */

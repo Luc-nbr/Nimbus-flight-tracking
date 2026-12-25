@@ -124,9 +124,12 @@ Design decisions are documented in [docs/design-system.md](docs/design-system.md
    - **AirLabs** (live schedules for the next ~10 hours; free plan available,
      gates and terminals when your plan includes them): get a key on
      [airlabs.co](https://airlabs.co).
-   - **AeroDataBox** (live schedules with gates): get a key on
-     [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox). When it is
-     configured and works, it is used instead of AirLabs.
+   - **AeroDataBox** (live schedules with gates and aircraft, 12 hours in one
+     request): get a key on
+     [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox). Used for large
+     airports, and for others whose list does not fit in one AirLabs answer. The
+     free plan is for non-commercial use, asks for a visible link to AeroDataBox
+     (the board has one), and its data may be kept for 7 days at most.
    - **OpenSky Network** (free, flights flown yesterday): create an API client
      on your OpenSky account page. OpenSky may block requests from cloud
      providers such as AWS, where Supabase Edge Functions run; if the
@@ -138,31 +141,35 @@ Design decisions are documented in [docs/design-system.md](docs/design-system.md
 
    Other secrets the function reads: `AERODATABOX_API_KEY`,
    `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET`, and the tuning values
-   `AIRLABS_MONTHLY_LIMIT` (most requests a month, default 950),
+   `AIRLABS_MONTHLY_LIMIT` (most requests in 31 days, default 950),
+   `AERODATABOX_MONTHLY_LIMIT` (most boards in 31 days, default 190; a board
+   costs 2 of the free plan's 400 units),
    `AIRLABS_TTL_MINUTES` (the pace of new look-ups per airport, default 120), `AIRLABS_LIMIT` (results
    per request, default 50, the free plan's maximum), `AIRLABS_MAX_PAGES`
-   (pages per direction per refresh, default 6; usually 3 or 4 are needed), `AIRLABS_MIN_UPCOMING` (stop
+   (pages per direction per refresh, default 1; the free plan answers further
+   pages with nothing, with a paid plan use 6), `AIRLABS_MIN_UPCOMING` (stop
    paging once this many upcoming flights are in, default 20) and
    `AIRPORT_BOARD_TIMEOUT_MS` (time limit per upstream call, default 8000).
 
-   AirLabs' free plan allows 1,000 requests a month. The function never makes
-   more than `AIRLABS_MONTHLY_LIMIT`, spread over the days of the month
-   (`api_credits`). Every flight it gets is kept for good in `seen_flights`, for
-   both airports, and `board_coverage` remembers which hours are known. A board
+   The function never makes more requests than these limits: at most a twelfth
+   in one day and a quarter in a week, so a busy day cannot use them all
+   (`api_spend`). Every flight it gets is kept in `seen_flights`, for both
+   airports (from AirLabs for good, from AeroDataBox for 7 days), and `board_coverage` remembers which hours are known. A board
    shows the live flights and, for hours not asked about today, what flew then on
    the same weekday in the last four weeks ("Usual time"). New requests go only to
    hours that are not known yet, so boards need fewer of them every week.
-   How much is spent: `select * from api_credits;` in the SQL editor.
+   How much is spent: `select * from api_spend order by day desc;` in the SQL editor.
 
-   These tables come from `20261225200000_seen_flights.sql`. Run that migration
-   before you deploy the function; without it the function makes no AirLabs requests.
+   These tables come from `20261225200000_seen_flights.sql` and
+   `20261226100000_two_board_sources.sql`. Run these migrations before you deploy
+   the function, and deploy it before you set `AERODATABOX_API_KEY`.
 
    ```bash
    npx supabase functions deploy airport-board
    ```
 
-   Results are cached per airport (AeroDataBox 15 min, OpenSky 6 h;
-   AirLabs as above), so all pilots share the same calls.
+   Results are cached per airport (OpenSky 6 h; the live sources
+   as above), so all pilots share the same calls.
 
 ## 2. Build the app
 

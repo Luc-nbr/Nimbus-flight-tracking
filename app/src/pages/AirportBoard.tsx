@@ -6,7 +6,7 @@ import { AirportOverview } from "../components/AirportOverview";
 import { NO_FILTER, activeFilters, boardDest, boardMatches, routeMatches, scheduleIndex, type ScheduleFilter, type ScheduleIndex } from "../lib/scheduleFilter";
 import { Link, useNavigate, useParams } from "react-router";
 import { Empty, Spinner } from "../components/ui";
-import { statusLabel, statusTone, useAirportBoard, type BoardFlight } from "../lib/board";
+import { statusLabel, statusTone, useAirportBoard, type BoardFlight, type SourceState } from "../lib/board";
 import { formatDuration, formatTimeUtc, timeAgo } from "../lib/format";
 import { carriersByRoutes, useAirportRoutes, type AirportRoute, type Carrier } from "../lib/routes";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -594,11 +594,17 @@ function RouteDetails({
   );
 }
 
-function SourceNote({ name, state, configuredHint }: { name: string; state?: { configured: boolean; ok: boolean; fetchedAt: string | null; error?: string }; configuredHint: string }) {
-  if (!state) return null;
+function SourceNote({ name, state, configuredHint, link }: { name: string; state?: SourceState; configuredHint: string; link?: string }) {
+  if (!state || state.idle) return null;
   return (
     <div className="flex items-center justify-between gap-2 text-micro">
-      <span className="text-muted">{name}</span>
+      {link ? (
+        <button onClick={() => openLink(link)} className="text-muted underline decoration-line underline-offset-2 hover:text-text">
+          {name} ↗
+        </button>
+      ) : (
+        <span className="text-muted">{name}</span>
+      )}
       <span className={state.ok ? "text-muted" : state.configured ? "text-bad" : "text-muted"}>
         {state.ok ? `updated ${timeAgo(state.fetchedAt!)}` : state.configured ? state.error ?? "unavailable" : configuredHint}
       </span>
@@ -909,8 +915,8 @@ export function AirportBoard() {
                 ? "Live schedules need an AirLabs or AeroDataBox key on the server (see README)."
                 : tab === "yesterday"
                   ? "No flights recorded here yesterday."
-                  : board && !board.sources.aerodatabox.ok && !board.sources.airlabs?.ok && board.sources.airlabs?.error
-                    ? `No live schedule right now. ${board.sources.airlabs.error}.`
+                  : board && !board.sources.aerodatabox.ok && !board.sources.airlabs?.ok && (board.sources.aerodatabox.error || board.sources.airlabs?.error)
+                    ? `No live schedule right now. ${board.sources.aerodatabox.error ?? board.sources.airlabs?.error}.`
                     : "Nothing scheduled in the coming hours."}
             </Empty>
           ) : (
@@ -946,8 +952,8 @@ export function AirportBoard() {
               </p>
             ) : (
               <>
-                {(board?.sources.aerodatabox.configured || !board?.sources.airlabs?.configured) && (
-                  <SourceNote name="Live schedule · AeroDataBox" state={board?.sources.aerodatabox} configuredHint="not configured" />
+                {(board?.sources.aerodatabox.configured || !(board?.sources.airlabs?.configured || board?.sources.airlabs?.idle)) && (
+                  <SourceNote name="Live schedule · AeroDataBox" link="https://aerodatabox.com" state={board?.sources.aerodatabox} configuredHint="not configured" />
                 )}
                 <SourceNote name="Live schedule · AirLabs" state={board?.sources.airlabs} configuredHint="not configured" />
                 {board?.sources.opensky.configured && (

@@ -72,6 +72,14 @@ test("a new look-up adds to the earlier ones", () => {
   assert.equal(board[1].scheduled, "2026-12-25T20:10:00.000Z");
 });
 
+test("AirLabs adds to what AeroDataBox said, and takes nothing away", () => {
+  const [one, two] = live([["KL1", "2026-12-25 20:00"], ["KL2", "2026-12-25 20:30"]]).map((f) => ({ ...f, source: "aerodatabox" as const, gate: "D7", aircraft: "Embraer 190" }));
+  const read = [{ from: NOW, to: NOW + 3 * HOUR }];
+  const board = addLive([one, two], live([["KL1", "2026-12-25 20:10"]]), read);
+  assert.deepEqual(board.map((f) => [f.number, f.gate, f.scheduled?.slice(11, 16)]), [["KL2", "D7", "20:30"], ["KL1", "D7", "20:10"]]);
+  assert.deepEqual(addLive([one, two], [{ ...one, gate: "D8" }], read).map((f) => [f.number, f.gate]), [["KL1", "D8"]], "AeroDataBox itself may");
+});
+
 test("credits go to hours we do not know", () => {
   const next = (hoursAgo: number | null, covered: Span[]) => nextLookUp({ now: NOW, fetchedAt: hoursAgo === null ? null : NOW - hoursAgo * HOUR, covered, ttl: 2 * HOUR });
   assert.equal(next(null, [])?.reason, "first");

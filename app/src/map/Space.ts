@@ -1,10 +1,11 @@
 import type { Map as MlMap, SkySpecification } from "maplibre-gl";
 import { useEffect } from "react";
 import { subsolarPoint, sunAltitude } from "../lib/sun";
+import { addGlobeGlow } from "./GlobeGlow";
 
 /**
- * The 3D view as seen from space: stars behind the globe, the atmosphere's
- * glow around it, and when zooming in through the atmosphere (zoom 4.5 to 7)
+ * The 3D view as seen from space: stars behind the globe, a glow
+ * around it (GlobeGlow.ts), and when zooming in through the atmosphere (zoom 4.5 to 7)
  * the sky turns blue, deep blue at night, with a glow at sunrise and sunset,
  * after the sun where the camera looks.
  */
@@ -125,6 +126,7 @@ export function useSpace(map: MlMap | null, on: boolean) {
       last = key;
       map.setSky(skyFor(alt));
     };
+    const removeGlow = addGlobeGlow(map);
     drift();
     sky();
     map.on("move", drift);
@@ -134,6 +136,7 @@ export function useSpace(map: MlMap | null, on: boolean) {
       map.off("move", drift);
       map.off("moveend", sky);
       clearInterval(timer);
+      removeGlow();
       el.style.backgroundImage = "";
       el.style.backgroundColor = "";
       el.style.backgroundPosition = "";

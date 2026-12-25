@@ -16,6 +16,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Map as MlMap } from "maplibre-gl";
+import { GLOW_LAYER } from "../map/GlobeGlow";
 import { hasTracker } from "./tracker";
 
 const FLAT = new Set(["background", "fill", "line", "raster", "hillshade", "color-relief"]);
@@ -30,13 +31,23 @@ const REST_MS = 30_000;
 /** The camera moves of a pilot (following the aircraft is none). */
 const HANDS_ON = ["zoomstart", "dragstart", "rotatestart", "pitchstart"] as const;
 
-/** Moves flat layers that lie above a label (or marker) to just under the first one, in the same order. */
-function flatLayersTogether(map: MlMap) {
-  const order = map.getLayersOrder();
+/**
+ * Moves all flat layers to under the first dot, label or marker, in the same
+ * order. `lifted` remembers which of them lay above the labels (the app's own
+ * lines): layers added later under the labels, such as the night shading, must
+ * stay below those, or they darken them.
+ */
+function flatLayersTogether(map: MlMap, lifted: Set<string>) {
+  const order = map.getLayersOrder().filter((id) => id !== GLOW_LAYER); // that one lies under the globe
   const flat = (id: string) => FLAT.has(map.getLayer(id)?.type ?? "");
   const first = order.findIndex((id) => !flat(id));
   if (first < 0) return;
-  for (const id of order.slice(first + 1)) if (flat(id)) map.moveLayer(id, order[first]);
+  const label = order.findIndex((id) => map.getLayer(id)?.type === "symbol");
+  if (label >= 0) for (const id of order.slice(label)) if (flat(id)) lifted.add(id);
+  const flats = order.filter(flat);
+  const want = [...flats.filter((id) => !lifted.has(id)), ...flats.filter((id) => lifted.has(id))];
+  const from = want.findIndex((id, i) => order[i] !== id);
+  if (from >= 0) for (const id of want.slice(from)) map.moveLayer(id, order[first]);
 }
 
 type Texture = { destroy(): void };
@@ -56,9 +67,10 @@ function dropSpareTextures(map: MlMap, keep: number) {
 /** Watches the map for as long as it lives; returns the clean-up. */
 export function leanMap(map: MlMap) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const lifted = new Set<string>();
   const tidy = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => flatLayersTogether(map), 0);
+    timer = setTimeout(() => flatLayersTogether(map, lifted), 0);
   };
   const idle = () => dropSpareTextures(map, quiet ? 0 : SPARE_TEXTURES);
   map.on("styledata", tidy);

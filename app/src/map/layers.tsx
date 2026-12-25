@@ -630,11 +630,19 @@ export function RoutesLayer({
         type: "line",
         paint: {
           "line-color": ["case", LINE_ON, accentColor(), palette.text],
-          "line-width": ["case", LINE_ON, 2.5, ["get", "many"], 0.8, ["interpolate", ["linear"], ["get", "count"], 1, 1, 10, 2.5]],
-          "line-opacity": ["case", LINE_ON, 1, ["get", "many"], 0.3, 0.55],
+          // Thicker the more often it is flown.
+          "line-width": [
+            "case",
+            LINE_ON,
+            5,
+            ["get", "many"],
+            ["interpolate", ["linear"], ["get", "count"], 1, 2.2, 5, 3.4, 20, 5],
+            ["interpolate", ["linear"], ["get", "count"], 1, 2.6, 10, 5],
+          ],
+          "line-opacity": ["case", LINE_ON, 1, ["get", "many"], 0.5, 0.75],
         },
       },
-      // Thin lines are hard to hit: a wide invisible line takes the clicks.
+      // A line is hard to hit: a wide invisible line takes the clicks.
       { id: `${id}-hit`, type: "line", paint: { "line-color": "#000000", "line-opacity": 0, "line-width": 12 } },
     ],
     {
@@ -784,11 +792,24 @@ export function TrackLayer({
   return null;
 }
 
-/** Fly to an airport and mark it (from search). */
-export function AirportFocus({ airport }: { airport: Airport | null | undefined }) {
+/** What the map showed before it flew to an airport. */
+let beforeAirport: (() => void) | null = null;
+/** Fly back to what the map showed before the airport was opened. */
+export const leaveAirport = () => beforeAirport?.();
+
+/** Fly to an airport and mark it (from search). `onClose`: the cross on its card. */
+export function AirportFocus({ airport, onClose }: { airport: Airport | null | undefined; onClose: () => void }) {
   const map = useMapInstance();
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => () => void (beforeAirport = null), [map]);
   useEffect(() => {
     if (!map || !airport) return;
+    // From one airport to the next: keep the view from before the first.
+    if (!beforeAirport) {
+      const view = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
+      beforeAirport = () => map.flyTo({ ...view, duration: 1200 });
+    }
     map.flyTo({ center: [airport.longitude, airport.latitude], zoom: 10, duration: 1500 });
     // Built with DOM nodes (not HTML strings): airport names are external data.
     const box = document.createElement("div");
@@ -800,6 +821,8 @@ export function AirportFocus({ airport }: { airport: Airport | null | undefined 
     sub.textContent = `${airport.name} · ${[airport.municipality, airport.iso_country].filter(Boolean).join(", ")}`;
     box.append(title, sub);
     const popup = new Popup({ closeOnClick: true, offset: 10, focusAfterOpen: false }).setLngLat([airport.longitude, airport.latitude]).setDOMContent(box).addTo(map);
+    // Only the cross leaves the airport; a click on the map just hides the card.
+    popup.getElement()?.querySelector(".maplibregl-popup-close-button")?.addEventListener("click", () => close.current());
     return () => {
       popup.remove();
     };

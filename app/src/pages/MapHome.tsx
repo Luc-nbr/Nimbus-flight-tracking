@@ -16,7 +16,7 @@ import { StartFlightPanel } from "../components/StartFlight";
 import { NetworkPanel, TrafficPanel } from "../components/TrafficDetail";
 import { useLayers, useNetworkTraffic, type TrafficTarget } from "../lib/networks";
 import { AirportsLayer } from "../map/AirportsLayer";
-import { AirportFocus, NetworkLayer, OwnshipLayer, RoutesLayer, TrafficLayer, type RoutePair } from "../map/layers";
+import { AirportFocus, leaveAirport, NetworkLayer, OwnshipLayer, RoutesLayer, TrafficLayer, type RoutePair } from "../map/layers";
 import type { FlightWithPilot } from "../lib/types";
 import { useAirports, useFlight, useLiveTraffic, usePilotFlights, usePositions } from "../lib/queries";
 import { useFlightMedia } from "../lib/media";
@@ -445,6 +445,10 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
   const ivao = useNetworkTraffic("ivao", layers.ivao);
   const focusIdent = params.get("airport");
   const { data: airportMap } = useAirports([focusIdent]);
+  const clearFocus = () => {
+    leaveAirport();
+    setParams({});
+  };
   const ownId = status?.flight?.id;
   const hide = useMemo(() => (ownId ? [ownId] : []), [ownId]);
   const count = live.data?.length ?? 0;
@@ -496,7 +500,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
       )}
       <AirportsLayer />
       <OwnshipLayer status={status} follow={follow && Boolean(status?.flight)} setFollow={setFollow} />
-      <AirportFocus airport={focusIdent ? airportMap?.get(focusIdent) : null} />
+      <AirportFocus airport={focusIdent ? airportMap?.get(focusIdent) : null} onClose={clearFocus} />
       <LayerBar
         items={[
           { key: "nimbus", code: "KRF", name: "Kronos Flight pilots", color: "var(--t-nimbus)", count, updatedAt: live.dataUpdatedAt || null },
@@ -527,7 +531,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
             {count} Kronos Flight {count === 1 ? "pilot" : "pilots"} flying now
             {focusIdent && (
-              <button onClick={() => setParams({})} className="ml-2 cursor-pointer text-muted hover:text-text">
+              <button onClick={clearFocus} className="ml-2 cursor-pointer text-muted hover:text-text">
                 clear {focusIdent}
               </button>
             )}

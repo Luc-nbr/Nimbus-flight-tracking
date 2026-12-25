@@ -17,7 +17,7 @@ import { useTick } from "../lib/useTick";
 import { FlightCard } from "../components/FlightCard";
 import { useNetworkTraffic } from "../lib/networks";
 import { useAirports, useLiveTraffic, type Airport } from "../lib/queries";
-import { AirportFocus, RoutesLayer } from "../map/layers";
+import { AirportFocus, RoutesLayer, leaveAirport } from "../map/layers";
 import { ActiveRunwaysLayer } from "../map/ActiveRunways";
 import { Panel, PanelStack } from "../shell/Panel";
 import { fmtDist } from "../lib/units";
@@ -574,6 +574,11 @@ export function AirportBoard() {
   const code = icao.toUpperCase();
   useTick(30_000); // "updated 3 min ago"
   const navigate = useNavigate();
+  // Back to the start screen: your flights, and the map as it was with every airport.
+  const close = () => {
+    leaveAirport();
+    navigate("/");
+  };
   const { session } = useAuth();
   const [section, setSection] = useState<Section>("overview");
   const [sub, setSub] = useState<Exclude<Tab, "online">>("routes");
@@ -722,7 +727,7 @@ export function AirportBoard() {
 
   return (
     <>
-      <AirportFocus airport={airport} />
+      <AirportFocus airport={airport} onClose={close} />
       <ActiveRunwaysLayer />
       {tab === "mine"
         ? (airports?.size ?? 0) > 1 && <RoutesLayer key={`${code}-mine`} routes={routes} airports={airports} fit={false} />
@@ -738,8 +743,7 @@ export function AirportBoard() {
           subtitle={[airport?.municipality, airport?.iso_country].filter(Boolean).join(", ")}
           width="w-[440px]"
           className="min-h-0"
-          // Back to the map with every airport.
-          onClose={() => navigate("/")}
+          onClose={close}
         >
           <AtisCard icao={code} />
           <div className="sticky top-0 z-10 flex border-b border-line bg-panel/95" role="tablist">

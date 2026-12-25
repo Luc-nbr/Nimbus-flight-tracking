@@ -18,7 +18,7 @@ function airport(rows: number, back: number, ahead: number, rate: (x: number) =>
   const load = async (page: number) => {
     asked.push(page);
     const items = all.slice(page * 50, page * 50 + 50);
-    return { flights: parseAirLabs(items, "departures", "UTC"), more: (page + 1) * 50 < all.length };
+    return { flights: parseAirLabs(items, "departures", "UTC"), more: (page + 1) * 50 < all.length, end: (page + 1) * 50 >= all.length && (items.length > 0 || page === 0) };
   };
   return { load, asked };
 }
@@ -60,6 +60,14 @@ test("a small airport costs one request, and no page is asked twice", async () =
   assert.equal(new Set(busy.asked).size, busy.asked.length);
 });
 
+test("a list that cannot be paged: known up to the last flight seen, no further", async () => {
+  const { load } = airport(2400, 2 * HOUR, 10 * HOUR);
+  const r = await collectAround(async (n) => (n ? { flights: [], more: false } : { ...(await load(0)), more: true }), search);
+  const last = Math.max(...r.flights.map((f) => Date.parse(f.scheduled!)));
+  assert.ok(r.flights.length > 0 && r.covered.length === 1);
+  assert.ok(r.covered[0].to <= last, "says it knows hours it never saw");
+});
+
 test("nothing left today, an empty list, and a list without times", async () => {
   const over = airport(140, 10 * HOUR, -3 * HOUR);
   const r = await collectAround(over.load, search);
@@ -68,7 +76,7 @@ test("nothing left today, an empty list, and a list without times", async () => 
   const none = airport(0, HOUR, HOUR);
   const e = await collectAround(none.load, search);
   assert.deepEqual([e.flights, e.pages], [[], [0]]);
-  assert.ok(e.covered[0].to > NOW + 8 * HOUR, "an empty list is a complete one");
+  assert.ok(e.covered[0].to > NOW + 5 * HOUR, "an empty list is a complete one");
   const { flights } = await collectAround(async () => ({ flights: parseAirLabs([{ flight_iata: "X1" }], "departures", null), more: false }), search);
   assert.equal(flights.length, 1);
 });

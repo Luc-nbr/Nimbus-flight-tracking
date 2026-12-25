@@ -9,6 +9,8 @@ export interface Page {
   flights: BoardFlight[];
   /** There are pages after this one. */
   more: boolean;
+  /** The source showed that the list ends here: not a full page, and no error. */
+  end?: boolean;
 }
 
 export interface Search {
@@ -37,8 +39,8 @@ export interface Found {
 
 /** Aim a little before now, for flights running late. */
 const LATE_MS = 15 * 60_000;
-/** The list runs about 10 hours ahead; its end means nothing more until then. */
-const AHEAD_MS = 9 * 3600_000;
+/** The list runs at most 10 hours ahead, often less; its end means nothing more until about then. */
+const AHEAD_MS = 6 * 3600_000;
 const EDGE_MS = 60_000;
 /** Starting this late after `now` is close enough: do not spend a page on going back. */
 const NEAR_MS = 30 * 60_000;
@@ -127,7 +129,9 @@ export async function collectAround(load: (page: number) => Promise<Page | null>
       const p = got.get(pages[i])!;
       const t = span(p);
       if (Number.isNaN(from) && t) from = t[0] + EDGE_MS;
-      to = p.more ? (t ? t[1] - EDGE_MS : to) : s.asked + AHEAD_MS;
+      // An empty or refused page says nothing: we know up to the last flight we saw.
+      if (t) to = t[1] - EDGE_MS;
+      if (p.end) to = Math.max(s.asked + AHEAD_MS, t?.[1] ?? 0);
       if (pages[i + 1] !== pages[i] + 1) break;
     }
     if (to > from) covered.push({ from, to });

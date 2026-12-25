@@ -79,7 +79,7 @@ type SourceName = "aerodatabox" | "airlabs" | "opensky";
 const DIRECTIONS: Direction[] = ["departures", "arrivals"];
 type PerDirection<T> = Record<Direction, T>;
 /** `pages`: which pages of the source's list were read, to see how it searched. */
-type Board = PerDirection<BoardFlight[]> & { pages?: PerDirection<number[]> };
+type Board = PerDirection<BoardFlight[]> & { pages?: PerDirection<number[]>; log?: PerDirection<string[]> };
 /** The payload of public.airport_boards. */
 type LiveBoard = Board & { hint?: PerDirection<Hint | null> };
 interface SourceState {
@@ -88,6 +88,8 @@ interface SourceState {
   fetchedAt: string | null;
   error?: string;
   pages?: PerDirection<number[]>;
+  /** What each of those requests gave. */
+  log?: PerDirection<string[]>;
   /** Flights on the board that are not live but usual at this hour. */
   usual?: number;
 }
@@ -217,6 +219,7 @@ interface Loaded {
   flights: BoardFlight[];
   covered: Span[];
   pages: number[];
+  log: string[];
   hint: Hint | null;
 }
 
@@ -234,6 +237,7 @@ async function loadAirLabs(icao: string, here: AirportRow | undefined, want: Per
     // An airport nobody looked at before goes first when credits run low.
     const limit = wanted.reason === "first" ? AIRLABS_MONTHLY : Math.floor(AIRLABS_MONTHLY * 0.85);
     const side = direction === "departures" ? "dep" : "arr";
+    const log: string[] = [];
     const load = async (page: number) => {
       // Without an answer from the database: no request, so the limit always holds.
       if ((await rpc<boolean>("take_api_credit", { p_source: "airlabs", p_limit: limit })) !== true) return null;
@@ -245,19 +249,23 @@ async function loadAirLabs(icao: string, here: AirportRow | undefined, want: Per
       });
       const res = await upstream("AirLabs", `${AIRLABS_BASE}/schedules?${params}`);
       const body = await res.json().catch(() => null);
+      const items = Array.isArray(body) ? body : Array.isArray(body?.response) ? body.response : [];
+      const full = items.length >= Number(AIRLABS_LIMIT);
+      // Names only: the request part of the answer also holds the key.
+      log.push(`offset ${params.get("offset")}: ${res.status}, ${body?.error ? `error ${body.error.code}` : `${items.length} rows`}, has_more ${body?.request?.has_more}, request: ${Object.keys(body?.request ?? {}).join(" ") || "none"}`);
       // Too far down the list is no reason to lose the board; a used-up key is.
       if (page > 0 && (body?.error || !res.ok) && res.status !== 429 && !/limit|key/i.test(`${body?.error?.code} ${body?.error?.message}`)) return { flights: [], more: false };
       if (/month|quota|payment|plan/i.test(`${body?.error?.code} ${body?.error?.message}`)) await rpc("block_api_credits", { p_source: "airlabs" });
       if (body?.error) throw new Error(`AirLabs ${body.error.code ?? res.status}${body.error.message ? `: ${body.error.message}` : ""}`);
       if (!res.ok) throw new Error(`AirLabs ${res.status}`);
-      const items = Array.isArray(body) ? body : Array.isArray(body?.response) ? body.response : [];
-      const hasMore = typeof body?.request?.has_more === "boolean" ? body.request.has_more : items.length >= Number(AIRLABS_LIMIT);
-      return { flights: parseAirLabs(body, direction, timeZone), more: hasMore };
+      const more = typeof body?.request?.has_more === "boolean" ? body.request.has_more : full;
+      // Nothing after a full page is no proof that the list was over.
+      return { flights: parseAirLabs(body, direction, timeZone), more, end: !more && !full && (items.length > 0 || page === 0) };
     };
     const lead = wanted.at - now;
     const found = await collectAround(load, { now: wanted.at, asked: now, minUpcoming: AIRLABS_MIN_UPCOMING, maxPages: AIRLABS_MAX_PAGES, startPage: pageFor(old?.hint?.[direction], lead) });
     if (!found.pages.length) throw new Error("Live look-ups are used up for today");
-    return { ...found, hint: found.start === null ? (old?.hint?.[direction] ?? null) : { page: found.start, lead, length: found.length } };
+    return { ...found, log, hint: found.start === null ? (old?.hint?.[direction] ?? null) : { page: found.start, lead, length: found.length } };
   };
   const results = await Promise.allSettled(DIRECTIONS.map(get));
   const failed = results.find((r) => r.status === "rejected");
@@ -319,6 +327,7 @@ async function airLabsBoard(icao: string, state: SourceState): Promise<Board> {
       live = {
         ...each((d) => recent(addLive(old?.[d] ?? [], fresh[d]?.flights ?? [], fresh[d]?.covered ?? []))),
         pages: each((d) => fresh[d]?.pages ?? []),
+        log: each((d) => fresh[d]?.log ?? []),
         hint: each((d) => fresh[d]?.hint ?? old?.hint?.[d] ?? null),
       };
       fetchedAt = new Date().toISOString();
@@ -341,7 +350,7 @@ async function airLabsBoard(icao: string, state: SourceState): Promise<Board> {
   }
   const result = each((d) => tidy(mergeUsual(recent(live?.[d] ?? []), covered[d], usual[d])).slice(0, MAX_FLIGHTS));
   const added = DIRECTIONS.flatMap((d) => result[d]).filter((f) => f.source === "timetable").length;
-  Object.assign(state, { ok: Boolean(fetchedAt), fetchedAt, pages: live?.pages, usual: added });
+  Object.assign(state, { ok: Boolean(fetchedAt), fetchedAt, pages: live?.pages, log: live?.log, usual: added });
   // The usual flights know the other airport's code only.
   return added ? await enrich(result) : result;
 }

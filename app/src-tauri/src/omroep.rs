@@ -137,6 +137,9 @@ fn follow(app: AppHandle, mut status: tokio::sync::watch::Receiver<TrackerStatus
                     engine.reset();
                 } else {
                     engine.forget_sample();
+                    if let Some(f) = status.borrow().flight.as_ref().filter(|f| f.restored) {
+                        engine.rejoin(f.summary.as_ref().is_some_and(|s| s.landing_at.is_some()));
+                    }
                 }
                 last_sim = Some(sim);
                 last_time = None;

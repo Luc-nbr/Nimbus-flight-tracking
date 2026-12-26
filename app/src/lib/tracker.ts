@@ -52,6 +52,8 @@ export interface FlightSummary {
   landingRateFpm: number | null;
   landingG: number | null;
   bounces: number;
+  /** Part of the flight nobody tracked (the app or the simulator was gone), in ms; it counts in the times. */
+  untrackedMs?: number;
 }
 
 export interface FlightPlan {
@@ -173,6 +175,12 @@ export interface CurrentFlight {
   plan: FlightPlan | null;
   /** Unix ms when the simulator went away mid-flight; it carries on when the flight is loaded again. */
   pausedAt: number | null;
+  /** Carried on from before Kronos Flight closed or crashed. */
+  restored?: boolean;
+  /** Paused: until when (Unix ms) the flight waits for the simulator. */
+  waitsUntil?: number | null;
+  /** Ended because Kronos Flight or the simulator stayed away for too long. */
+  endedWhileAway?: boolean;
 }
 
 export interface TrackerStatus {
@@ -226,6 +234,8 @@ export interface TrackerSettings {
   endOnTeleport: boolean;
   /** Keep the flight when the simulator closes or crashes. */
   pauseOnDisconnect: boolean;
+  /** Minutes a flight waits for Kronos Flight or the simulator to come back (at most 15; 0 = ends when Kronos Flight closes). */
+  resumeMinutes: number;
 }
 
 /** An image found in a screenshot folder (nimbus_core::screenshots). */

@@ -539,6 +539,11 @@ export function FlightDetail() {
                         <span className="h-1.5 w-1.5 rounded-full bg-accent" />
                         {EVENT_LABEL[e.type]}
                         {e.type === "touchdown" && <LandingRate fpm={e.data.verticalSpeedFpm as number} />}
+                        {e.data?.estimated === true && (
+                          <span className="text-[12px] text-muted" title="Not tracked at that moment: worked out from the position before and after">
+                            estimated
+                          </span>
+                        )}
                       </span>
                       <span className="tabular text-muted">{formatTimeUtc(e.occurred_at)}</span>
                     </li>

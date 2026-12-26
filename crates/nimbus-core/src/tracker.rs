@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::recorder::{FlightRecorder, FlightSummary, RecorderOutput};
+use crate::saved_flight::{SavedFlight, SavedFlightFile};
 use crate::simbrief::FlightPlan;
 use crate::simconnect::{self, MsfsOptions};
 use crate::supabase::{Auth, Backend, BackendConfig};
@@ -57,9 +58,16 @@ pub struct TrackerSettings {
     /// End the flight when the aircraft is moved to another place.
     pub end_on_teleport: bool,
     /// Keep the flight when the simulator closes or crashes; it carries on
-    /// when the same flight is loaded again.
+    /// when the same flight is loaded again within `resume_minutes`.
     pub pause_on_disconnect: bool,
+    /// Kronos Flight itself closed or crashed mid-flight: opened again within this
+    /// many minutes (at most [`MAX_RESUME_MINUTES`]) the flight carries on; 0 = never.
+    pub resume_minutes: u32,
 }
+
+/// Longest time a flight waits for Kronos Flight or the simulator to come back.
+/// (The server closes flights it has not heard of for 30 minutes.)
+pub const MAX_RESUME_MINUTES: u32 = 15;
 
 impl TrackerSettings {
     fn apply(&self, r: &mut FlightRecorder) {
@@ -87,11 +95,12 @@ impl Default for TrackerSettings {
             auto_end: true,
             end_on_teleport: true,
             pause_on_disconnect: true,
+            resume_minutes: MAX_RESUME_MINUTES,
         }
     }
 }
 
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct CurrentFlight {
     pub id: Uuid,
@@ -103,6 +112,15 @@ pub struct CurrentFlight {
     /// Unix ms when the simulator went away with this flight still running;
     /// it carries on when the same flight is loaded again.
     pub paused_at: Option<i64>,
+    /// Taken over from an earlier run of the app, which closed or crashed mid-flight.
+    #[serde(default)]
+    pub restored: bool,
+    /// Paused: until when (Unix ms) the flight waits for the simulator.
+    #[serde(default)]
+    pub waits_until: Option<i64>,
+    /// Ended because Kronos Flight or the simulator stayed away for too long.
+    #[serde(default)]
+    pub ended_while_away: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -180,6 +198,7 @@ impl Tracker {
         let (status_tx, status_rx) = watch::channel(TrackerStatus::default());
         let (log_tx, _) = broadcast::channel(256);
         let (sample_tx, _) = broadcast::channel(256);
+        let saved_flight = data_dir.as_ref().map(|d| SavedFlightFile::new(d));
         let queue_path = data_dir.map(|d| {
             let _ = std::fs::create_dir_all(&d);
             d.join("upload-queue.json")
@@ -211,6 +230,7 @@ impl Tracker {
             say_intentions: None,
             armed_plan: None,
             start_waiting: None,
+            saved_flight,
         };
         tokio::spawn(runtime.run(cmd_rx));
         Self { cmd: cmd_tx, status: status_rx, logs: log_tx, samples: sample_tx, auth }
@@ -283,7 +303,8 @@ impl Tracker {
         rx.await.unwrap_or_else(|_| Err("The tracker is not running.".into()))
     }
 
-    /// Close the current flight and wait (up to 15 s) for uploads to finish.
+    /// The app closes: keep the flight in progress for the next run (or end it, when
+    /// that is switched off) and wait (up to 15 s) for uploads to finish.
     /// Returns false when some uploads are still queued (they are kept on disk).
     pub async fn shutdown(&self) -> bool {
         let (tx, rx) = oneshot::channel();
@@ -320,6 +341,8 @@ struct Runtime {
     /// Start pressed before the simulator sent data: when (Unix ms), so the
     /// flight starts once the aircraft is known (or after a few seconds of data).
     start_waiting: Option<i64>,
+    /// The flight in progress on disk, for when the app closes or crashes.
+    saved_flight: Option<SavedFlightFile>,
 }
 
 fn iso(t: Option<i64>) -> Value {
@@ -379,7 +402,9 @@ impl Runtime {
     async fn run(mut self, mut cmd: mpsc::Receiver<Command>) {
         let (sim_tx, mut sim_rx) = mpsc::channel::<SimMessage>(1024);
         self.uploader.set_backend(self.backend.clone().map(Backend::new)).await;
+        self.restore_flight().await;
         self.spawn_sims(&sim_tx);
+        let mut save_tick = tokio::time::interval(Duration::from_secs(5));
         let mut live_tick = tokio::time::interval(Duration::from_secs(3));
         let mut pos_tick = tokio::time::interval(Duration::from_secs(10));
         let mut status_tick = tokio::time::interval(Duration::from_millis(500));
@@ -474,7 +499,9 @@ impl Runtime {
                     Command::Shutdown(done) => {
                         self.sims_cancel.cancel();
                         if let Some(c) = self.demo_cancel.take() { c.cancel(); }
-                        self.disconnect_active(now_ms(), "Kronos Flight is closing").await;
+                        if !self.keep_for_next_run().await {
+                            self.disconnect_active(now_ms(), "Kronos Flight is closing").await;
+                        }
                         self.flush_positions().await;
                         let ok = self.uploader.drain(Duration::from_secs(15)).await;
                         if !ok { self.log("Some uploads are still waiting; they continue next time you open Kronos Flight."); }
@@ -487,6 +514,14 @@ impl Runtime {
                 _ = live_tick.tick() => self.push_live().await,
                 _ = pos_tick.tick() => self.flush_positions().await,
                 _ = status_tick.tick() => self.publish().await,
+                _ = save_tick.tick() => {
+                    // Paused: saved when that happened, and nothing changes while it waits.
+                    if self.flight.as_ref().is_some_and(|f| f.paused_at.is_none()) {
+                        self.save_flight().await;
+                    } else {
+                        self.end_when_waited_too_long().await;
+                    }
+                }
                 _ = si_tick.tick(), if self.active_sim.is_some_and(|s| s != SimName::Replay) => {
                     self.say_intentions = crate::sayintentions::probe(&si_http).await;
                 }
@@ -506,6 +541,98 @@ impl Runtime {
         self.handle_outputs(out).await;
     }
 
+    /// Save the flight in progress, so the next run can carry it on after a crash.
+    /// Returns false when there is nothing to save (or nowhere to save it).
+    async fn save_flight(&self) -> bool {
+        if self.active_sim == Some(SimName::Replay) {
+            return false;
+        }
+        let (Some(file), Some(flight), Some(recorder)) = (&self.saved_flight, &self.flight, self.recorder.snapshot()) else { return false };
+        file.write(&SavedFlight {
+            seen_at: flight.paused_at.unwrap_or_else(now_ms),
+            aircraft: self.aircraft.clone(),
+            flight: flight.clone(),
+            recorder,
+            positions: self.positions.clone(),
+        })
+        .await
+    }
+
+    /// The app closes mid-flight (quit, or restarting for an update): leave the flight
+    /// as it is. Returns false when it should end now.
+    async fn keep_for_next_run(&mut self) -> bool {
+        let parked = self.recorder.summary().is_some_and(|s| s.phase == FlightPhase::Arrived);
+        if self.settings.resume_minutes == 0 || parked {
+            return false;
+        }
+        self.push_live().await;
+        self.flush_positions().await;
+        if !self.save_flight().await {
+            return false;
+        }
+        self.log(format!("Kronos Flight is closing: the flight carries on when you open it again within {} minutes.", self.resume_minutes()));
+        true
+    }
+
+    fn resume_minutes(&self) -> u32 {
+        self.settings.resume_minutes.min(MAX_RESUME_MINUTES)
+    }
+
+    /// From now on: how long a flight waits for the simulator (with waiting for
+    /// Kronos Flight switched off, still the longest time).
+    fn wait_for_sim_until(&self) -> i64 {
+        let minutes = if self.resume_minutes() == 0 { MAX_RESUME_MINUTES } else { self.resume_minutes() };
+        now_ms() + i64::from(minutes) * 60_000
+    }
+
+    /// Paused, and the simulator did not come back in time: end the flight where it was.
+    async fn end_when_waited_too_long(&mut self) {
+        // A connected simulator is still loading, or paused: the pilot is there.
+        if self.active_sim.is_some() {
+            return;
+        }
+        let Some(f) = self.flight.as_mut() else { return };
+        let (Some(paused_at), Some(until)) = (f.paused_at, f.waits_until) else { return };
+        if now_ms() < until {
+            return;
+        }
+        f.ended_while_away = true;
+        self.log("The simulator did not come back in time: the flight ends where it was last tracked.");
+        self.aircraft = None;
+        let out = self.recorder.finish(paused_at);
+        self.handle_outputs(out).await;
+        self.publish().await;
+    }
+
+    /// The last run stopped mid-flight: carry that flight on, or end it at the last
+    /// moment it was tracked when that is too long ago.
+    async fn restore_flight(&mut self) {
+        let Some(file) = &self.saved_flight else { return };
+        let Some(saved) = file.read().await else { return };
+        let away_ms = (now_ms() - saved.seen_at).max(0);
+        let away_min = (away_ms + 30_000) / 60_000;
+        self.recorder.restore(saved.recorder);
+        self.positions = saved.positions;
+        self.flight = Some(CurrentFlight { paused_at: Some(saved.seen_at), restored: true, ..saved.flight });
+        if self.resume_minutes() == 0 || away_ms > i64::from(self.resume_minutes()) * 60_000 {
+            self.log(format!("Kronos Flight was closed for {away_min} min during a flight: the flight ends where it was last tracked."));
+            if let Some(f) = self.flight.as_mut() {
+                f.ended_while_away = true;
+            }
+            let out = self.recorder.finish(saved.seen_at);
+            self.handle_outputs(out).await;
+        } else {
+            self.aircraft = saved.aircraft;
+            // The pilot is back: from here the usual time to get the simulator going.
+            let until = self.wait_for_sim_until();
+            if let Some(f) = self.flight.as_mut() {
+                f.waits_until = Some(until);
+            }
+            self.log(format!("Kronos Flight was closed for {away_min} min during a flight: waiting for the simulator to carry it on."));
+        }
+        self.publish().await;
+    }
+
     /// The simulator went away mid-flight: keep the flight, wait for it to come back.
     async fn pause_active(&mut self, reason: &str) {
         self.active_sim = None;
@@ -514,10 +641,15 @@ impl Runtime {
         self.say_intentions = None;
         self.sim_description = None;
         self.flush_positions().await;
+        let until = self.wait_for_sim_until();
         if let Some(f) = self.flight.as_mut() {
-            f.paused_at = Some(now_ms());
+            f.paused_at.get_or_insert(now_ms());
+            f.waits_until = Some(until);
         }
-        self.log(format!("Disconnected: {reason}. Flight paused: load it again in the simulator and it carries on."));
+        self.recorder.interrupt();
+        self.save_flight().await;
+        let minutes = (until - now_ms() + 30_000) / 60_000;
+        self.log(format!("Disconnected: {reason}. Flight paused: load it again in the simulator within {minutes} minutes and it carries on."));
     }
 
     async fn on_sim(&mut self, m: SimMessage, sim_tx: &mpsc::Sender<SimMessage>) {
@@ -577,11 +709,18 @@ impl Runtime {
                     return;
                 }
                 let _ = self.samples.send((sim, sample.clone()));
-                if self.flight.as_mut().and_then(|f| f.paused_at.take()).is_some() {
-                    self.log("Simulator back: the paused flight carries on (it ends by itself if you are somewhere else now).");
-                }
                 let out = self.recorder.update(sample.clone());
                 self.handle_outputs(out).await;
+                if self.recorder.is_interrupted() {
+                    return; // still loading, in the menu or paused: not back in the flight yet
+                }
+                if let Some(since) = self.flight.as_mut().and_then(|f| f.paused_at.take()) {
+                    if let Some(f) = self.flight.as_mut() {
+                        f.waits_until = None;
+                    }
+                    let minutes = (sample.time - since + 30_000) / 60_000;
+                    self.log(format!("Back in the flight: it carries on, with the {minutes} min in between counted."));
+                }
                 // Start pressed before the simulator ran: start now that it does, once
                 // the aircraft is known (its registration goes on the flight), or
                 // after 15 s of data from a simulator that does not say.
@@ -636,6 +775,7 @@ impl Runtime {
                     self.positions.clear();
                     self.flight = Some(CurrentFlight { id, summary: Some(summary), sample: Some(sample), ..Default::default() });
                     self.last_flight = None;
+                    self.save_flight().await;
                     self.log("Flight started.");
                 }
                 RecorderOutput::Event(e) => {
@@ -694,6 +834,9 @@ impl Runtime {
                     });
                     f.summary = Some(summary);
                     self.last_flight = Some(f);
+                    if let Some(file) = &self.saved_flight {
+                        file.remove().await;
+                    }
                 }
             }
         }
@@ -746,6 +889,7 @@ impl Runtime {
             f.plan = Some(plan);
         }
         self.uploader.push(Op::UpdateFlight { id, row, live: false, arrival_lookup: None }).await;
+        self.save_flight().await;
         PlanImport::Attached
     }
 

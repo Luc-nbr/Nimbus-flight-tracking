@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Button, Field, inputClass } from "../../components/ui";
 import { DOWNLOAD_URL } from "../../lib/supabase";
 import { hasTracker, tracker, useTrackerStatus, type ScreenshotFolder, type TrackerSettings } from "../../lib/tracker";
-import { Group, Msg, Row, StatusPill, Toggle, useTrackerSettings } from "./controls";
+import { Group, Msg, Row, Segmented, StatusPill, Toggle, useTrackerSettings } from "./controls";
 
 function Connection() {
   const status = useTrackerStatus();
@@ -90,8 +90,19 @@ function FlightStart() {
         <Row label="End the flight when the aircraft is moved" hint="Moving the aircraft to another place (slew, teleport or loading another flight) ends the flight where it was.">
           <Toggle checked={s.endOnTeleport !== false} onChange={(v) => void save({ endOnTeleport: v })} label="End the flight when the aircraft is moved" />
         </Row>
-        <Row label="Pause the flight when the simulator closes" hint="After a crash or a restart, load the same flight again and it carries on. Off: closing the simulator ends the flight.">
+        <Row label="Pause the flight when the simulator closes" hint={`After a crash or a restart, load the same flight again within ${s.resumeMinutes || 15} minutes and it carries on. Off: closing the simulator ends the flight.`}>
           <Toggle checked={s.pauseOnDisconnect !== false} onChange={(v) => void save({ pauseOnDisconnect: v })} label="Pause the flight when the simulator closes" />
+        </Row>
+        <Row
+          label="Keep the flight when Kronos Flight closes"
+          hint="After a crash, a restart or an update: open Kronos Flight again within this time and the flight carries on, with the missed time counted. Later than that, it ends where it was last tracked."
+        >
+          <Segmented
+            label="Keep the flight when Kronos Flight closes"
+            value={String(s.resumeMinutes ?? 15)}
+            onChange={(v) => void save({ resumeMinutes: Number(v) })}
+            options={[["0", "Off"], ["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]}
+          />
         </Row>
       </Group>
     </>

@@ -261,3 +261,108 @@ fn landing_ratings() {
     assert_eq!(rate_landing(Some(-450)), "hard");
     assert_eq!(rate_landing(Some(-900)), "very hard");
 }
+
+/// Interrupted after `before`, back `minutes` later at `after`: the outputs from then on.
+fn resume(before: Vec<SimSample>, minutes: i64, after: Vec<SimSample>) -> Run {
+    let mut r = run(before);
+    let last = r.rec.last_sample().unwrap().time;
+    // Through JSON, like a new run of the app does.
+    let state = serde_json::to_string(&r.rec.snapshot().expect("a flight")).unwrap();
+    r.rec = FlightRecorder::default();
+    r.rec.restore(serde_json::from_str(&state).unwrap());
+    r.events.clear();
+    for (i, mut s) in after.into_iter().enumerate() {
+        s.time = last + minutes * 60_000 + i as i64 * 1000;
+        for o in r.rec.update(s) {
+            match o {
+                RecorderOutput::Event(e) => r.events.push(e),
+                RecorderOutput::Position(..) => r.positions += 1,
+                RecorderOutput::Ended(s) => r.ended.push(s),
+                RecorderOutput::Started(..) => panic!("a new flight"),
+            }
+        }
+    }
+    r
+}
+
+fn at(lon: f64, s: SimSample) -> SimSample {
+    SimSample { longitude: lon, ..s }
+}
+
+const T0: i64 = 1_700_000_000_000;
+
+#[test]
+fn gap_in_cruise_counts_time_and_distance() {
+    let r = resume(vec![air(30_000.0, 0.0); 60], 10, vec![at(4.6, SimSample { ground_speed_kt: 140.0, ..air(30_000.0, 0.0) }); 30]);
+    let s = r.rec.summary().unwrap();
+    assert!(r.rec.is_tracking() && r.ended.is_empty());
+    assert_eq!(s.untracked_ms, 600_000);
+    assert_eq!(s.started_at, T0);
+    assert!((21.0..23.0).contains(&s.distance_nm), "{}", s.distance_nm);
+    assert!(r.events.is_empty(), "{:?}", r.events);
+}
+
+#[test]
+fn takeoff_in_the_gap_is_estimated() {
+    let r = resume(vec![base(); 60], 12, vec![at(4.3, air(10_000.0, 1500.0)); 30]);
+    let s = r.rec.summary().unwrap();
+    let (gone, back) = (T0 + 59_000, T0 + 59_000 + 12 * 60_000);
+    assert_eq!(s.block_off_at, Some(gone));
+    assert_eq!(s.takeoff_at, Some(back - 5 * 60_000)); // 10,000 ft at 2000 fpm
+    let takeoff = r.events.iter().find(|e| e.kind == FlightEventType::Takeoff).unwrap();
+    assert_eq!(takeoff.data["estimated"], true);
+    assert_eq!(s.phase.as_str(), "climb");
+}
+
+#[test]
+fn landing_in_the_gap_has_no_landing_rate() {
+    let mut before = vec![ground(10.0); 5];
+    before.extend((0..60).map(|i| air(200.0 + i as f64 * 40.0, 2400.0)));
+    before.extend(vec![air(3000.0, -700.0); 60]);
+    // Back at the gate, engines off: the flight ends by itself, completed.
+    let r = resume(before, 9, vec![at(4.15, SimSample { engines_running: false, ..base() }); 30]);
+    let s = &r.ended[0];
+    assert_eq!(s.status, FlightStatus::Completed);
+    assert_eq!(s.landing_rate_fpm, None);
+    assert_eq!(s.landing_at, Some(T0 + 124_000 + 2 * 60_000)); // 3000 ft at 1500 fpm
+    assert!(s.block_on_at.is_some());
+    assert!(s.distance_nm > 5.0, "{}", s.distance_nm);
+    let down: Vec<_> = r.events.iter().filter(|e| e.kind == FlightEventType::Touchdown).collect();
+    assert_eq!(down.len(), 1);
+    assert_eq!(down[0].data.get("verticalSpeedFpm"), None);
+}
+
+#[test]
+fn the_simulator_menu_does_not_end_an_interrupted_flight() {
+    let menu = SimSample { latitude: 0.0004, longitude: 0.014, ..base() };
+    let mut after = vec![menu; 120];
+    after.extend(vec![at(60.0, base()); 5]); // another place for a moment while loading
+    after.extend(vec![air(30_000.0, 0.0); 10]);
+    let r = resume(vec![air(30_000.0, 0.0); 60], 5, after);
+    assert!(r.rec.is_tracking() && r.ended.is_empty() && !r.rec.is_interrupted());
+}
+
+#[test]
+fn another_flight_loaded_after_the_gap_ends_the_old_one() {
+    // 110 nm away at a gate, 10 minutes after standing at another gate.
+    let r = resume(vec![base(); 60], 10, vec![at(7.0, base()); 25]);
+    assert_eq!(r.ended.len(), 1);
+    assert_eq!(r.ended[0].status, FlightStatus::Aborted);
+    assert_eq!(r.ended[0].ended_at, Some(T0 + 59_000));
+}
+
+#[test]
+fn a_whole_flight_survives_being_interrupted_anywhere() {
+    // The demo flight, killed for four minutes at every fifth part of the way.
+    let whole = generate_demo_flight(EHAM, EGLL);
+    let expected = run(whole.clone()).ended[0].clone();
+    for part in 1..10 {
+        let cut = whole.len() * part / 10;
+        let r = resume(whole[..cut].to_vec(), 4, whole[(cut + 240).min(whole.len() - 20)..].to_vec());
+        let s = r.ended.first().unwrap_or_else(|| panic!("part {part}: not ended"));
+        assert_eq!(s.status, FlightStatus::Completed, "part {part}");
+        let near = |a: Option<i64>, b: Option<i64>| (a.unwrap() - b.unwrap()).abs() <= 5 * 60_000;
+        assert!(near(s.takeoff_at, expected.takeoff_at) && near(s.landing_at, expected.landing_at), "part {part}");
+        assert!((s.distance_nm - expected.distance_nm).abs() < 12.0, "part {part}: {} / {}", s.distance_nm, expected.distance_nm);
+    }
+}

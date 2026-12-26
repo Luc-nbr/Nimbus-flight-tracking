@@ -88,6 +88,21 @@ impl PhaseEngine {
         self.prev = None;
     }
 
+    /// The app was closed during this flight and carries it on: do not play again
+    /// what belongs to an earlier part of it.
+    pub fn rejoin(&mut self, landed: bool) {
+        if self.phase != Phase::Unknown {
+            return;
+        }
+        self.fired.insert("boarding");
+        if landed {
+            for id in ["doors_closed", "pushback", "engine_start", "taxi_out", "before_takeoff", "takeoff", "climb_10000", "cruise", "top_of_descent", "descent_10000", "approach", "landing", "taxi_in"] {
+                self.fired.insert(id);
+            }
+            self.phase = Phase::TaxiIn;
+        }
+    }
+
     fn fire(&mut self, id: &'static str, out: &mut Vec<&'static str>) {
         if self.fired.insert(id) {
             out.push(id);
@@ -324,6 +339,21 @@ mod tests {
         let pushing = Telemetry { parking_brake: false, gs_kt: 2.0, door_open: Some(false), ..gate() };
         assert_eq!(e.update(&pushing, 1.0), ["pushback"]);
         assert_eq!(e.phase, Phase::Pushback);
+    }
+
+    #[test]
+    fn rejoining_after_landing_goes_on_with_the_arrival() {
+        let taxiing = Telemetry { parking_brake: false, gs_kt: 12.0, engines: 2, door_open: Some(false), ..gate() };
+        let mut e = PhaseEngine::default();
+        e.rejoin(true);
+        assert!(e.update(&taxiing, 1.0).is_empty());
+        assert_eq!(e.phase, Phase::TaxiIn);
+        assert_eq!(e.update(&gate(), 1.0), ["arrival"]);
+        // At the gate before the flight: boarding was announced already.
+        let mut e = PhaseEngine::default();
+        e.rejoin(false);
+        assert!(e.update(&gate(), 1.0).is_empty());
+        assert_eq!(e.update(&Telemetry { door_open: Some(false), ..gate() }, 1.0), ["doors_closed"]);
     }
 
     #[test]

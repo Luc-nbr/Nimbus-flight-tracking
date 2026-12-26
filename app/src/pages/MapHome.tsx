@@ -246,15 +246,29 @@ function EndFlightButton({ landed }: { landed: boolean }) {
   );
 }
 
-/** The simulator went away mid-flight: the flight waits for it. */
-function PausedNotice({ since }: { since: number }) {
+/** The simulator (or Kronos Flight itself) went away mid-flight: the flight waits. */
+function PausedNotice({ since, until, restored }: { since: number; until?: number | null; restored?: boolean }) {
   const mins = Math.max(0, Math.round((Date.now() - since) / 60_000));
+  const left = until ? Math.max(0, Math.ceil((until - Date.now()) / 60_000)) : null;
+  const waits = left !== null && <p className="mt-1 font-medium text-text">{left ? `Waits ${left} more min, then the flight ends.` : "The flight is about to end."}</p>;
+  if (restored) {
+    return (
+      <div role="status" className="tile border-warn/40 bg-warn/10 px-3 py-2.5 text-[12px]">
+        <div className="font-medium text-warn">Flight kept · last tracked {mins ? `${mins} min ago` : "just now"}</div>
+        <p className="mt-0.5 text-muted">
+          Kronos Flight was closed during this flight. It carries on by itself as soon as the simulator is back in it, and the time in between counts. Somewhere else, the flight ends where it was.
+        </p>
+        {waits}
+      </div>
+    );
+  }
   return (
     <div role="status" className="tile border-warn/40 bg-warn/10 px-3 py-2.5 text-[12px]">
       <div className="font-medium text-warn">Flight paused · simulator closed {mins ? `${mins} min ago` : "just now"}</div>
       <p className="mt-0.5 text-muted">
         Start the simulator and load this flight where you left it; tracking carries on by itself. Somewhere else, the flight ends where it was.
       </p>
+      {waits}
     </div>
   );
 }
@@ -347,7 +361,7 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
           </div>
         ) : (
         <>
-        {f.pausedAt && <PausedNotice since={f.pausedAt} />}
+        {f.pausedAt && <PausedNotice since={f.pausedAt} until={status.sim ? null : f.waitsUntil} restored={f.restored} />}
         <div className="tile px-4 py-4">
           <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5">
             <span className="code text-h2">{shortCode(f.departure, airports) ?? "····"}</span>
@@ -395,6 +409,9 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
           <Stat label="Distance" value={`${fmtDist(s?.distanceNm)}`} />
           <Stat label="Time" value={formatDuration(elapsed)} />
         </div>
+        {!f.pausedAt && (s?.untrackedMs ?? 0) >= 60_000 && (
+          <p className="px-1 text-[12px] text-muted">Includes {formatDuration(s!.untrackedMs! / 60_000)} that was not tracked.</p>
+        )}
         {s?.landingRateFpm !== null && s?.landingRateFpm !== undefined && (
           <div className="tile flex items-center justify-between px-3 py-2 text-body">
             <span className="text-muted">Touchdown</span>

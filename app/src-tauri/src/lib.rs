@@ -260,7 +260,8 @@ fn auto_print(handle: tauri::AppHandle, mut status: tokio::sync::watch::Receiver
             let started = seen.as_ref().is_none_or(|(i, _)| *i != id);
             let changed = started || seen.as_ref().is_some_and(|(_, p)| *p != phase);
             seen = Some((id.clone(), phase));
-            if !changed || s.demo_running {
+            // Carried on after the app was closed: its papers so far were printed then.
+            if !changed || s.demo_running || (started && f.restored) {
                 continue;
             }
             let state = handle.state::<AppState>();
@@ -521,7 +522,7 @@ pub fn run() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
-            // Close the running flight and give uploads a chance to finish.
+            // Keep the running flight for the next run and give uploads a chance to finish.
             let tracker = handle.state::<AppState>().tracker.clone();
             let _ = tauri::async_runtime::block_on(tracker.shutdown());
             handle.state::<Arc<Shell>>().log("Kronos Flight closed.");

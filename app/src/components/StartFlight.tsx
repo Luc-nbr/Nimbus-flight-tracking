@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useMemo, useState } from "react";
 import { legStates, simbriefUrl, useRoster } from "../lib/roster";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Flag } from "./Flag";
 import { Button } from "./ui";
 import { useAuth } from "../lib/auth";
@@ -205,6 +205,17 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
     <Panel eyebrow={connected ? <>Ready · {status?.simDescription}</> : "No simulator running yet"} title="Your next flight" width="w-[440px]">
       {/* The chosen plan is drawn with your aircraft (OwnshipLayer). */}
       <div className="space-y-3">
+        {status?.lastFlight?.endedWhileAway && (
+          <div role="status" className="tile border-warn/40 bg-warn/10 px-3 py-2.5 text-[12px]">
+            <div className="font-medium text-warn">Your last flight has ended</div>
+            <p className="mt-0.5 text-muted">
+              Kronos Flight or the simulator was away for too long to carry it on, so it ends where it was last tracked.{" "}
+              <Link to={`/flights/${status.lastFlight.id}`} className="text-accent hover:underline">
+                View the flight
+              </Link>
+            </p>
+          </div>
+        )}
         <div className="tile divide-y divide-line">
           {connected ? (
             <>

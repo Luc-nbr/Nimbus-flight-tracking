@@ -50,6 +50,27 @@ pub struct FlightSummary {
     pub bounces: i64,
     pub start_latitude: f64,
     pub start_longitude: f64,
+    /// Part of the flight nobody tracked (the app or the simulator was gone), in ms.
+    /// It counts in the flight's times like any other minute.
+    #[serde(default)]
+    pub untracked_ms: i64,
+}
+
+/// Everything needed to carry a flight on in another run of the app.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecorderState {
+    summary: FlightSummary,
+    last: SimSample,
+    last_recorded: Option<SimSample>,
+    liftoff_at: Option<i64>,
+    liftoff_confirmed: bool,
+    liftoff_after_landing: bool,
+    pending_touchdown: Option<PendingTouchdown>,
+    parked_since: Option<i64>,
+    fuel_at_start: Option<f64>,
+    was_airborne_ever: bool,
+    manual: bool,
 }
 
 /// Something the caller should act on after feeding a sample.
@@ -82,6 +103,11 @@ pub struct RecorderOptions {
     pub position_interval_ground_ms: i64,
     /// Moves faster than this (knots) between samples are slews or teleports.
     pub teleport_speed_kt: f64,
+    /// After an interruption: at another place this long means another flight was loaded
+    /// (a simulator that is still loading may report other places first).
+    pub elsewhere_hold_ms: i64,
+    /// After an interruption: no more flying than this is assumed in between.
+    pub max_gap_ms: i64,
 }
 
 impl Default for RecorderOptions {
@@ -97,11 +123,14 @@ impl Default for RecorderOptions {
             position_interval_air_ms: 4_000,
             position_interval_ground_ms: 10_000,
             teleport_speed_kt: 1_200.0,
+            elsewhere_hold_ms: 20_000,
+            max_gap_ms: 15 * 60_000,
         }
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct PendingTouchdown {
     time: i64,
     rate_fpm: f64,
@@ -142,7 +171,16 @@ pub struct FlightRecorder {
     end_on_teleport: bool,
     /// Started by the pilot: not aborted for standing cold and dark at the gate.
     manual: bool,
+    /// Samples stopped mid-flight (the app or the simulator went away): the next
+    /// one closes the gap, or shows that another flight was loaded.
+    interrupted: bool,
+    elsewhere_since: Option<i64>,
     out: Vec<RecorderOutput>,
+}
+
+/// Where MSFS puts the aircraft while its main menu is open.
+fn in_menu(s: &SimSample) -> bool {
+    s.latitude.abs() < 0.5 && (s.longitude.abs() < 0.5 || (s.longitude.abs() - 90.0).abs() < 0.5)
 }
 
 impl Default for FlightRecorder {
@@ -176,8 +214,58 @@ impl FlightRecorder {
             auto_end: true,
             end_on_teleport: true,
             manual: false,
+            interrupted: false,
+            elsewhere_since: None,
             out: Vec::new(),
         }
+    }
+
+    /// The running flight as it is now, to carry on later with [`FlightRecorder::restore`].
+    pub fn snapshot(&self) -> Option<RecorderState> {
+        if !self.tracking {
+            return None;
+        }
+        Some(RecorderState {
+            summary: self.s.clone()?,
+            last: self.last.clone()?,
+            last_recorded: self.last_recorded.clone(),
+            liftoff_at: self.liftoff_at,
+            liftoff_confirmed: self.liftoff_confirmed,
+            liftoff_after_landing: self.liftoff_after_landing,
+            pending_touchdown: self.pending_touchdown.clone(),
+            parked_since: self.parked_since,
+            fuel_at_start: self.fuel_at_start,
+            was_airborne_ever: self.was_airborne_ever,
+            manual: self.manual,
+        })
+    }
+
+    /// Carry a saved flight on; the next sample closes the gap.
+    pub fn restore(&mut self, state: RecorderState) {
+        self.tracking = true;
+        self.s = Some(state.summary);
+        self.last = Some(state.last);
+        self.last_recorded = state.last_recorded;
+        self.liftoff_at = state.liftoff_at;
+        self.liftoff_confirmed = state.liftoff_confirmed;
+        self.liftoff_after_landing = state.liftoff_after_landing;
+        self.pending_touchdown = state.pending_touchdown;
+        self.parked_since = state.parked_since;
+        self.fuel_at_start = state.fuel_at_start;
+        self.was_airborne_ever = state.was_airborne_ever;
+        self.manual = state.manual;
+        self.interrupt();
+    }
+
+    /// The samples stopped mid-flight: keep the flight and wait for the next one.
+    pub fn interrupt(&mut self) {
+        self.interrupted = self.tracking;
+        self.elsewhere_since = None;
+    }
+
+    /// Waiting to carry on after an interruption.
+    pub fn is_interrupted(&self) -> bool {
+        self.tracking && self.interrupted
     }
 
     pub fn is_tracking(&self) -> bool {
@@ -240,6 +328,23 @@ impl FlightRecorder {
         if sample.paused || !sample.latitude.is_finite() || !sample.longitude.is_finite() {
             return Vec::new();
         }
+        let bridged = self.is_interrupted();
+        if bridged {
+            // Off the ground at zero height and speed: the simulator is still loading.
+            let loading = !sample.on_ground && sample.altitude_agl_ft < 10.0 && sample.ground_speed_kt < 10.0;
+            if loading || in_menu(&sample) {
+                self.elsewhere_since = None;
+                return Vec::new();
+            }
+            if self.end_on_teleport && self.is_elsewhere(&sample) {
+                let since = *self.elsewhere_since.get_or_insert(sample.time);
+                if sample.time - since < self.opts.elsewhere_hold_ms {
+                    return Vec::new();
+                }
+                return self.end_moved(sample);
+            }
+            self.bridge_gap(&sample);
+        }
         let just_started = !self.tracking;
         if !self.tracking {
             let moving = sample.ground_speed_kt > 3.0 || !sample.on_ground;
@@ -255,21 +360,8 @@ impl FlightRecorder {
         }
 
         let prev = self.last.clone();
-        if self.end_on_teleport && !just_started && prev.as_ref().is_some_and(|p| self.is_teleport(p, &sample)) {
-            if self.pending_touchdown.is_some() {
-                self.finalize_touchdown();
-            }
-            let status = if self.summ().landing_at.is_some() { FlightStatus::Completed } else { FlightStatus::Aborted };
-            let ended_at = prev.as_ref().map_or(sample.time, |p| p.time);
-            self.end(status, ended_at);
-            if let Some(FlightEvent { data, .. }) = self.out.iter_mut().rev().find_map(|o| match o {
-                RecorderOutput::Event(e) if matches!(e.kind, FlightEventType::FlightCompleted | FlightEventType::FlightAborted) => Some(e),
-                _ => None,
-            }) {
-                data["reason"] = json!("teleport");
-            }
-            self.last = Some(sample);
-            return std::mem::take(&mut self.out);
+        if self.end_on_teleport && !just_started && !bridged && prev.as_ref().is_some_and(|p| self.is_teleport(p, &sample)) {
+            return self.end_moved(sample);
         }
         self.recent.push_back(sample.clone());
         while self.recent.front().is_some_and(|r| r.time < sample.time - 20_000) {
@@ -310,6 +402,100 @@ impl FlightRecorder {
 
     // ------------------------------------------------------------------
 
+    /// The aircraft is at another place now: end the flight where it was.
+    fn end_moved(&mut self, sample: SimSample) -> Vec<RecorderOutput> {
+        if self.pending_touchdown.is_some() {
+            self.finalize_touchdown();
+        }
+        let status = if self.summ().landing_at.is_some() { FlightStatus::Completed } else { FlightStatus::Aborted };
+        let ended_at = self.last.as_ref().map_or(sample.time, |p| p.time);
+        self.end(status, ended_at);
+        if let Some(FlightEvent { data, .. }) = self.out.iter_mut().rev().find_map(|o| match o {
+            RecorderOutput::Event(e) if matches!(e.kind, FlightEventType::FlightCompleted | FlightEventType::FlightAborted) => Some(e),
+            _ => None,
+        }) {
+            data["reason"] = json!("teleport");
+        }
+        self.last = Some(sample);
+        std::mem::take(&mut self.out)
+    }
+
+    /// After an interruption: too far away to have been flown in the meantime at
+    /// about the speed before or after it, so another flight was loaded.
+    fn is_elsewhere(&self, cur: &SimSample) -> bool {
+        let Some(prev) = &self.last else { return false };
+        let d = distance_nm(prev.latitude, prev.longitude, cur.latitude, cur.longitude);
+        if d < 2.0 {
+            return false;
+        }
+        let dt_h = (cur.time - prev.time).clamp(0, self.opts.max_gap_ms) as f64 / 3_600_000.0;
+        let speed = (prev.ground_speed_kt.max(cur.ground_speed_kt) * 2.5 + 60.0).min(self.opts.teleport_speed_kt);
+        // Plus the length of a long taxi or an autosave made a little earlier.
+        d > speed * dt_h + 3.0
+    }
+
+    /// Carry on after an interruption. The time in between counts; what happened
+    /// in it (leaving the gate, takeoff, landing) is estimated from both ends.
+    fn bridge_gap(&mut self, cur: &SimSample) {
+        self.interrupted = false;
+        self.elsewhere_since = None;
+        let Some(prev) = self.last.clone() else { return };
+        self.recent.clear();
+        self.candidate_phase = None;
+        self.engine_off_since = None;
+        if self.pending_touchdown.is_some() {
+            self.finalize_touchdown();
+        }
+        self.summ_mut().untracked_ms += (cur.time - prev.time).max(0);
+        let d = distance_nm(prev.latitude, prev.longitude, cur.latitude, cur.longitude);
+        let estimated = |kind, time, at: &SimSample| {
+            RecorderOutput::Event(FlightEvent { kind, time, latitude: at.latitude, longitude: at.longitude, data: json!({ "estimated": true }) })
+        };
+
+        // Left the gate somewhere in between.
+        let left = !cur.on_ground || cur.ground_speed_kt > 1.0 || d > 0.05;
+        if prev.on_ground && left && self.summ().block_off_at.is_none() && self.summ().takeoff_at.is_none() {
+            self.summ_mut().block_off_at = Some(prev.time);
+            self.out.push(estimated(FlightEventType::BlockOff, prev.time, &prev));
+        }
+        if prev.on_ground && !cur.on_ground {
+            // Took off: as long ago as climbing to this height takes.
+            let climb_ms = (cur.altitude_agl_ft.max(0.0) / 2_000.0 * 60_000.0) as i64;
+            let liftoff = (cur.time - climb_ms).max(prev.time);
+            self.liftoff_after_landing = self.summ().landing_at.is_some();
+            self.liftoff_at = Some(liftoff);
+            self.liftoff_confirmed = true;
+            self.was_airborne_ever = true;
+            if self.summ().takeoff_at.is_none() {
+                self.summ_mut().takeoff_at = Some(liftoff);
+                self.out.push(estimated(FlightEventType::Takeoff, liftoff, &prev));
+            }
+        } else if !prev.on_ground && cur.on_ground {
+            let was_flying = std::mem::replace(&mut self.liftoff_confirmed, false);
+            self.liftoff_at = None;
+            if was_flying {
+                // Landed: when descending from the last known height would have brought it
+                // down. How hard is unknown, so there is no landing rate.
+                let descent_ms = (prev.altitude_agl_ft.max(0.0) / 1_500.0 * 60_000.0) as i64;
+                let landing = (prev.time + descent_ms).min(cur.time);
+                let s = self.summ_mut();
+                s.landing_at = Some(landing);
+                s.landing_rate_fpm = None;
+                s.landing_g = None;
+                s.landing_pitch_deg = None;
+                s.landing_bank_deg = None;
+                s.landing_speed_kt = None;
+                s.bounces = 0;
+                if cur.ground_speed_kt <= 1.0 {
+                    s.distance_nm += d; // parked by now: the normal count skips a standing aircraft
+                }
+                self.out.push(estimated(FlightEventType::Touchdown, landing, cur));
+            }
+        }
+        // The change between ground and air is dealt with here, not as a landing of 0 fpm.
+        self.last = Some(SimSample { on_ground: cur.on_ground, ..prev });
+    }
+
     fn summ(&self) -> &FlightSummary {
         self.s.as_ref().expect("tracking without summary")
     }
@@ -320,6 +506,7 @@ impl FlightRecorder {
 
     fn begin(&mut self, sample: &SimSample) {
         self.tracking = true;
+        self.interrupted = false;
         self.manual = false;
         self.recent.clear();
         self.last_recorded = None;
@@ -359,6 +546,7 @@ impl FlightRecorder {
             bounces: 0,
             start_latitude: sample.latitude,
             start_longitude: sample.longitude,
+            untracked_ms: 0,
         };
         self.out.push(RecorderOutput::Started(s.clone(), sample.clone()));
         self.s = Some(s);
@@ -698,6 +886,7 @@ impl FlightRecorder {
             self.emit(kind, &last, json!({ "distanceNm": distance }));
         }
         self.tracking = false;
+        self.interrupted = false;
         self.require_movement = true;
         self.out.push(RecorderOutput::Ended(self.summ().clone()));
     }

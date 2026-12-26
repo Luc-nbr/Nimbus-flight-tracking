@@ -11,6 +11,7 @@ pub mod local_api;
 pub mod receipts;
 pub mod recorder;
 pub mod replay;
+pub mod saved_flight;
 pub mod sayintentions;
 pub mod scenery;
 pub mod screenshots;

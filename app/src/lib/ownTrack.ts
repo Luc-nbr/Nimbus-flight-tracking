@@ -36,17 +36,22 @@ function thin(list: TrackPoint[]): TrackPoint[] {
 }
 
 /** Points uploaded for this flight before this window started recording (a reload mid-flight). */
-async function backfill(id: string) {
+async function backfill(id: string, tries = 4) {
+  // Right after the app starts you may not be signed in yet: a few tries.
+  const again = () => {
+    if (tries > 1) setTimeout(() => flightId === id && void backfill(id, tries - 1), 5000);
+  };
   try {
     const rows = await loadPositions(id);
-    if (flightId !== id || !rows.length) return;
+    if (flightId !== id) return;
+    if (!rows.length) return again();
     const first = points[0]?.t ?? Infinity;
     const earlier = rows
       .map((r) => ({ lon: r.longitude, lat: r.latitude, alt: r.altitude_ft, t: Date.parse(r.recorded_at) }))
       .filter((p) => Number.isFinite(p.lon) && Number.isFinite(p.lat) && p.t < first);
     if (earlier.length) publish(thin([...earlier, ...points]));
   } catch {
-    /* offline or signed out: the path starts from now */
+    again(); // offline or signed out: after the last try the path starts from now
   }
 }
 

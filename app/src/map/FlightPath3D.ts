@@ -26,6 +26,9 @@ export type Head = { lon: number; lat: number; alt: number; heading: number; col
 /** Width of the path ribbon in CSS pixels (outline included). */
 const RIBBON_PX = 6;
 
+/** Length of the aircraft in CSS pixels: a little smaller when you see the whole globe. */
+const planePx = (zoom: number) => 28 + 4 * Math.max(0, Math.min(1, (zoom - 3) / 3));
+
 // Curtain, lines and aircraft, per vertex: x, y (mercator 0..1), altitude ft, top (0 ground / 1 path), r, g, b, kind (0 curtain, 2 line, 3 aircraft)
 const STRIDE = 8;
 // Ribbon, per vertex: x, y, alt, prev x, y, alt, next x, y, alt, side (-1 / 1), r, g, b
@@ -133,10 +136,13 @@ in float a_kind;
 uniform float u_exag;
 uniform float u_size;
 uniform float u_heading;
+uniform vec2 u_viewport;
+uniform float u_plane_px;
 out vec3 v_color;
 out float v_top;
 out float v_kind;
 ${ELEVATION}
+vec2 toScreen(vec4 c) { return c.xy / c.w * u_viewport * 0.5; }
 void main() {
   vec2 pos = a_pos;
   if (a_kind > 2.5) {
@@ -144,7 +150,22 @@ void main() {
     // (mercator y points south), so it lies flat whatever the camera does.
     vec2 fwd = vec2(sin(u_heading), -cos(u_heading));
     vec2 right = vec2(cos(u_heading), sin(u_heading));
-    pos += ((a_color.x - 0.5) * right + (0.5 - a_color.y) * fwd) * u_size;
+    // The zoom only gives the size in the middle of the map: elsewhere on a turned
+    // or tilted globe it came out several times too big or small. So see how long
+    // u_size is on screen here (along its longest direction) and correct for it.
+    vec4 c = project3d(a_pos, a_top * a_alt);
+    vec4 r = project3d(a_pos + right * u_size, a_top * a_alt);
+    vec4 f = project3d(a_pos + fwd * u_size, a_top * a_alt);
+    float size = u_size;
+    if (c.w > 0.0 && r.w > 0.0 && f.w > 0.0) {
+      vec2 a = toScreen(r) - toScreen(c);
+      vec2 b = toScreen(f) - toScreen(c);
+      float half_sum = 0.5 * (dot(a, a) + dot(b, b));
+      float area = a.x * b.y - a.y * b.x;
+      float longest = sqrt(half_sum + sqrt(max(0.0, half_sum * half_sum - area * area)));
+      if (longest > 0.01) size *= u_plane_px / longest;
+    }
+    pos += ((a_color.x - 0.5) * right + (0.5 - a_color.y) * fwd) * size;
   }
   gl_Position = project3d(pos, a_top * a_alt);
   v_color = a_color;
@@ -308,7 +329,7 @@ export class FlightPathLayer implements CustomLayerInterface {
       console.error("FlightPath3D link:", gl.getProgramInfoLog(program));
       return null;
     }
-    const names = [...PROJECTION_UNIFORMS, "u_exag", ...(ribbon ? ["u_viewport", "u_half", "u_outline"] : ["u_size", "u_icon", "u_heading", "u_wall"])];
+    const names = [...PROJECTION_UNIFORMS, "u_exag", ...(ribbon ? ["u_viewport", "u_half", "u_outline"] : ["u_size", "u_icon", "u_heading", "u_wall", "u_viewport", "u_plane_px"])];
     const attrs = ribbon
       ? ["a_pos", "a_alt", "a_prev", "a_prev_alt", "a_next", "a_next_alt", "a_side", "a_color"]
       : ["a_pos", "a_alt", "a_top", "a_color", "a_kind"];
@@ -393,9 +414,13 @@ export class FlightPathLayer implements CustomLayerInterface {
     const RIBBON: [string, number][] = [["a_pos", 2], ["a_alt", 1], ["a_prev", 2], ["a_prev_alt", 1], ["a_next", 2], ["a_next_alt", 1], ["a_side", 1], ["a_color", 3]];
 
     this.setProjection(g, p, d, exag);
-    // About 32 pixels across seen from above (less when tilted: it lies flat),
-    // in mercator units (512 px world at zoom 0).
-    g.uniform1f(p.loc.u_size, 32 / (512 * 2 ** this.map.getZoom()));
+    // Roughly the aircraft's length in mercator units (512 px world at zoom 0); the
+    // shader makes it exactly planePx on screen (flatter when tilted: it lies flat).
+    const zoom = this.map.getZoom();
+    const canvas = this.map.getCanvas();
+    g.uniform1f(p.loc.u_size, planePx(zoom) / (512 * 2 ** zoom));
+    g.uniform1f(p.loc.u_plane_px, planePx(zoom) * dpr);
+    g.uniform2f(p.loc.u_viewport, canvas.width, canvas.height);
     g.uniform1f(p.loc.u_heading, (this.heading * Math.PI) / 180);
     g.uniform1i(p.loc.u_icon, 0);
     const wall = Math.max(0, Math.min(1, getPrefs().pathWallOpacity ?? 0.5));
@@ -411,7 +436,6 @@ export class FlightPathLayer implements CustomLayerInterface {
       // The ribbon lies at the curtain's top edge: pull it forward in depth, and
       // keep it out of the depth buffer so its soft edges blend cleanly.
       this.setProjection(g, r, d, exag);
-      const canvas = this.map.getCanvas();
       g.uniform2f(r.loc.u_viewport, canvas.width, canvas.height);
       g.uniform1f(r.loc.u_half, (RIBBON_PX / 2) * dpr);
       g.uniform1f(r.loc.u_outline, 1.25 * dpr);

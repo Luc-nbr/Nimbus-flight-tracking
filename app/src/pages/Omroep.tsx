@@ -6,6 +6,7 @@ import { PRESETS } from "../lib/omroep/presets";
 import {
   ALLOWED_EXT,
   BIND_ACTIONS,
+  MAX_VOLUME,
   activeProfile,
   bindingText,
   clearBinding,
@@ -27,11 +28,13 @@ import {
   setAuto,
   setInputDevice,
   setOutputDevice,
+  setPaVolume,
   startBindCapture,
   stopMusic,
   stopPa,
   testChime,
   toggleMusic,
+  toggleMute,
   toggleRecord,
   triggerPhase,
   updatePhase,
@@ -128,6 +131,11 @@ export function Omroep() {
         className="min-h-0"
         actions={
           <>
+            {st.muted && (
+              <button onClick={toggleMute} className="press inline-flex h-8 items-center rounded-full bg-warn/15 px-3 text-[12px] font-medium text-warn" title="Switch the sound of the PA on again">
+                Muted
+              </button>
+            )}
             {st.music !== null && (
               <button onClick={stopMusic} className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-accent/15 px-3 text-[12px] font-medium text-accent" title="Stop the boarding music">
                 <MusicIcon size={13} /> Stop music
@@ -628,12 +636,9 @@ function Sound({ st, c, openEq }: { st: OmroepState; c: OmroepConfig; openEq: ()
             label="PA volume"
             value={fx.volume}
             min={0}
-            max={1.5}
+            max={MAX_VOLUME}
             format={fmtPct}
-            onChange={(v) => {
-              fx.volume = v;
-              fxChanged(false);
-            }}
+            onChange={setPaVolume}
           />
           <p className="text-[11.5px] text-muted">
             As in the aircraft, the PA is {fx.engineBoost ? `${fx.engineBoost} dB` : "no"} louder once the engines run. Without a simulator it plays at the engines-running level.

@@ -38,6 +38,7 @@ write("imgs/keys/pa-live.svg", svgOf(keys.paKey("mic", "LIVE PA", "hold to talk"
 write("imgs/keys/pa-record.svg", svgOf(keys.paKey("rec", "RECORD", "start")));
 write("imgs/keys/pa-replay.svg", svgOf(keys.paKey("replay", "REPLAY", "last recording")));
 write("imgs/keys/pa-music.svg", svgOf(keys.paKey("music", "MUSIC", "boarding")));
+write("imgs/keys/pa-volume.svg", svgOf(keys.paKey("speaker", "VOLUME", "cabin PA")));
 write("imgs/keys/pa-stop.svg", svgOf(keys.paKey("stop", "STOP", "all sounds")));
 write("imgs/keys/pa-chime.svg", svgOf(keys.paKey("chime", "CHIME", "ding dong")));
 write("imgs/keys/pa-reset.svg", svgOf(keys.paKey("reset", "NEW FLIGHT", "re-arm all")));
@@ -55,6 +56,7 @@ write("imgs/actions/pa-live.svg", icon(20, '<rect x="7" y="2" width="6" height="
 write("imgs/actions/pa-record.svg", icon(20, '<circle cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="3.5" fill="#FFFFFF"/>'));
 write("imgs/actions/pa-replay.svg", icon(20, '<path d="M3.5 10a6.5 6.5 0 1 0 1.9-4.6"/><path d="M3.5 3v4h4"/><path d="M8.5 7.5l4 2.5-4 2.5z" fill="#FFFFFF"/>'));
 write("imgs/actions/pa-music.svg", icon(20, '<path d="M7.5 15V4l9-2v11"/><circle cx="5" cy="15" r="2.5"/><circle cx="14" cy="13" r="2.5"/>'));
+write("imgs/actions/pa-volume.svg", icon(20, '<path d="M2.5 7.5H5l4-3.5v12l-4-3.5H2.5z"/><path d="M12.5 13l2-6 2 6M12 16.5h6"/>'));
 write("imgs/actions/pa-stop.svg", icon(20, '<rect x="4.5" y="4.5" width="11" height="11" rx="1.5" fill="#FFFFFF"/>'));
 write("imgs/actions/pa-chime.svg", icon(20, '<path d="M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13z"/><path d="M8.5 18a1.5 1.5 0 0 0 3 0"/>'));
 write("imgs/actions/pa-reset.svg", icon(20, '<path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M16.5 3v4h-4"/><circle cx="10" cy="10" r="1.5" fill="#FFFFFF"/>'));

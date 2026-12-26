@@ -147,6 +147,30 @@
       ]
     },
     {
+      "Name": "PA volume",
+      "UUID": "com.kronosflight.flight.pa-volume",
+      "Icon": "imgs/actions/pa-volume",
+      "Tooltip": "For the dials of a Stream Deck +: the volume of the cabin PA or of the boarding music.",
+      "PropertyInspectorPath": "ui/pa-volume.html",
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "$B1",
+        "TriggerDescription": {
+          "Rotate": "Volume",
+          "Push": "Mute",
+          "Touch": "Mute"
+        }
+      },
+      "States": [
+        {
+          "Image": "imgs/keys/pa-volume",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
       "Name": "Boarding music",
       "UUID": "com.kronosflight.flight.pa-music",
       "Icon": "imgs/actions/pa-music",

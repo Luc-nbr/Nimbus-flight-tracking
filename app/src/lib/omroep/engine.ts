@@ -218,6 +218,7 @@ export class PAEngine {
   private active = new Set<{ stop: () => void }>();
   private cancelled = false;
   private keyed = false;
+  private muted = false;
   private roomKey: number | null = null;
   private enginesRunning = true; // without a simulator: the engines-running level
   private limiter: DynamicsCompressorNode;
@@ -414,12 +415,18 @@ export class PAEngine {
     set(this.wet.gain, f.reverb * 1.3);
 
     set(this.hissFilter.frequency, f.hissTone);
-    set(this.master.gain, f.volume);
+    set(this.master.gain, this.muted ? 0 : f.volume);
     set(this.paLevel.gain, this.enginesRunning ? 1 : dbToGain(-(f.engineBoost || 0)));
     if (this.keyed) {
       set(this.hissGain.gain, this.hissLevel());
       set(this.humGain.gain, this.humLevel());
     }
+  }
+
+  /** Everything silent, while it plays on. */
+  setMuted(on: boolean) {
+    this.muted = on;
+    this.master.gain.setTargetAtTime(on ? 0 : this.fx.volume, this.ctx.currentTime, 0.02);
   }
 
   /** Engines on or off in the simulator: switches the level step. */

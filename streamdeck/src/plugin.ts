@@ -1,5 +1,6 @@
 import streamDeck from "@elgato/streamdeck";
 import { PaChimeAction, PaLiveAction, PaMusicAction, PaPlayAction, PaRecordAction, PaReplayAction, PaResetAction, PaStopAction } from "./actions/pa.js";
+import { PaVolumeAction } from "./actions/volume.js";
 import { PrintAction } from "./actions/print.js";
 import { ReloadAction } from "./actions/reload.js";
 import { StartAction } from "./actions/start.js";
@@ -19,4 +20,5 @@ streamDeck.actions.registerAction(new PaMusicAction());
 streamDeck.actions.registerAction(new PaStopAction());
 streamDeck.actions.registerAction(new PaChimeAction());
 streamDeck.actions.registerAction(new PaResetAction());
+streamDeck.actions.registerAction(new PaVolumeAction());
 await streamDeck.connect();

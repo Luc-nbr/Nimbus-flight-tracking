@@ -112,6 +112,8 @@ export interface OmroepState {
   playing: string | null;
   /** The boarding music that plays now (a sound id). */
   music: string | null;
+  /** The PA is silent until it is switched on again, or the app restarts. */
+  muted: boolean;
   /** Phases that went off during this flight. */
   fired: string[];
   /** Phases that went off in the last few seconds (highlighted). */
@@ -136,9 +138,13 @@ export const BIND_ACTIONS = [
   { id: "rec", label: "Record start/stop" },
   { id: "replay", label: "Instant replay" },
   { id: "music", label: "Boarding music", hint: "on or off" },
+  { id: "mute", label: "Mute", hint: "on or off" },
   { id: "stop", label: "Stop", hint: "the announcements; again for the music" },
   { id: "reset", label: "New flight" },
 ] as const;
+
+/** The volume sliders and dials go up to this (1 = 100%). */
+export const MAX_VOLUME = 1.5;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -148,6 +154,7 @@ let state: OmroepState = {
   config: null,
   playing: null,
   music: null,
+  muted: false,
   fired: [],
   recent: [],
   cabin: { key: "unknown", t: null },
@@ -178,6 +185,9 @@ function publishSoon() {
     const pa = {
       playing: state.playing,
       music: musicList(c).ids.length ? state.music !== null : null,
+      volume: Math.round(c.fx.volume * 100),
+      musicVolume: Math.round(c.music.volume * 100),
+      muted: state.muted,
       recording: state.recording?.mode ?? null,
       recordingSince: state.recording?.startedAt ?? null,
       take: state.take ? state.take.duration : null,
@@ -1318,8 +1328,15 @@ function assignBinding(id: string, ev: JoyButton) {
 }
 
 /** A Stream Deck key, through the app's local API. */
-function onRemote(cmd: { action: string; phase?: string }) {
+function onRemote(cmd: { action: string; phase?: string; value?: number }) {
   if (!state.config) return;
+  if (cmd.value !== undefined) {
+    // A dial of the Stream Deck +, in percent.
+    const v = Math.min(MAX_VOLUME, Math.max(0, cmd.value / 100));
+    if (cmd.action === "volume") setPaVolume(v);
+    else if (cmd.action === "music-volume") setMusic({ volume: v });
+    return;
+  }
   if (cmd.action === "ptt-down") return runAction("ptt", true);
   if (cmd.action === "ptt-up") return runAction("ptt", false);
   if (cmd.action === "chime") {
@@ -1338,6 +1355,7 @@ function runAction(id: string, pressed: boolean) {
   if (id === "rec") toggleRecord();
   else if (id === "replay") void instantReplay();
   else if (id === "music") toggleMusic();
+  else if (id === "mute") toggleMute();
   else if (id === "stop") stopPa();
   else if (id === "reset") void resetFlight();
   else if (id.startsWith("phase:")) triggerPhase(id.slice(6), { manual: true });
@@ -1394,7 +1412,7 @@ export async function startOmroep() {
   });
   await listen<JoyDevice[]>("omroep://joy-devices", (e) => set({ devices: e.payload }));
   await listen<JoyButton>("omroep://joy-button", (e) => onJoyButton(e.payload));
-  await listen<{ action: string; phase?: string }>("omroep://remote", (e) => onRemote(e.payload));
+  await listen<{ action: string; phase?: string; value?: number }>("omroep://remote", (e) => onRemote(e.payload));
   // The simulator may be running already.
   void tracker.status().then((s) => s && follow(s)).catch(() => undefined);
   publishSoon();
@@ -1415,6 +1433,18 @@ export function fxChanged(tuning = true) {
   if (tuning) fx.presetDirty = true;
   engine().apply(fx);
   touch();
+}
+
+/** The volume of the whole PA; changing it ends a mute. */
+export function setPaVolume(v: number) {
+  cfg().fx.volume = v;
+  if (state.muted) toggleMute();
+  fxChanged(false);
+}
+
+export function toggleMute() {
+  engine().setMuted(!state.muted);
+  set({ muted: !state.muted });
 }
 
 export function loadPreset(key: string) {

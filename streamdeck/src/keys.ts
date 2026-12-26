@@ -74,7 +74,7 @@ export function reloadKey(top: string, bottom: string, tone: Tone = "accent"): s
 }
 
 /** Cabin PA glyphs, drawn in a 40 x 40 box at the top of the key. */
-export type PaGlyph = "mic" | "rec" | "replay" | "stop" | "chime" | "speaker" | "reset" | "music";
+export type PaGlyph = "mic" | "rec" | "replay" | "stop" | "chime" | "speaker" | "muted" | "reset" | "music";
 const paGlyph = (g: PaGlyph, color: string) => {
   const line = `fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"`;
   const body: Record<PaGlyph, string> = {
@@ -84,11 +84,18 @@ const paGlyph = (g: PaGlyph, color: string) => {
     stop: `<rect x="7" y="7" width="26" height="26" rx="4" fill="${color}"/>`,
     chime: `<g ${line}><path d="M10 28V18a10 10 0 0 1 20 0v10l3 4H7z"/><path d="M17 36a3 3 0 0 0 6 0"/></g>`,
     speaker: `<g ${line}><path d="M4 15h7l10-8v26l-10-8H4z"/><path d="M27 13a9 9 0 0 1 0 14M31 8a15 15 0 0 1 0 24"/></g>`,
+    muted: `<g ${line}><path d="M4 15h7l10-8v26l-10-8H4z"/><path d="M27 15l10 10M37 15L27 25"/></g>`,
     music: `<g ${line}><path d="M14 31V8l20-4v23"/><circle cx="9.5" cy="31" r="4.5"/><circle cx="29.5" cy="27" r="4.5"/></g>`,
     reset: `<g ${line}><path d="M34 20a14 14 0 1 1-4.1-9.9"/><path d="M34 4v8h-8"/></g><circle cx="20" cy="20" r="3.5" fill="${color}"/>`,
   };
   return `<g transform="translate(52 18)">${body[g]}</g>`;
 };
+
+/** The icon beside a dial on the touch strip. */
+export function dialIcon(glyph: PaGlyph, tone: Tone): string {
+  const s = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="50 16 44 44">${paGlyph(glyph, toneColor(tone))}</svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(s).toString("base64")}`;
+}
 
 /** A cabin PA key: glyph, what it does, and a second line (a time, a state). */
 export function paKey(glyph: PaGlyph, top: string, bottom: string, tone: Tone = "accent", lit = false): string {

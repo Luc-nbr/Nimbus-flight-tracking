@@ -70,7 +70,7 @@ export const kronos = {
   reloadSimbrief: () => call<{ plan: { origin: string; destination: string; callsign: string | null } }>("POST", "/v1/simbrief/reload", 20_000),
   startFlight: () => call<object>("POST", "/v1/flight/start", 10_000),
   paState: () => call<PaState>("GET", "/v1/pa", 2_000),
-  /** ptt-down, ptt-up, record, replay, stop, chime, reset, or play/<phase>. */
+  /** ptt-down, ptt-up, record, replay, music, mute, stop, chime, reset, play/<phase>, volume/<percent> or music-volume/<percent>. */
   pa: (action: string) => call<object>("POST", `/v1/pa/${action.split("/").map(encodeURIComponent).join("/")}`, 3_000),
 };
 
@@ -79,6 +79,10 @@ export interface PaState {
   playing: string | null;
   /** Boarding music on or off; null without any, missing in older versions of the app. */
   music?: boolean | null;
+  /** Percent, 0 to 150; missing in older versions of the app. */
+  volume?: number;
+  musicVolume?: number;
+  muted?: boolean;
   recording: "rec" | "ptt" | null;
   recordingSince: number | null;
   /** Length of the last recording in seconds, null when there is none. */

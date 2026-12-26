@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MUSIC_ENDS, PHASES, type MusicEnd } from "../../lib/omroep/phases";
-import { activeProfile, importMusic, musicList, setMusic, setMusicList, startMusic, stopMusic, toggleMusic, type OmroepConfig, type OmroepState } from "../../lib/omroep/store";
+import { MAX_VOLUME, activeProfile, importMusic, musicList, setMusic, setMusicList, startMusic, stopMusic, toggleMusic, type OmroepConfig, type OmroepState } from "../../lib/omroep/store";
 import { Group, Row, Toggle } from "../settings/controls";
 import { DropFiles } from "./DropFiles";
 import { MusicIcon, NextIcon, PlayIcon, Slider, StopIcon, XIcon, fmtDuration, fmtPct, smallSelect } from "./controls";
@@ -46,7 +46,7 @@ export function Music({ st, c }: { st: OmroepState; c: OmroepConfig }) {
             </button>
           )}
         </div>
-        <Slider label="Music volume" value={m.volume} min={0} max={1.5} format={fmtPct} onChange={(volume) => setMusic({ volume })} />
+        <Slider label="Music volume" value={m.volume} min={0} max={MAX_VOLUME} format={fmtPct} onChange={(volume) => setMusic({ volume })} />
       </section>
 
       <DropFiles title={busy ? "Adding…" : "Drop music here"} hint="MP3 is best. A long mix is fine too. Your music stays on this computer; it is left out when you share a profile." onFiles={(f) => void add(f)}>

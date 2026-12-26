@@ -9,7 +9,8 @@
 //!   POST /v1/flight/start      start the flight now
 //!   GET  /v1/pa                cabin PA: recording, live, playing, phases
 //!   POST /v1/pa/<action>       cabin PA: ptt-down, ptt-up, record, replay,
-//!                              music, stop, chime, reset, or play/<phase>
+//!                              music, mute, stop, chime, reset, play/<phase>,
+//!                              volume/<percent> or music-volume/<percent>
 //!
 //! Browsers are refused (any request with an Origin header), so a web page
 //! cannot print or start flights through it.
@@ -48,7 +49,7 @@ pub struct Api {
 }
 
 /// PA commands a key may send.
-const PA_ACTIONS: &[&str] = &["ptt-down", "ptt-up", "record", "replay", "music", "stop", "chime", "reset"];
+const PA_ACTIONS: &[&str] = &["ptt-down", "ptt-up", "record", "replay", "music", "mute", "stop", "chime", "reset"];
 
 pub async fn serve(api: Api) {
     let listener = match TcpListener::bind(("127.0.0.1", PORT)).await {
@@ -115,6 +116,7 @@ async fn respond(sock: &mut TcpStream, status: u16, body: &Value) {
     let text = body.to_string();
     let reason = match status {
         200 => "OK",
+        400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
@@ -198,6 +200,10 @@ async fn route(req: &Request, api: &Api) -> (u16, Value) {
                     }
                     json!({ "action": "play", "phase": phase })
                 }
+                [action @ ("volume" | "music-volume"), percent] => match percent.parse::<u32>() {
+                    Ok(value) if value <= 150 => json!({ "action": action, "value": value }),
+                    _ => return err(400, "The volume is a percentage from 0 to 150."),
+                },
                 _ => return err(404, "Unknown cabin PA action."),
             };
             if let Some(pa) = &api.pa {
@@ -319,11 +325,17 @@ mod tests {
         assert!(play.starts_with("HTTP/1.1 200"), "{play}");
         let bad_phase = call(port, "POST /v1/pa/play/lunch HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
         assert!(bad_phase.starts_with("HTTP/1.1 404"), "{bad_phase}");
+        let volume = call(port, "POST /v1/pa/volume/85 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(volume.starts_with("HTTP/1.1 200"), "{volume}");
+        for path in ["volume/151", "volume/-5", "music-volume/loud"] {
+            let bad = call(port, &format!("POST /v1/pa/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")).await;
+            assert!(bad.starts_with("HTTP/1.1 400"), "{path}: {bad}");
+        }
         let bad = call(port, "POST /v1/pa/explode HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
         assert!(bad.starts_with("HTTP/1.1 404"), "{bad}");
         let web_pa = call(port, "POST /v1/pa/ptt-down HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\n\r\n").await;
         assert!(web_pa.starts_with("HTTP/1.1 403"), "{web_pa}");
-        assert_eq!(*sent.lock().unwrap(), vec![json!({ "action": "record" }), json!({ "action": "play", "phase": "boarding" })]);
+        assert_eq!(*sent.lock().unwrap(), vec![json!({ "action": "record" }), json!({ "action": "play", "phase": "boarding" }), json!({ "action": "volume", "value": 85 })]);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

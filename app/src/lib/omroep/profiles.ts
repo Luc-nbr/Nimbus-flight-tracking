@@ -21,6 +21,8 @@ export interface PaProfile {
   types: string[];
   phases: Record<string, PhaseConfig>;
   fx: Fx;
+  /** Boarding music (sounds in the library); none: that of the default profile. */
+  music?: string[];
   /** Came from a shared profile. */
   sharedId?: string;
 }

@@ -4,7 +4,7 @@
   "Author": "Kronos Flight",
   "Description": "Print your flight papers from SimBrief on a receipt printer, reload your plan, start your flight and run the cabin PA with Kronos Flight.",
   "URL": "https://kronosflight.nl",
-  "Version": "1.1.0.0",
+  "Version": "1.2.0.0",
   "UUID": "com.kronosflight.flight",
   "Icon": "imgs/plugin",
   "Category": "Kronos Flight",
@@ -147,10 +147,25 @@
       ]
     },
     {
+      "Name": "Boarding music",
+      "UUID": "com.kronosflight.flight.pa-music",
+      "Icon": "imgs/actions/pa-music",
+      "Tooltip": "Boarding music through the cabin speakers: on or off.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/keys/pa-music",
+          "ShowTitle": false
+        }
+      ]
+    },
+    {
       "Name": "Stop PA",
       "UUID": "com.kronosflight.flight.pa-stop",
       "Icon": "imgs/actions/pa-stop",
-      "Tooltip": "Stop the announcement that plays, and the ones waiting.",
+      "Tooltip": "Stop the announcement that plays, and the ones waiting. When nobody speaks: the boarding music.",
       "Controllers": [
         "Keypad"
       ],

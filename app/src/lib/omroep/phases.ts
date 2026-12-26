@@ -30,6 +30,15 @@ export const PHASES: PhaseDef[] = [
   { id: "arrival", name: "At the gate", trigger: "All engines off after landing", group: "Arrival" },
 ];
 
+/** Moments boarding music can end at; it also ends at every later one on the ground. */
+export const MUSIC_ENDS = ["doors_closed", "pushback", "engine_start", "taxi_out"] as const;
+export type MusicEnd = (typeof MUSIC_ENDS)[number];
+/** Boarding music that ends at `end` has to stop at this moment. */
+export function endsMusic(phase: string, end: MusicEnd): boolean {
+  const at = (id: string) => PHASES.findIndex((p) => p.id === id);
+  return at(phase) >= at(end) && at(phase) <= at("takeoff");
+}
+
 export const PHASE_GROUPS: PhaseGroup[] = ["Ground", "Flight", "Arrival"];
 
 /** Cabin phase keys as the Rust side sends them, for the status line. */

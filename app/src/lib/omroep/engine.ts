@@ -5,6 +5,7 @@
 //          ─► metallic cabin reverb ─► engine level step ─► master ─► limiter ─► out
 //   + PA hiss, 400 Hz hum and a click when keyed (only during an announcement;
 //     the simulator makes the cabin noise itself).
+//   + boarding music through the same chain, turned down while someone speaks.
 
 import dingdongUrl from "./dingdong.mp3";
 import { DEFAULT_PRESET, PRESETS, pickTuning, type Band, type Eq, type Pass, type Tuning } from "./presets";
@@ -199,6 +200,9 @@ export interface AnnounceJob {
   chimeBuffer?: AudioBuffer | null;
 }
 
+/** How far boarding music goes down while someone speaks. */
+const HUSHED = 0.1;
+
 interface Tap {
   d: DelayNode;
   lp: BiquadFilterNode;
@@ -238,6 +242,14 @@ export class PAEngine {
   private humGain: GainNode;
   private hissFilter: BiquadFilterNode;
   private hissGain: GainNode;
+  // Boarding music: streamed by an audio element, so an hour of it takes no memory to speak of.
+  private music = new Audio();
+  private musicLevel: GainNode;
+  private musicFade: GainNode;
+  private musicDuck: GainNode;
+  private musicTimer: ReturnType<typeof setTimeout> | undefined;
+  private hushed = 0;
+  private unhush: (() => void) | null = null;
   /** Filters that are not connected, only for drawing the EQ curve. */
   private graphNodes: { hpf: BiquadFilterNode[]; bands: BiquadFilterNode[]; lpf: BiquadFilterNode[] };
 
@@ -354,6 +366,11 @@ export class PAEngine {
     this.hissGain.gain.value = 0;
     hissSrc.connect(this.hissFilter).connect(this.hissGain).connect(this.speakerSum);
     hissSrc.start();
+
+    this.musicLevel = c.createGain();
+    this.musicFade = c.createGain();
+    this.musicDuck = c.createGain();
+    c.createMediaElementSource(this.music).connect(this.musicLevel).connect(this.musicFade).connect(this.musicDuck).connect(this.input);
 
     this.graphNodes = { hpf: this.hpf.map(() => bq("allpass")), bands: this.bands.map(() => bq("peaking")), lpf: this.lpf.map(() => bq("allpass")) };
 
@@ -479,7 +496,69 @@ export class PAEngine {
     s.start();
   }
 
+  /** Boarding music down while someone speaks; call the result to bring it back. */
+  hush() {
+    let on = true;
+    this.hushed++;
+    this.duck();
+    return () => {
+      if (!on) return;
+      on = false;
+      this.hushed--;
+      this.duck();
+    };
+  }
+
+  private duck() {
+    const now = this.ctx.currentTime;
+    const g = this.musicDuck.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    if (this.hushed) g.setTargetAtTime(HUSHED, now, 0.1);
+    else g.setTargetAtTime(1, now + 0.4, 0.5);
+  }
+
+  /** Play a piece of music through the PA, in place of the one that plays. Fails when it cannot be played. */
+  async playMusic(data: Blob, level: number, on: { end: () => void; error: () => void }) {
+    this.resume();
+    clearTimeout(this.musicTimer);
+    this.dropMusic();
+    this.music.onended = on.end;
+    this.music.onerror = on.error;
+    this.setMusicLevel(level);
+    const now = this.ctx.currentTime;
+    this.musicFade.gain.cancelScheduledValues(now);
+    this.musicFade.gain.setValueAtTime(0, now);
+    this.musicFade.gain.setTargetAtTime(1, now, 0.5);
+    this.music.src = URL.createObjectURL(data);
+    await this.music.play();
+  }
+
+  setMusicLevel(level: number) {
+    this.musicLevel.gain.setTargetAtTime(level, this.ctx.currentTime, 0.05);
+  }
+
+  /** Fade the music out. */
+  stopMusic() {
+    this.music.onended = this.music.onerror = null;
+    this.musicFade.gain.cancelScheduledValues(this.ctx.currentTime);
+    this.musicFade.gain.setTargetAtTime(0, this.ctx.currentTime, 0.6);
+    clearTimeout(this.musicTimer);
+    this.musicTimer = setTimeout(() => this.dropMusic(), 3000);
+  }
+
+  private dropMusic() {
+    const url = this.music.src;
+    if (!url) return;
+    this.music.onended = this.music.onerror = null;
+    this.music.pause();
+    this.music.removeAttribute("src");
+    this.music.load();
+    URL.revokeObjectURL(url);
+  }
+
   key() {
+    this.unhush ??= this.hush();
     this.keyed = true;
     this.click(this.fx.click);
     this.hissGain.gain.setTargetAtTime(this.hissLevel(), this.ctx.currentTime, 0.04);
@@ -489,6 +568,8 @@ export class PAEngine {
   unkey() {
     if (!this.keyed) return;
     this.keyed = false;
+    this.unhush?.();
+    this.unhush = null;
     this.click(this.fx.click * 0.6);
     this.hissGain.gain.setTargetAtTime(0, this.ctx.currentTime + 0.05, 0.06);
     this.humGain.gain.setTargetAtTime(0, this.ctx.currentTime + 0.05, 0.06);
@@ -508,7 +589,9 @@ export class PAEngine {
       const e = { stop: () => src.stop() };
       entry = e;
       this.active.add(e);
+      const unhush = dry ? this.hush() : null; // through the PA, key() does it
       src.onended = () => {
+        unhush?.();
         this.active.delete(e);
         resolve();
       };
@@ -619,7 +702,7 @@ export class PAEngine {
 
 // Brings every recording or upload to about the same level (≈ −20 dBFS RMS).
 const gainCache = new WeakMap<AudioBuffer, number>();
-function normGain(buffer: AudioBuffer) {
+export function normGain(buffer: AudioBuffer) {
   const cached = gainCache.get(buffer);
   if (cached !== undefined) return cached;
   let sum = 0;

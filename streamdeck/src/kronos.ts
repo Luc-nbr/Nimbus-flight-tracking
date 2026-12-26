@@ -77,6 +77,8 @@ export const kronos = {
 export interface PaState {
   /** The phase that is playing, "" for another sound, null when quiet. */
   playing: string | null;
+  /** Boarding music on or off; null without any, missing in older versions of the app. */
+  music?: boolean | null;
   recording: "rec" | "ptt" | null;
   recordingSince: number | null;
   /** Length of the last recording in seconds, null when there is none. */

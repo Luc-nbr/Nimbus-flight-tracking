@@ -73,6 +73,8 @@ const svg = (path: ReactNode, size = 16) => (
 );
 export const PlayIcon = ({ size }: { size?: number }) => svg(<path d="M7 5v14l11-7L7 5Z" fill="currentColor" />, size);
 export const StopIcon = ({ size }: { size?: number }) => svg(<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" />, size);
+export const NextIcon = ({ size }: { size?: number }) => svg(<><path d="M5 5v14l10-7L5 5Z" fill="currentColor" /><path d="M19 5v14" /></>, size);
+export const MusicIcon = ({ size }: { size?: number }) => svg(<><path d="M9 18V5l11-2v13" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></>, size);
 export const WaveIcon = ({ size }: { size?: number }) => svg(<path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 11v2" />, size);
 export const TrashIcon = ({ size }: { size?: number }) => svg(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />, size);
 export const MicIcon = ({ size }: { size?: number }) => svg(<><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>, size);

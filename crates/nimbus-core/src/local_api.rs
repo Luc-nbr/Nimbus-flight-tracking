@@ -9,7 +9,7 @@
 //!   POST /v1/flight/start      start the flight now
 //!   GET  /v1/pa                cabin PA: recording, live, playing, phases
 //!   POST /v1/pa/<action>       cabin PA: ptt-down, ptt-up, record, replay,
-//!                              stop, chime, reset, or play/<phase>
+//!                              music, stop, chime, reset, or play/<phase>
 //!
 //! Browsers are refused (any request with an Origin header), so a web page
 //! cannot print or start flights through it.
@@ -48,7 +48,7 @@ pub struct Api {
 }
 
 /// PA commands a key may send.
-const PA_ACTIONS: &[&str] = &["ptt-down", "ptt-up", "record", "replay", "stop", "chime", "reset"];
+const PA_ACTIONS: &[&str] = &["ptt-down", "ptt-up", "record", "replay", "music", "stop", "chime", "reset"];
 
 pub async fn serve(api: Api) {
     let listener = match TcpListener::bind(("127.0.0.1", PORT)).await {

@@ -7,8 +7,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { hasTracker, tracker, type TrackerStatus } from "../tracker";
-import { CHIMES, DEFAULT_FX, PAEngine, type AnnounceJob, type Fx } from "./engine";
-import { PHASES, TIME_SLOTS, byTime, defaultPhaseConfig, phaseReady, phaseSounds, slotAt, type PhaseConfig, type TimeSlot } from "./phases";
+import { CHIMES, DEFAULT_FX, PAEngine, normGain, type AnnounceJob, type Fx } from "./engine";
+import { MUSIC_ENDS, PHASES, TIME_SLOTS, byTime, defaultPhaseConfig, endsMusic, phaseReady, phaseSounds, slotAt, type MusicEnd, type PhaseConfig, type TimeSlot } from "./phases";
 import { DEFAULT_PRESET, PRESETS, TUNING_KEYS, cleanTuning, clone, pickTuning, type Tuning } from "./presets";
 import { DEFAULT_PROFILE, FAMILIES, aircraftOf, bestProfile, familyOf, matchesType, profileFit, type PaAircraft, type PaProfile } from "./profiles";
 
@@ -20,6 +20,19 @@ export interface Sound {
   duration?: number;
   /** Came with this (shared) profile. */
   profile?: string;
+  /** As music: the gain that brings it to the level of the announcements. */
+  level?: number;
+}
+
+/** Boarding music; which music is up to the profile. */
+export interface MusicSettings {
+  volume: number;
+  shuffle: boolean;
+  /** Start and stop with the flight. */
+  auto: boolean;
+  end: MusicEnd;
+  /** Again at the gate after landing. */
+  after: boolean;
 }
 
 export interface Binding {
@@ -52,6 +65,7 @@ export interface OmroepConfig {
   clock: "sim" | "computer";
   userPresets: Record<string, UserPreset>;
   bindings: Record<string, Binding>;
+  music: MusicSettings;
   /** Audio devices for the PA; empty ids mean the system default. Labels are kept to show a device that is unplugged. */
   audio?: { output?: string; outputLabel?: string; input?: string; inputLabel?: string };
 }
@@ -96,6 +110,8 @@ export interface OmroepState {
   config: OmroepConfig | null;
   /** Phase id being announced now ("" for a test or a replay). */
   playing: string | null;
+  /** The boarding music that plays now (a sound id). */
+  music: string | null;
   /** Phases that went off during this flight. */
   fired: string[];
   /** Phases that went off in the last few seconds (highlighted). */
@@ -119,7 +135,8 @@ export const BIND_ACTIONS = [
   { id: "ptt", label: "Live PA", hint: "hold to talk" },
   { id: "rec", label: "Record start/stop" },
   { id: "replay", label: "Instant replay" },
-  { id: "stop", label: "Stop all" },
+  { id: "music", label: "Boarding music", hint: "on or off" },
+  { id: "stop", label: "Stop", hint: "the announcements; again for the music" },
   { id: "reset", label: "New flight" },
 ] as const;
 
@@ -130,6 +147,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 let state: OmroepState = {
   config: null,
   playing: null,
+  music: null,
   fired: [],
   recent: [],
   cabin: { key: "unknown", t: null },
@@ -159,6 +177,7 @@ function publishSoon() {
     if (!c) return;
     const pa = {
       playing: state.playing,
+      music: musicList(c).ids.length ? state.music !== null : null,
       recording: state.recording?.mode ?? null,
       recordingSince: state.recording?.startedAt ?? null,
       take: state.take ? state.take.duration : null,
@@ -358,6 +377,7 @@ async function loadConfig() {
     tuned: {},
     clock: "sim",
     ...(stored ?? {}),
+    music: { volume: 0.5, shuffle: true, auto: true, end: "doors_closed", after: true, ...stored?.music },
     auto: { profile: true, sound: true, ...stored?.auto },
     chosen: { profile: { ...stored?.chosen?.profile }, sound: { ...stored?.chosen?.sound } },
     fx: (stored?.fx ?? {}) as Fx,
@@ -369,6 +389,7 @@ async function loadConfig() {
   // Settings from before there were profiles become the default profile.
   if (!c.profiles.some((p) => p.id === DEFAULT_PROFILE)) c.profiles.unshift({ id: DEFAULT_PROFILE, name: "Default", airline: "", airlineName: "", types: [], phases: c.phases, fx: c.fx });
   for (const p of c.profiles) cleanProfile(p, c.sounds);
+  if (!MUSIC_ENDS.includes(c.music.end)) c.music.end = "doors_closed";
   useProfile(c, c.active);
   set({ config: c });
   void applyOutput();
@@ -385,6 +406,7 @@ function cleanProfile(p: PaProfile, sounds: Sound[]) {
     phases[id] = pc;
   }
   p.phases = phases;
+  p.music = (p.music ?? []).filter((x) => ids.has(x));
   p.fx = migrateFx(p.fx as Partial<Fx> & Record<string, unknown>);
   if (p.fx.chime.startsWith("sound:") && !ids.has(p.fx.chime.slice(6))) p.fx.chime = "dingdong";
 }
@@ -407,17 +429,21 @@ export function save() {
 
 // ------------------------------------------------------------------ sounds
 
+/** Longer sounds (seconds) are music: a minute in memory takes 20 MB. */
+const KEEP_S = 90;
+const DECODE_S = 15 * 60;
+
+const readSound = (file: string) => invoke<ArrayBuffer | number[]>("omroep_read_sound", { file }).then((data) => (data instanceof ArrayBuffer ? data : new Uint8Array(data).buffer));
+
 const bufferCache = new Map<string, Promise<AudioBuffer>>();
 export function getBuffer(id: string): Promise<AudioBuffer> {
   let p = bufferCache.get(id);
   if (!p) {
     const s = soundById(id);
     if (!s) return Promise.reject(new Error("Sound not found."));
-    p = invoke<ArrayBuffer | number[]>("omroep_read_sound", { file: s.file }).then((data) => {
-      const ab = data instanceof ArrayBuffer ? data : new Uint8Array(data).buffer;
-      return engine().ctx.decodeAudioData(ab);
-    });
-    p.catch(() => bufferCache.delete(id));
+    if ((s.duration ?? 0) > DECODE_S) return Promise.reject(new Error("This sound is too long for an announcement; it can play as boarding music."));
+    p = readSound(s.file).then((ab) => engine().ctx.decodeAudioData(ab));
+    p.then((b) => b.duration > KEEP_S && bufferCache.delete(id), () => bufferCache.delete(id));
     bufferCache.set(id, p);
   }
   return p;
@@ -485,6 +511,13 @@ export async function addSound(bytes: Uint8Array, ext: string, name: string, pro
     notify(`${name}: this audio file cannot be read.`, true);
     return null;
   }
+  const s = await storeSound(bytes, ext, name, buf.duration, profile);
+  if (s && buf.duration <= KEEP_S) bufferCache.set(s.id, Promise.resolve(buf));
+  return s;
+}
+
+/** Copy a file into the library. */
+async function storeSound(bytes: Uint8Array, ext: string, name: string, duration: number | undefined, profile?: string): Promise<Sound | null> {
   let res: { id: string; file: string };
   try {
     res = await invoke<{ id: string; file: string }>("omroep_import_sound", bytes, { headers: { "x-ext": ext } });
@@ -492,15 +525,14 @@ export async function addSound(bytes: Uint8Array, ext: string, name: string, pro
     notify(`${name}: saving failed (${errText(e)}).`, true);
     return null;
   }
-  const s: Sound = { id: res.id, name, file: res.file, duration: buf.duration, ...(profile ? { profile } : {}) };
+  const s: Sound = { id: res.id, name, file: res.file, duration, ...(profile ? { profile } : {}) };
   cfg().sounds.push(s);
-  bufferCache.set(s.id, Promise.resolve(buf));
   touch();
   log(`Added: ${name}`);
   return s;
 }
 
-export async function importFiles(files: File[]): Promise<Sound[]> {
+async function importWith(files: File[], add: (f: File, ext: string, name: string) => Promise<Sound | null>): Promise<Sound[]> {
   const added: Sound[] = [];
   for (const f of files) {
     const ext = (f.name.split(".").pop() ?? "").toLowerCase();
@@ -508,11 +540,13 @@ export async function importFiles(files: File[]): Promise<Sound[]> {
       notify(`${f.name}: this file type is not supported.`, true);
       continue;
     }
-    const s = await addSound(new Uint8Array(await f.arrayBuffer()), ext, f.name.replace(/\.[^.]+$/, ""));
+    const s = await add(f, ext, f.name.replace(/\.[^.]+$/, ""));
     if (s) added.push(s);
   }
   return added;
 }
+
+export const importFiles = (files: File[]) => importWith(files, async (f, ext, name) => addSound(new Uint8Array(await f.arrayBuffer()), ext, name));
 
 export function renameSound(id: string, name: string) {
   const s = soundById(id);
@@ -537,7 +571,9 @@ export async function deleteSound(id: string) {
       for (const t of TIME_SLOTS) if (pc.times?.[t.id] === id) delete pc.times[t.id];
     }
     if (p.fx.chime === `sound:${id}`) p.fx.chime = "dingdong";
+    p.music = p.music?.filter((x) => x !== id);
   }
+  followMusic();
   bufferCache.delete(id);
   chimeCache.delete(`sound:${id}`);
   touch();
@@ -585,6 +621,13 @@ export function stopAll() {
   pendingTimers.clear();
   pa?.stop();
   set({ playing: null });
+}
+
+/** The Stop button: the announcements, or the boarding music when nobody speaks. */
+export function stopPa() {
+  const speaking = state.playing !== null || queue.length > 0;
+  stopAll();
+  if (!speaking) stopMusic();
 }
 
 function pickSounds(pc: PhaseConfig): string[] {
@@ -668,6 +711,178 @@ export async function resetFlight() {
   log("New flight: every announcement is armed again.");
 }
 
+// ------------------------------------------------------------------ boarding music
+
+/** The music for the active profile: its own, else that of the default profile. */
+export function musicList(c: OmroepConfig): { ids: string[]; own: boolean } {
+  const own = activeProfile(c).music ?? [];
+  if (own.length) return { ids: own, own: true };
+  return { ids: c.profiles.find((p) => p.id === DEFAULT_PROFILE)?.music ?? [], own: c.active === DEFAULT_PROFILE };
+}
+
+/** After landing the music plays this long. */
+const AFTER_MS = 10 * 60_000;
+/** Music should play now; it does once there is any. */
+let wanted = false;
+/** Goes up with every start and stop, so a piece that was still loading is dropped. */
+let musicRun = 0;
+let failed = 0;
+let shuffled: string[] = [];
+let afterTimer: ReturnType<typeof setTimeout> | undefined;
+
+function nextPiece(ids: string[], last: string | null): string {
+  if (!cfg().music.shuffle) return ids[(ids.indexOf(last ?? "") + 1) % ids.length];
+  shuffled = shuffled.filter((x) => ids.includes(x));
+  if (!shuffled.length) {
+    shuffled = [...ids];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    // Not the same piece twice in a row.
+    if (shuffled.length > 1 && shuffled[0] === last) shuffled.push(shuffled.shift()!);
+  }
+  return shuffled.shift()!;
+}
+
+/** The gain that brings a piece to the level of the announcements, from its first minutes. */
+async function levelOf(data: ArrayBuffer): Promise<number> {
+  try {
+    return Math.min(2, Math.max(0.05, normGain(await engine().ctx.decodeAudioData(data.slice(0, 3_000_000)))));
+  } catch {
+    return 0.5; // part of the file is not enough to read it
+  }
+}
+
+const musicGain = (s: Sound) => (s.level ?? 0.5) * cfg().music.volume;
+
+/** Play a piece, or the next one. */
+async function playPiece(id?: string) {
+  const { ids } = musicList(cfg());
+  if (!ids.length || failed >= ids.length) return stopMusic();
+  const s = soundById(id ?? nextPiece(ids, state.music))!;
+  const run = ++musicRun;
+  const next = () => {
+    if (run === musicRun) void playPiece();
+  };
+  const skip = (e?: unknown) => {
+    if (run !== musicRun) return;
+    failed++;
+    log(`${s.name} could not be played${e ? `: ${errText(e)}` : "."}`, true);
+    next();
+  };
+  set({ music: s.id });
+  try {
+    const data = await readSound(s.file);
+    s.level ??= await levelOf(data);
+    if (run !== musicRun) return;
+    await engine().playMusic(new Blob([data]), musicGain(s), {
+      end: () => {
+        failed = 0;
+        next();
+      },
+      error: skip,
+    });
+    if (run === musicRun) log(`Music: ${s.name}`);
+    save(); // the level, so it is worked out once
+  } catch (e) {
+    skip(e);
+  }
+}
+
+/** Start the boarding music, with this piece or any. */
+export function startMusic(id?: string) {
+  const c = state.config;
+  if (!c) return;
+  if (!musicList(c).ids.length) return notify("Add boarding music first, under Cabin PA, Music.", true);
+  clearTimeout(afterTimer);
+  wanted = true;
+  failed = 0;
+  void playPiece(id);
+}
+
+export function stopMusic() {
+  clearTimeout(afterTimer);
+  wanted = false;
+  musicRun++;
+  if (state.music === null) return;
+  pa?.stopMusic();
+  set({ music: null });
+}
+
+export const toggleMusic = () => (state.music === null ? startMusic() : stopMusic());
+
+/** After a change of profile or list: play what belongs to it now. */
+function followMusic() {
+  const { ids } = musicList(cfg());
+  if (!wanted || (state.music !== null && ids.includes(state.music))) return;
+  if (ids.length) {
+    failed = 0;
+    return void playPiece();
+  }
+  // Nothing to play any more, but it may start again with another profile.
+  stopMusic();
+  wanted = true;
+}
+
+/** Boarding: music on. Doors closed (or later): off. At the gate after landing: on for a while. */
+function musicMoment(phase: string) {
+  const m = state.config?.music;
+  if (!m?.auto) return;
+  if (phase === "boarding" || (phase === "arrival" && m.after)) {
+    clearTimeout(afterTimer);
+    wanted = true;
+    followMusic();
+    if (phase === "arrival") afterTimer = setTimeout(stopMusic, AFTER_MS);
+  } else if (endsMusic(phase, m.end)) stopMusic();
+}
+
+export function setMusic(patch: Partial<MusicSettings>) {
+  const c = cfg();
+  Object.assign(c.music, patch);
+  if (patch.shuffle !== undefined) shuffled = [];
+  const now = state.music && soundById(state.music);
+  if (now && patch.volume !== undefined) engine().setMusicLevel(musicGain(now));
+  touch();
+}
+
+/** The active profile's own music. */
+export function setMusicList(ids: string[]) {
+  activeProfile(cfg()).music = [...new Set(ids)];
+  touch();
+  followMusic();
+}
+
+/** Length in seconds without reading all of it into memory. */
+function audioLength(f: File): Promise<number> {
+  const el = new Audio();
+  const url = URL.createObjectURL(f);
+  return new Promise<number>((resolve, reject) => {
+    el.preload = "metadata";
+    el.onloadedmetadata = () => resolve(el.duration);
+    el.onerror = () => reject(new Error("this audio file cannot be read"));
+    el.src = url;
+  }).finally(() => {
+    el.onerror = null;
+    el.removeAttribute("src");
+    URL.revokeObjectURL(url);
+  });
+}
+
+/** Put music files in the library and in the active profile. */
+export async function importMusic(files: File[]) {
+  const added = await importWith(files, async (f, ext, name) => {
+    try {
+      const secs = await audioLength(f);
+      return await storeSound(new Uint8Array(await f.arrayBuffer()), ext, name, Number.isFinite(secs) ? secs : undefined);
+    } catch (e) {
+      notify(`${name}: ${errText(e)}.`, true);
+      return null;
+    }
+  });
+  if (added.length) setMusicList([...(activeProfile(cfg()).music ?? []), ...added.map((s) => s.id)]);
+}
+
 // ------------------------------------------------------------------ local time
 
 /** The simulator's local time at the last report, seconds after midnight. */
@@ -708,6 +923,7 @@ function activate(id: string) {
   followSound();
   engine().apply(c.fx);
   touch();
+  followMusic();
 }
 
 /** The aircraft a profile was last chosen for by hand. */
@@ -819,7 +1035,7 @@ const newId = () => `p${Date.now().toString(36)}`;
 /** A new profile, empty or as a copy of the active one, and use it. */
 export function createProfile(info: Pick<PaProfile, "name" | "airline" | "airlineName" | "types">, copy: boolean) {
   const c = cfg();
-  const p: PaProfile = { ...info, id: newId(), phases: copy ? clone(c.phases) : {}, fx: clone(c.fx) };
+  const p: PaProfile = { ...info, id: newId(), phases: copy ? clone(c.phases) : {}, fx: clone(c.fx), music: copy ? [...(activeProfile(c).music ?? [])] : [] };
   cleanProfile(p, c.sounds);
   // Made for an aircraft: start with that aircraft's PA sound.
   const preset = FAMILIES.find((f) => f.id === info.types[0] || f.types.includes(info.types[0]))?.preset;
@@ -841,7 +1057,7 @@ export function editProfile(id: string, info: Pick<PaProfile, "name" | "airline"
 /** Sounds that came with a profile and that no other profile uses. */
 export function soundsOnlyIn(id: string): Sound[] {
   const c = cfg();
-  const elsewhere = new Set(c.profiles.filter((p) => p.id !== id).flatMap((p) => [...Object.values(p.phases).flatMap(phaseSounds), p.fx.chime.replace(/^sound:/, "")]));
+  const elsewhere = new Set(c.profiles.filter((p) => p.id !== id).flatMap((p) => [...Object.values(p.phases).flatMap(phaseSounds), p.fx.chime.replace(/^sound:/, ""), ...(p.music ?? [])]));
   return c.sounds.filter((s) => s.profile === id && !elsewhere.has(s.id));
 }
 
@@ -903,6 +1119,8 @@ interface Capture {
   mode: "rec" | "ptt";
   mime: string;
   liveOff?: () => void;
+  /** Brings the music back after a recording. */
+  unhush: () => void;
 }
 let capture: Capture | null = null;
 let take: { bytes: Uint8Array; ext: string; buffer: AudioBuffer } | null = null;
@@ -935,7 +1153,7 @@ async function startCapture(mode: "rec" | "ptt") {
   recorder.ondataavailable = (e) => {
     if (e.data.size) chunks.push(e.data);
   };
-  capture = { stream, src, analyser, recorder, chunks, mode, mime: recorder.mimeType || mime || "audio/webm" };
+  capture = { stream, src, analyser, recorder, chunks, mode, mime: recorder.mimeType || mime || "audio/webm", unhush: pa.hush() };
   if (mode === "ptt") {
     stopAll();
     pa.key();
@@ -958,6 +1176,7 @@ async function stopCapture() {
     r.liveOff();
     pa?.unkey();
   }
+  r.unhush();
   r.stream.getTracks().forEach((t) => t.stop());
   r.src.disconnect();
   meter = 0;
@@ -1118,7 +1337,8 @@ function runAction(id: string, pressed: boolean) {
   engine().resume();
   if (id === "rec") toggleRecord();
   else if (id === "replay") void instantReplay();
-  else if (id === "stop") stopAll();
+  else if (id === "music") toggleMusic();
+  else if (id === "stop") stopPa();
   else if (id === "reset") void resetFlight();
   else if (id.startsWith("phase:")) triggerPhase(id.slice(6), { manual: true });
 }
@@ -1152,7 +1372,10 @@ export async function startOmroep() {
   // The audio may start suspended until the window is used; any click wakes it.
   window.addEventListener("pointerdown", () => pa.resume(), { capture: true });
 
-  await listen<{ phase: string }>("omroep://trigger", (e) => triggerPhase(e.payload.phase));
+  await listen<{ phase: string }>("omroep://trigger", (e) => {
+    musicMoment(e.payload.phase);
+    triggerPhase(e.payload.phase);
+  });
   await listen<{ key: string; t: CabinTelemetry }>("omroep://telemetry", (e) => {
     set({ cabin: e.payload });
     pa.setEngines(e.payload.t.engines > 0); // the PA level step, as in the real aircraft
@@ -1165,6 +1388,7 @@ export async function startOmroep() {
     follow(e.payload);
     if (!e.payload.sim && state.cabin.t) {
       set({ cabin: { key: "unknown", t: null } });
+      if (state.config?.music.auto) stopMusic();
       pa.setEngines(true); // without a simulator: the reference level
     }
   });

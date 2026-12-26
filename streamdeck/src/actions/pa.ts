@@ -165,13 +165,29 @@ export class PaReplayAction extends PaAction {
   }
 }
 
-/** Stop every announcement, now and in the queue. */
+/** Boarding music on or off. */
+@action({ UUID: "com.kronosflight.flight.pa-music" })
+export class PaMusicAction extends PaAction {
+  protected idle: Face = ["music", "MUSIC", "boarding", "accent"];
+
+  protected face(s: PaState): Face {
+    if (s.music == null) return ["music", "MUSIC", s.music === null ? "add music" : "update app", "muted"];
+    return s.music ? ["music", "MUSIC", "playing", "accent", true] : this.idle;
+  }
+
+  protected command() {
+    return "music";
+  }
+}
+
+/** Stop every announcement, now and in the queue; when nobody speaks, the boarding music. */
 @action({ UUID: "com.kronosflight.flight.pa-stop" })
 export class PaStopAction extends PaAction {
   protected idle: Face = ["stop", "STOP", "all sounds", "accent"];
 
   protected face(s: PaState): Face {
     if (s.playing !== null) return ["stop", "STOP", "playing", "warn", true];
+    if (s.music) return ["stop", "STOP", "music", "warn", true];
     return ["stop", "STOP", "quiet", "muted"];
   }
 

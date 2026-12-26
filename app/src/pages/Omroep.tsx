@@ -28,8 +28,10 @@ import {
   setInputDevice,
   setOutputDevice,
   startBindCapture,
-  stopAll,
+  stopMusic,
+  stopPa,
   testChime,
+  toggleMusic,
   toggleRecord,
   triggerPhase,
   updatePhase,
@@ -44,9 +46,11 @@ import { hasTracker } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
 import { Group, Row, Segmented, StatusPill, Toggle } from "./settings/controls";
 import { StreamDeck } from "./settings/PrinterPane";
-import { Check, FolderIcon, MicIcon, PlayIcon, ReplayIcon, Slider, SlidersIcon, StopIcon, TrashIcon, UploadIcon, WaveIcon, XIcon, fmtDuration, fmtPct, smallSelect } from "./omroep/controls";
+import { Check, FolderIcon, MicIcon, MusicIcon, PlayIcon, ReplayIcon, Slider, SlidersIcon, StopIcon, TrashIcon, WaveIcon, XIcon, fmtDuration, fmtPct, smallSelect } from "./omroep/controls";
+import { DropFiles } from "./omroep/DropFiles";
 import { drawMini } from "./omroep/eqDraw";
 import { EqDialog } from "./omroep/EqDialog";
+import { Music } from "./omroep/Music";
 import { PresetBar } from "./omroep/PresetBar";
 import { ProfileBar } from "./omroep/Profiles";
 import { Shared } from "./omroep/Shared";
@@ -55,6 +59,7 @@ import { TimeSounds } from "./omroep/TimeSounds";
 
 const TABS = [
   ["announcements", "Announcements"],
+  ["music", "Music"],
   ["library", "Library"],
   ["record", "Record"],
   ["studio", "Studio"],
@@ -73,7 +78,7 @@ export function Omroep() {
   const [tab, setTab] = useState<Tab>("announcements");
   const [eqOpen, setEqOpen] = useState(false);
 
-  // Keys on this page: R record, P replay, V hold for live PA, Esc stop.
+  // Keys on this page: R record, P replay, V hold for live PA, M music, Esc stop.
   useEffect(() => {
     const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && (e.target.closest("input, textarea, select, [contenteditable]") !== null || e.target.isContentEditable);
     const down = (e: KeyboardEvent) => {
@@ -83,7 +88,8 @@ export function Omroep() {
       if (k === "r" && !e.repeat) toggleRecord();
       else if (k === "p" && !e.repeat) void instantReplay();
       else if (k === "v" && !e.repeat) pttStart();
-      else if (e.key === "Escape") stopAll();
+      else if (k === "m" && !e.repeat) toggleMusic();
+      else if (e.key === "Escape") stopPa();
       else return;
       e.preventDefault();
     };
@@ -122,8 +128,13 @@ export function Omroep() {
         className="min-h-0"
         actions={
           <>
+            {st.music !== null && (
+              <button onClick={stopMusic} className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-accent/15 px-3 text-[12px] font-medium text-accent" title="Stop the boarding music">
+                <MusicIcon size={13} /> Stop music
+              </button>
+            )}
             {st.playing !== null && (
-              <button onClick={stopAll} className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-bad/15 px-3 text-[12px] font-medium text-bad">
+              <button onClick={stopPa} className="press inline-flex h-8 items-center gap-1.5 rounded-full bg-bad/15 px-3 text-[12px] font-medium text-bad">
                 <StopIcon size={12} /> Stop
               </button>
             )}
@@ -159,6 +170,7 @@ export function Omroep() {
         ) : (
           <div className="space-y-5 pb-2">
             {tab === "announcements" && <Announcements st={st} c={c} goLibrary={() => setTab("library")} goShared={() => setTab("shared")} />}
+            {tab === "music" && <Music st={st} c={c} />}
             {tab === "library" && <Library c={c} />}
             {tab === "record" && <Record st={st} c={c} />}
             {tab === "studio" && <Studio c={c} />}
@@ -291,53 +303,20 @@ const modeLabel = (m: PlayMode) => ({ random: "random", sequence: "in turn", all
 // ------------------------------------------------------------------ library
 
 function Library({ c }: { c: OmroepConfig }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [over, setOver] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
   const used = (id: string) => [
     ...PHASES.filter((p) => phaseSounds(c.phases[p.id]).includes(id)).map((p) => p.name),
+    ...(activeProfile(c).music?.includes(id) ? ["Boarding music"] : []),
     // Used by a profile that is not on now.
-    ...c.profiles.filter((p) => p.id !== c.active && Object.values(p.phases).some((pc) => phaseSounds(pc).includes(id))).map((p) => `profile “${p.name}”`),
+    ...c.profiles.filter((p) => p.id !== c.active && (p.music?.includes(id) || Object.values(p.phases).some((pc) => phaseSounds(pc).includes(id)))).map((p) => `profile “${p.name}”`),
   ];
   return (
     <>
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setOver(false);
-          void importFiles([...e.dataTransfer.files]);
-        }}
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed p-4 transition-colors ${over ? "border-solid bg-panel-2" : "border-line"}`}
-      >
-        <div>
-          <div className="text-body text-text">Drop audio files here</div>
-          <div className="text-[11.5px] text-muted">{ALLOWED_EXT.map((e) => e.toUpperCase()).join(", ")}. They are copied into Kronos Flight.</div>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => void openFolder()}>
-            <FolderIcon size={14} /> Folder
-          </Button>
-          <Button onClick={() => input.current?.click()}>
-            <UploadIcon size={14} /> Add files
-          </Button>
-        </div>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          accept={ALLOWED_EXT.map((e) => `.${e}`).join(",")}
-          className="hidden"
-          onChange={(e) => {
-            void importFiles([...(e.target.files ?? [])]);
-            e.target.value = "";
-          }}
-        />
-      </div>
+      <DropFiles title="Drop audio files here" hint={`${ALLOWED_EXT.map((e) => e.toUpperCase()).join(", ")}. They are copied into Kronos Flight.`} onFiles={(f) => void importFiles(f)}>
+        <Button variant="secondary" onClick={() => void openFolder()}>
+          <FolderIcon size={14} /> Folder
+        </Button>
+      </DropFiles>
       {c.sounds.length > 0 && (
         <Group title={`Sounds · ${c.sounds.length}`}>
           {c.sounds.map((s) => {
@@ -455,7 +434,7 @@ function Record({ st, c }: { st: OmroepState; c: OmroepConfig }) {
           </Check>
         </div>
         <p className="text-[11.5px] text-muted">
-          Keys on this page: <Kbd>R</Kbd> record, <Kbd>P</Kbd> replay, hold <Kbd>V</Kbd> for live PA, <Kbd>Esc</Kbd> stop. Joystick buttons work everywhere.
+          Keys on this page: <Kbd>R</Kbd> record, <Kbd>P</Kbd> replay, hold <Kbd>V</Kbd> for live PA, <Kbd>M</Kbd> music, <Kbd>Esc</Kbd> stop. Joystick buttons work everywhere.
         </p>
       </section>
 

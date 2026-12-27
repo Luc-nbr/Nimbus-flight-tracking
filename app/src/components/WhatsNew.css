@@ -1,0 +1,79 @@
+/* The release announcement (components/WhatsNew.tsx). Settings → Reduce motion ends every animation at its last frame. */
+.wn-draw {
+  stroke-dasharray: 1;
+  animation: wn-draw 2600ms cubic-bezier(0.45, 0, 0.2, 1) 250ms both;
+}
+.wn-draw-quick {
+  stroke-dasharray: 1;
+  animation: wn-draw 900ms var(--ease-out) 150ms both;
+}
+@keyframes wn-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* The aircraft rides the same line, at the same pace. */
+.wn-ride {
+  offset-rotate: auto;
+  offset-anchor: 0 0;
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: wn-ride 2600ms cubic-bezier(0.45, 0, 0.2, 1) 250ms both;
+}
+.wn-ride-quick {
+  animation-duration: 900ms;
+  animation-timing-function: var(--ease-out);
+  animation-delay: 150ms;
+}
+@keyframes wn-ride {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+.wn-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wn-pop 260ms var(--ease-out) both;
+  animation-delay: calc(var(--n, 0) * 45ms + 120ms);
+}
+@keyframes wn-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+.wn-switch {
+  animation: wn-switch 320ms var(--ease-out) 650ms both;
+}
+@keyframes wn-switch {
+  from {
+    transform: translateX(-18px);
+  }
+}
+.wn-switch-bg {
+  animation: wn-switch-bg 320ms ease 650ms both;
+}
+@keyframes wn-switch-bg {
+  from {
+    fill: #39383d;
+  }
+}
+/* The open line of the list unfolds. */
+.wn-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 220ms var(--ease-out);
+}
+.wn-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+}
+.wn-fold > * {
+  min-height: 0;
+  overflow: hidden;
+}

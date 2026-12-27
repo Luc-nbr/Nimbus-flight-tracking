@@ -6,6 +6,7 @@ import { useWelcome } from "../lib/onboarding";
 import { usePrefs } from "../lib/prefs";
 import { useTrackerStatus } from "../lib/tracker";
 import { dismissUpdate, installUpdate, RELEASES_URL, useUpdater } from "../lib/updater";
+import { useWhatsNew } from "../lib/whatsNew";
 import { Logo } from "./Logo";
 import { Button } from "./ui";
 
@@ -20,10 +21,11 @@ export function UpdateBanner() {
   const { autoUpdate } = usePrefs();
   const { session } = useAuth();
   const settingUp = useWelcome() !== "closed" && Boolean(session);
+  const announcing = useWhatsNew() && Boolean(session);
   const flying = Boolean(useTrackerStatus()?.flight);
 
   if (update.state === "installing") return <Ask version={update.version} progress={update.progress} />;
-  if ((update.state !== "available" && update.state !== "ready") || dismissed || flying || settingUp) return null;
+  if ((update.state !== "available" && update.state !== "ready") || dismissed || flying || settingUp || announcing) return null;
   if (autoUpdate && update.state === "ready") return <Waiting version={update.version} />;
   return <Ask version={update.version} notes={update.notes} failed={update.state === "available" ? update.failed : undefined} />;
 }

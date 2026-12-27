@@ -33,6 +33,22 @@ jobs:
 
       - run: npm ci
 
+      # The release page and the in-app update question show docs/releases/<version>.md, if there is one.
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          version=$(node -p "require('./app/src-tauri/tauri.conf.json').version")
+          {
+            echo "body<<KRONOS_NOTES_END"
+            if [ -f "docs/releases/$version.md" ]; then
+              cat "docs/releases/$version.md"
+              echo
+            fi
+            echo "Download the Windows installer below, or visit https://kronosflight.nl/download/."
+            echo "KRONOS_NOTES_END"
+          } >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -47,7 +63,7 @@ jobs:
           projectPath: app
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || 'v__VERSION__' }}
           releaseName: "Kronos Flight v__VERSION__"
-          releaseBody: "Download the Windows installer below, or visit https://kronosflight.nl/download/."
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           # latest.json, read by the in-app updater; Windows updates use the .exe installer like the website.

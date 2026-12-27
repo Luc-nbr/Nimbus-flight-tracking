@@ -1,18 +1,19 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../lib/auth";
-import { finishWelcome, useWelcome } from "../lib/onboarding";
+import { finishWelcome, isNewStep, useWelcome } from "../lib/onboarding";
 import { setPref, setPrefs, usePrefs, type Prefs } from "../lib/prefs";
 import { useScenery } from "../lib/scenery";
 import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type ScreenshotFolder, type TrackerSettings } from "../lib/tracker";
 import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs, fmtWeight } from "../lib/units";
 import { Segmented, StatusPill, Toggle, useTrackerSettings } from "../pages/settings/controls";
 import { useProfileField } from "../pages/settings/ConnectionsPane";
+import { PlaneSolid } from "./icons";
 import { Logo } from "./Logo";
 import { SceneryFolders, ScenerySite, ScenerySummary } from "./Scenery";
 import { Button, inputClass } from "./ui";
 
-type StepId = "welcome" | "sim" | "scenery" | "simbrief" | "screenshots" | "units" | "look" | "done";
+type StepId = "welcome" | "sim" | "scenery" | "simbrief" | "screenshots" | "units" | "look" | "motion" | "done";
 
 const ALL: { id: StepId; title: string }[] = [
   { id: "welcome", title: "Welcome" },
@@ -21,18 +22,19 @@ const ALL: { id: StepId; title: string }[] = [
   ...(hasTracker ? [{ id: "screenshots" as const, title: "Screenshots" }] : []),
   { id: "units", title: "Units and time" },
   { id: "look", title: "Appearance" },
+  { id: "motion", title: "Animations" },
   { id: "done", title: "Ready" },
 ];
 
 /**
  * First-run setup: simulator, sceneries, SimBrief, screenshot folders, units,
- * time and theme (only the new step for pilots who did it before). Every step
+ * time, theme and animations (only the new step for pilots who did it before). Every step
  * saves straight away and can be skipped; everything is also in Settings.
  */
 export function WelcomeWizard() {
   const mode = useWelcome();
   const open = mode !== "closed";
-  const steps = mode === "new" ? ALL.filter((s) => s.id === "scenery") : ALL;
+  const steps = mode === "new" ? ALL.filter((s) => isNewStep(s.id)) : ALL;
   const { profile } = useAuth();
   const [i, setI] = useState(0);
   const [dir, setDir] = useState<"next" | "back">("next");
@@ -69,7 +71,7 @@ export function WelcomeWizard() {
     <div className="fade-enter absolute inset-0 z-50 grid place-items-center bg-bg/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Set up Kronos Flight">
       <div className="pop-enter flex max-h-full w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
         <header className="flex items-center gap-3 px-6 pt-5">
-          {steps.length === 1 && <span className="gold-pill">New in Kronos Flight</span>}
+          {mode === "new" && <span className="gold-pill">New in Kronos Flight</span>}
           <ol className={steps.length === 1 ? "hidden" : "flex flex-1 gap-1.5"} aria-label="Steps">
             {steps.map((s, n) => (
               <li key={s.id} className="h-1 flex-1 overflow-hidden rounded-full bg-panel-3" aria-current={n === i ? "step" : undefined} title={s.title}>
@@ -92,21 +94,22 @@ export function WelcomeWizard() {
           {step.id === "screenshots" && <ScreenshotsStep />}
           {step.id === "units" && <UnitsStep />}
           {step.id === "look" && <LookStep />}
+          {step.id === "motion" && <MotionStep />}
           {step.id === "done" && <Done />}
         </div>
 
         <footer className="flex items-center gap-2 border-t border-hair px-6 py-4">
           <span className="text-[12px] text-muted">
-            {steps.length === 1 ? "Later in Settings → Scenery" : `${i + 1} of ${steps.length} · ${step.title}`}
+            {steps.length === 1 ? `Later in Settings, under ${step.id === "motion" ? "Display" : "Simulator"}` : `${i + 1} of ${steps.length}, ${step.title}`}
           </span>
           <div className="ml-auto flex gap-2">
-            {i > 0 && !last && (
+            {i > 0 && (!last || mode === "new") && (
               <Button variant="ghost" onClick={() => go(i - 1)} disabled={busy}>
                 Back
               </Button>
             )}
             <Button onClick={() => void next()} disabled={busy}>
-              {busy ? "Saving…" : last ? (mode === "new" ? "Done" : "Open the map") : i === 0 ? "Get started" : "Next"}
+              {busy ? "Saving…" : last ? (mode === "new" ? "Done" : "Open the map") : i === 0 && mode === "full" ? "Get started" : "Next"}
             </Button>
           </div>
         </footer>
@@ -260,8 +263,8 @@ function SimBriefStep({ setBeforeNext }: { setBeforeNext: (f: (() => Promise<boo
                   ? "Could not reach SimBrief. Check the name and your internet connection."
                   : plan && (
                       <>
-                        <span className="text-good">Found it.</span> Latest plan: <span className="text-text">{plan.origin} → {plan.destination}</span>
-                        {plan.flightNumber ? ` · ${plan.flightNumber}` : ""}
+                        <span className="text-good">Found it.</span> Latest plan: <span className="text-text">{plan.origin} to {plan.destination}</span>
+                        {plan.flightNumber ? `, ${plan.flightNumber}` : ""}
                       </>
                     )}
         </p>
@@ -369,7 +372,7 @@ function UnitsStep() {
         ))}
       </div>
       <p className="mt-3 rounded-lg bg-panel-2 px-3 py-2 text-[12px] text-muted">
-        Example: <span className="tabular text-text">{fmtAlt(37000)} · {fmtSpeed(452)} · {fmtDist(790)} · {fmtVs(-142)} · {fmtWeight(3150)}</span>
+        Example: <span className="tabular text-text">{fmtAlt(37000)}, {fmtSpeed(452)}, {fmtDist(790)}, {fmtVs(-142)}, {fmtWeight(3150)}</span>
       </p>
       <button onClick={() => setCustom((c) => !c)} className="mt-2 text-[12px] text-accent hover:underline" aria-expanded={custom || !preset}>
         {custom || !preset ? "Hide individual units" : "Choose each unit"}
@@ -406,19 +409,35 @@ function LookStep() {
   const p = usePrefs();
   return (
     <>
-      <Heading title="How should it look?">You can change the accent colour and more under Settings → Appearance.</Heading>
+      <Heading title="How should it look?">The accent colour and more are in Settings, under Display.</Heading>
       <div className="space-y-2" role="radiogroup" aria-label="Theme">
         <Choice selected={p.theme === "dark"} onClick={() => setPref("theme", "dark")} title="Dark" hint="Easy on the eyes next to a simulator, day or night." />
         <Choice selected={p.theme === "light"} onClick={() => setPref("theme", "light")} title="Light" hint="Light surfaces over the same map." />
         <Choice selected={p.theme === "system"} onClick={() => setPref("theme", "system")} title="Follow Windows" hint="Switches with your system's light or dark mode." />
       </div>
-      <div className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-panel-2 px-4 py-3">
-        <span>
-          <span className="block text-body text-text">Reduce motion</span>
-          <span className="mt-0.5 block text-[12px] text-muted">Turns off animations in the app.</span>
+    </>
+  );
+}
+
+function MotionStep() {
+  const p = usePrefs();
+  const asked = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return (
+    <>
+      <Heading title="Do you want animations?">Screens that move into each other, routes that draw themselves, a camera that flies to your airport.</Heading>
+      {/* How it looks with this choice. */}
+      <div key={String(p.reduceMotion)} className="motion-demo" aria-hidden>
+        <span className="code">AMS</span>
+        <span className="flight-way" style={{ "--flown": 1 } as React.CSSProperties}>
+          <PlaneSolid width={26} height={26} />
         </span>
-        <Toggle checked={p.reduceMotion} onChange={(v) => setPref("reduceMotion", v)} label="Reduce motion" />
+        <span className="code">JFK</span>
       </div>
+      <div className="space-y-2" role="radiogroup" aria-label="Animations">
+        <Choice selected={!p.reduceMotion} onClick={() => setPref("reduceMotion", false)} title="With animations" hint="The app as it is meant to be." />
+        <Choice selected={p.reduceMotion} onClick={() => setPref("reduceMotion", true)} title="Without animations" hint="Everything changes at once. Calmer, and lighter for an older PC." />
+      </div>
+      <p className="mt-3 text-[12px] text-muted">{asked ? "Windows asks for less motion now, so animations stay off until you change that in Windows." : "You can change this later in Settings, under Display."}</p>
     </>
   );
 }
@@ -434,9 +453,10 @@ function Done() {
     ...(hasTracker ? ([["Sceneries", airports ? `${airports} ${airports === 1 ? "airport" : "airports"} in gold` : "None found yet"]] as [string, string][]) : []),
     ["SimBrief", profile?.simbrief_username || "Not connected"],
     ...(hasTracker && s ? ([["Screenshots", s.screenshotDetection ? "Offered after flights" : "Off"]] as [string, string][]) : []),
-    ["Units", `${fmtAlt(37000)} · ${fmtSpeed(452)} · ${fmtDist(790)}`],
+    ["Units", `${fmtAlt(37000)}, ${fmtSpeed(452)}, ${fmtDist(790)}`],
     ["Times", p.time === "utc" ? "UTC (Zulu)" : "Local time"],
     ["Theme", { dark: "Dark", light: "Light", system: "Follows Windows" }[p.theme]],
+    ["Animations", p.reduceMotion ? "Off" : "On"],
   ];
   return (
     <>
@@ -451,7 +471,7 @@ function Done() {
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-[12px] text-muted">Run this setup again any time from Settings → About.</p>
+      <p className="mt-3 text-[12px] text-muted">Run this setup again any time from Settings, under App and data.</p>
     </>
   );
 }

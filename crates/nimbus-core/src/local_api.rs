@@ -166,7 +166,7 @@ async fn route(req: &Request, api: &Api) -> (u16, Value) {
         }
         ("POST", ["v1", "simbrief", "reload"]) => {
             let Some(user) = settings.simbrief_username.clone() else {
-                return err(500, "Connect SimBrief first (Settings → Connections).");
+                return err(500, "Connect SimBrief first (Settings → Account).");
             };
             match crate::simbrief::fetch_latest(api.printing.http(), &user).await {
                 Ok(Some(plan)) => {

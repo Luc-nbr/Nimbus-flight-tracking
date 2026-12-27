@@ -13,10 +13,10 @@ import { fmtDist } from "../lib/units";
 import { useTrackerSettings } from "../pages/settings/controls";
 import { PlanProcedures } from "./PlanProcedures";
 import { FlightPapers } from "./FlightPapers";
-import { NotActiveNotice } from "./PlannedFlight";
 import { clock } from "./BlockTimes";
 import { getPrefs } from "../lib/prefs";
 import { ManualPlan } from "../pages/ManualPlan";
+import { usePreparing } from "../lib/addons";
 
 const openLink = (url: string) => (hasTracker ? void openUrl(url) : void window.open(url, "_blank"));
 import { Panel } from "../shell/Panel";
@@ -63,63 +63,56 @@ function useNearestAirport(lat: number | null, lon: number | null) {
   });
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/** The planned flight as it will be on your screen in the air: from, to, and the figures that matter. */
+function PlanSummary({ plan, airports }: { plan: FlightPlan; airports: Map<string, Airport> | undefined }) {
+  const end = (icao: string, right = false) => {
+    const a = airports?.get(icao);
+    return (
+      <span className={`min-w-0 ${right ? "text-right" : ""}`}>
+        <span className="code block text-[34px]">{icao}</span>
+        <span className={`mt-1 flex items-center gap-1.5 text-[12px] text-muted ${right ? "justify-end" : ""}`}>
+          {a?.iso_country && <Flag code={a.iso_country} />}
+          <span className="truncate">{a?.municipality || a?.name || ""}</span>
+        </span>
+      </span>
+    );
+  };
+  const zone = getPrefs().time;
+  const facts = [
+    ["Flight", plan.flightNumber || plan.callsign],
+    [`Off blocks`, plan.schedOut ? `${clock(plan.schedOut * 1000, zone)} ${zone === "utc" ? "UTC" : ""}` : null],
+    ["Distance", plan.distanceNm != null ? fmtDist(plan.distanceNm) : null],
+    ["Cruise", plan.cruiseAltitudeFt ? `FL${Math.round(plan.cruiseAltitudeFt / 100)}` : null],
+  ].filter((f): f is [string, string] => Boolean(f[1]));
   return (
-    <div className="flex items-center justify-between gap-3 px-3 py-2.5">
-      <span className="shrink-0 text-[12px] text-muted">{label}</span>
-      <span className="min-w-0 truncate text-right text-body text-text">{children}</span>
+    <div className="space-y-4">
+      <div className="grid grid-cols-[auto_1fr_auto] items-start gap-3">
+        {end(plan.origin)}
+        <span className="flight-way mt-[17px] !w-full" style={{ "--flown": 0 } as React.CSSProperties} />
+        {end(plan.destination, true)}
+      </div>
+      {facts.length > 0 && (
+        <dl className="cells" style={{ gridTemplateColumns: `repeat(${facts.length}, auto)` }}>
+          {facts.map(([k, v]) => (
+            <div key={k} className="stat">
+              <dt className="label">{k}</dt>
+              <dd className="tabular truncate text-body">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {(plan.sid || plan.star || plan.originRunway || plan.destinationRunway) && <PlanProcedures plan={plan} />}
     </div>
   );
 }
 
-function PlanSummary({ plan, airports }: { plan: FlightPlan; airports: Map<string, Airport> | undefined }) {
-  const to = airports?.get(plan.destination);
-  return (
-    <>
-      <Row label="Destination">
-        <span className="inline-flex items-center gap-1.5">
-          {to?.iso_country && <Flag code={to.iso_country} />}
-          <span className="code">{plan.destination}</span>
-          {to?.municipality && <span className="text-muted">{to.municipality}</span>}
-        </span>
-      </Row>
-      {(plan.flightNumber || plan.callsign) && (
-        <Row label="Callsign">
-          <span className="code text-highlight">{plan.callsign ?? plan.flightNumber}</span>
-          {plan.flightNumber && plan.callsign && plan.flightNumber !== plan.callsign && <span className="text-muted"> · {plan.flightNumber}</span>}
-        </Row>
-      )}
-      {(plan.schedOut || plan.schedIn) && (
-        <Row label="Block times">
-          <span className="tabular">
-            {clock(plan.schedOut ? plan.schedOut * 1000 : null, getPrefs().time)} → {clock(plan.schedIn ? plan.schedIn * 1000 : null, getPrefs().time)}
-          </span>
-          <span className="text-muted"> {getPrefs().time === "utc" ? "UTC" : "local"}</span>
-        </Row>
-      )}
-      {plan.distanceNm != null && (
-        <Row label="Distance">
-          {fmtDist(plan.distanceNm)}
-          {plan.cruiseAltitudeFt ? <span className="text-muted"> · FL{Math.round(plan.cruiseAltitudeFt / 100)}</span> : null}
-        </Row>
-      )}
-      {(plan.sid || plan.star || plan.originRunway || plan.destinationRunway) && (
-        <div className="px-3 py-2.5">
-          <PlanProcedures plan={plan} />
-        </div>
-      )}
-    </>
-  );
-}
-
 /**
- * The start screen, always with a Start flight button, simulator or not.
- * Start flight asks for the plan: a SimBrief plan, one by hand (ICAO codes and
- * an optional route), or none. With a simulator running the flight starts at
- * once; without one it is ready and starts as soon as the simulator is
- * running, with the aircraft (type and registration) shown here. Nothing is
- * attached without the pilot's choice (unless automatic attaching is on in
- * Settings → Connections).
+ * The start screen asks one thing at a time. Without a plan: where are you
+ * flying (SimBrief, by hand, or without). With one: the flight, and one button
+ * that goes on. With a flight open in the simulator it starts at once;
+ * otherwise the pilot chooses the aircraft and the stand (pages/Fly), and
+ * Kronos Flight starts MSFS with them. Nothing is attached without the pilot's
+ * choice (unless automatic attaching is on in the settings).
  */
 export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
   const navigate = useNavigate();
@@ -131,29 +124,28 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
   const { data: here } = useNearestAirport(connected && onGround ? (sample?.latitude ?? null) : null, connected && onGround ? (sample?.longitude ?? null) : null);
   const [simbrief, setSimbrief] = useState<{ busy: boolean; message: string | null }>({ busy: false, message: null });
 
-  /** Attach the latest SimBrief plan; true when there was one. */
-  const attachSimbrief = async (): Promise<boolean> => {
-    if (!username) {
-      navigate("/settings/connections");
-      return false;
-    }
+  /** Attach the latest SimBrief plan. */
+  const attachSimbrief = async () => {
+    if (!username) return navigate("/settings/connections");
     setSimbrief({ busy: true, message: null });
     try {
       const r = await tracker.importSimbrief(username);
-      setSimbrief({ busy: false, message: r.plan ? null : "No flight plan found on SimBrief." });
-      return Boolean(r.plan);
+      setSimbrief({ busy: false, message: r.plan ? null : "There is no flight plan on SimBrief yet. Make one there first." });
+      if (r.plan) setStep("idle");
     } catch (e) {
       setSimbrief({ busy: false, message: String(e) });
-      return false;
     }
   };
 
-  // Start flight: first the plan (SimBrief, by hand, or none), then the flight
-  // starts, at once with a simulator running, else as soon as one is.
+  // In the menu of MSFS there is no airport nearby: then no flight is open.
+  const preparing = usePreparing();
+  const flightOpen = connected && (status?.sim !== "msfs" || !onGround || Boolean(here));
   const [step, setStep] = useState<"idle" | "choose" | "hand">("idle");
   const [startError, setStartError] = useState<string | null>(null);
+  const [settings] = useTrackerSettings();
   const start = async () => {
     setStartError(null);
+    if (!flightOpen) return navigate("/fly");
     try {
       await tracker.startFlight();
       setStep("idle");
@@ -186,14 +178,13 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
 
   if (!hasTracker) {
     return (
-      <Panel title="Start a new flight" width="w-[440px]">
-        <div className="space-y-3 px-1 pb-1 text-center">
-          <p className="text-body text-text">Install Kronos Flight on your PC to start flights automatically from your simulator.</p>
-          <Divider />
-          <a href={DOWNLOAD_URL} className="press display flex h-10 items-center justify-center rounded-md bg-accent text-[13px] text-accent-ink hover:bg-accent-strong">
-            Download the desktop app
+      <Panel place title="Fly" width="w-[420px]">
+        <p className="text-body text-muted">Kronos Flight on your PC starts and records your flights. Here you follow them.</p>
+        <div className="mt-4 flex gap-2">
+          <a href={DOWNLOAD_URL} className="press flex h-10 flex-1 items-center justify-center rounded-full bg-accent px-5 text-[13px] font-medium text-accent-ink hover:bg-accent-strong">
+            Download for Windows
           </a>
-          <Button variant="secondary" className="h-10 w-full" onClick={() => navigate("/plan")}>
+          <Button variant="secondary" onClick={() => navigate("/plan")}>
             Plan a flight
           </Button>
         </div>
@@ -201,12 +192,13 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
     );
   }
 
+  const choosing = step === "choose" || (step === "idle" && !plan);
   return (
-    <Panel eyebrow={connected ? <>Ready · {status?.simDescription}</> : "No simulator running yet"} title="Your next flight" width="w-[440px]">
+    <Panel place title="Fly" width="w-[420px]">
       {/* The chosen plan is drawn with your aircraft (OwnshipLayer). */}
-      <div className="space-y-3">
+      <div className="space-y-5">
         {status?.lastFlight?.endedWhileAway && (
-          <div role="status" className="tile border-warn/40 bg-warn/10 px-3 py-2.5 text-[12px]">
+          <div role="status" className="rounded-xl bg-warn/10 px-4 py-3 text-[12px]">
             <div className="font-medium text-warn">Your last flight has ended</div>
             <p className="mt-0.5 text-muted">
               Kronos Flight or the simulator was away for too long to carry it on, so it ends where it was last tracked.{" "}
@@ -216,166 +208,94 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
             </p>
           </div>
         )}
-        <div className="tile divide-y divide-line">
-          {connected ? (
-            <>
-              <div className="px-3 py-3">
-                <div className="label">Aircraft</div>
-                <div className="mt-1 truncate text-lead text-text">{aircraft?.title ?? "Loading your aircraft…"}</div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
-                  {aircraft?.icao && (
-                    <span>
-                      Type <span className="code text-text">{aircraft.icao}</span>
-                    </span>
-                  )}
-                  <span>
-                    Registration <span className="code text-highlight">{aircraft?.callsign ?? "—"}</span>
-                  </span>
-                </div>
-              </div>
-              <Row label="Departure">
-                {!onGround ? (
-                  <span className="text-muted">Airborne</span>
-                ) : here ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    {here.iso_country && <Flag code={here.iso_country} />}
-                    <span className="code">{here.ident}</span>
-                    <span className="truncate text-muted">{here.municipality || here.name}</span>
-                  </span>
-                ) : (
-                  <span className="text-muted">Finding your airport…</span>
-                )}
-              </Row>
-            </>
-          ) : (
-            <div className="px-3 py-3">
-              <div className="label">Aircraft</div>
-              <div className="mt-1 text-body text-muted">Your aircraft and its registration show here once your simulator is running.</div>
+        {connected && (
+          <div>
+            <div className="truncate text-lead">{aircraft?.title ?? "Loading your aircraft…"}</div>
+            <div className="mt-0.5 truncate text-[12px] text-muted">
+              {[aircraft?.callsign, !onGround ? "in the air" : here ? `at ${here.ident}, ${here.municipality || here.name}` : "in the menu of the simulator"].filter(Boolean).join(", ")}
             </div>
-          )}
-          {plan && (
-            <>
-              {!connected && (
-                <Row label="Departure">
-                  <span className="code">{plan.origin}</span>
-                </Row>
-              )}
-              <PlanSummary plan={plan} airports={airports} />
-            </>
-          )}
-        </div>
-
-        {waiting ? (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2.5 rounded-xl bg-accent/10 px-3 py-3 text-body text-text">
-              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
-                <span className="absolute inset-0 rounded-full bg-accent opacity-60 motion-safe:animate-ping" />
-                <span className="relative h-2.5 w-2.5 rounded-full bg-accent" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="display block text-[14px]">Flight ready</span>
-                <span className="block text-[12px] text-muted">
-                  {connected ? "It starts as soon as the simulator sends data." : "It starts as soon as your simulator is running, with your aircraft and its registration."}
-                </span>
-              </span>
-            </div>
-            <Button variant="secondary" className="h-10 w-full" onClick={() => void cancel()}>
-              Cancel flight
-            </Button>
-          </div>
-        ) : step === "idle" ? (
-          <>
-            {plan && <NotActiveNotice origin={plan.origin} connected={connected} />}
-            {plan && <FlightPapers compact />}
-            <button
-              onClick={() => setStep("choose")}
-              className="press flex h-16 w-full items-center justify-center rounded-xl bg-accent px-4 text-accent-ink hover:bg-accent-strong"
-            >
-              <span className="text-center">
-                <span className="display block text-[16px]">Start flight</span>
-                <span className="block text-[12px] opacity-75">{plan ? `${plan.origin} → ${plan.destination}, or choose another plan` : "With a SimBrief plan, or plan it by hand"}</span>
-              </span>
-            </button>
-            {plan && (
-              <Button variant="secondary" className="h-10 w-full" onClick={() => void cancel()}>
-                Cancel flight
-              </Button>
-            )}
-            <AutoStart />
-          </>
-        ) : step === "choose" ? (
-          <div className="space-y-2">
-            <div className="label px-1">How do you want to fly?</div>
-            {plan && (
-              <Button className="h-11 w-full" onClick={() => void start()}>
-                Start with {plan.origin} → {plan.destination}
-              </Button>
-            )}
-            <button
-              onClick={() => void attachSimbrief().then((ok) => { if (ok) void start(); })}
-              disabled={simbrief.busy}
-              className={`press flex h-16 w-full items-center justify-center rounded-xl px-4 disabled:opacity-60 ${plan ? "bg-panel-3 text-text hover:bg-panel-2" : "bg-accent text-accent-ink hover:bg-accent-strong"}`}
-            >
-              <span className="text-center">
-                <span className="display block text-[15px]">{simbrief.busy ? "Loading your SimBrief plan…" : username ? (plan ? "Use my latest SimBrief plan" : "With my SimBrief plan") : "Connect SimBrief"}</span>
-                <span className="block text-[12px] opacity-75">{username ? "Route, fuel and papers from SimBrief" : "Link your SimBrief account first"}</span>
-              </span>
-            </button>
-            <Button variant="secondary" className="h-11 w-full" onClick={() => setStep("hand")}>
-              Plan by hand: ICAO codes and route
-            </Button>
-            {rosterHere && (
-              <button onClick={() => openLink(simbriefUrl(rosterHere))} className="w-full text-center text-[12px] text-accent-text hover:underline">
-                Plan {rosterHere.flightNumber || `${rosterHere.dep} → ${rosterHere.arr}`} from your roster on SimBrief ↗
-              </button>
-            )}
-            <div className="flex items-center justify-between px-1 pt-1 text-[12px]">
-              <button onClick={() => setStep("idle")} className="text-muted hover:text-text">
-                ← Back
-              </button>
-              {!plan && (
-                <button onClick={() => void start()} className="text-muted hover:text-text">
-                  Start without a plan
-                </button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <div className="label px-1">Plan by hand</div>
-            <ManualPlan compact initialOrigin={connected && onGround ? (here?.ident ?? "") : ""} actionLabel="Start flight" onPlan={() => {}} onUsed={() => void start()} />
-            <button onClick={() => setStep("choose")} className="px-1 text-[12px] text-muted hover:text-text">
-              ← Back
-            </button>
           </div>
         )}
-        {startError && <p className="px-1 text-[12px] text-bad">{startError}</p>}
-        {simbrief.message && <p className="px-1 text-[12px] text-bad">{simbrief.message}</p>}
+
+        {step === "hand" ? (
+          <>
+            <ManualPlan compact initialOrigin={connected && onGround ? (here?.ident ?? "") : ""} actionLabel="Use this plan" onPlan={() => {}} onUsed={() => setStep("idle")} />
+            <Quiet onClick={() => setStep("choose")}>Back</Quiet>
+          </>
+        ) : choosing && !waiting && !preparing ? (
+          <>
+            <div>
+              <h3 className="display text-[22px] leading-tight">Where are you flying?</h3>
+              <p className="mt-1.5 text-body leading-relaxed text-muted">
+                {flightOpen ? "Pick your plan, then start the flight." : "Pick your plan, then your aircraft and gate. Kronos Flight starts MSFS with everything ready."}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Big onClick={() => void attachSimbrief()} disabled={simbrief.busy}>
+                {simbrief.busy ? "Loading your plan…" : username ? "Use my SimBrief plan" : "Connect SimBrief"}
+              </Big>
+              <Button variant="secondary" className="!h-12 w-full" onClick={() => setStep("hand")}>
+                Plan it by hand
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-2">
+              {step === "choose" && plan && <Quiet onClick={() => setStep("idle")}>Keep {plan.origin} to {plan.destination}</Quiet>}
+              {rosterHere && (
+                <Quiet onClick={() => openLink(simbriefUrl(rosterHere))}>
+                  Plan {rosterHere.dep} to {rosterHere.arr} from your roster on SimBrief ↗
+                </Quiet>
+              )}
+              {!plan && <Quiet onClick={() => void start()}>Fly without a plan</Quiet>}
+            </div>
+          </>
+        ) : (
+          <>
+            {plan && <PlanSummary plan={plan} airports={airports} />}
+            {preparing ? (
+              <Link to="/fly" className="press start-button">
+                {preparing.step === "ready" ? "Your flight is ready" : preparing.step === "failed" ? "Your flight is not ready" : "Your flight is being prepared"}
+              </Link>
+            ) : waiting ? (
+              <p role="status" className="text-body leading-relaxed text-muted">
+                <span className="text-text">Ready. </span>
+                {connected ? "Your flight starts as soon as the simulator sends data." : "Your flight starts as soon as your simulator is running."}
+              </p>
+            ) : (
+              <Big onClick={() => void start()}>{flightOpen ? "Start flight" : "Choose aircraft and gate"}</Big>
+            )}
+            {!preparing && !waiting && connected && settings?.autoStart !== false && <p className="text-[12px] text-muted">Or start the engines: the flight then starts by itself.</p>}
+            {plan && <FlightPapers compact />}
+            {!preparing && (
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {!waiting && <Quiet onClick={() => setStep("choose")}>Use another plan</Quiet>}
+                {plan && !waiting && <Quiet onClick={() => navigate("/plan")}>Show the whole plan</Quiet>}
+                <Quiet onClick={() => void cancel()}>Cancel flight</Quiet>
+              </div>
+            )}
+          </>
+        )}
+        {(startError || simbrief.message) && (
+          <p role="alert" className="text-[12px] text-bad">
+            {startError ?? simbrief.message}
+          </p>
+        )}
       </div>
     </Panel>
   );
 }
 
-/** Let the tracker start the flight by itself when the engines start or the aircraft moves (also in Settings → Simulator). */
-function AutoStart() {
-  const [settings, save] = useTrackerSettings();
-  const auto = settings?.autoStart !== false;
+function Big({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
-    <div className="space-y-2">
-      <label className="flex cursor-pointer items-center gap-2.5 rounded-xl bg-accent/10 px-3 py-2.5 text-[12px] text-text">
-        <input type="checkbox" className="accent-[var(--color-accent)]" checked={auto} disabled={!settings} onChange={(e) => void save({ autoStart: e.target.checked })} />
-        <span className="min-w-0 flex-1">{auto ? "Or let it start by itself when you start the engines or taxi" : "Start by itself when you start the engines or taxi"}</span>
-        {auto && (
-          <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
-            <span className="absolute inset-0 rounded-full bg-accent opacity-60 motion-safe:animate-ping" />
-            <span className="relative h-2.5 w-2.5 rounded-full bg-accent" />
-          </span>
-        )}
-      </label>
-    </div>
+    <button onClick={onClick} disabled={disabled} className="press start-button">
+      {children}
+    </button>
   );
 }
 
-function Divider() {
-  return <div className="text-[12px] uppercase tracking-wide text-muted">or</div>;
+function Quiet({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="text-left text-[13px] text-muted underline decoration-hair-strong underline-offset-4 hover:text-text">
+      {children}
+    </button>
+  );
 }

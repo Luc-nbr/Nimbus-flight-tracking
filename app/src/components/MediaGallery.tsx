@@ -81,7 +81,7 @@ export function MediaGallery({
           )
         }
       >
-        Screenshots · {media.length}
+        Screenshots {media.length}
       </SectionTitle>
       {error && (
         <p className="mb-2 text-micro text-bad" role="alert">
@@ -162,14 +162,14 @@ function Lightbox({
       <div className="flex items-center justify-between border-b border-line px-4 py-2">
         <span className="label">
           {index + 1} / {media.length}
-          {m.taken_at && ` · ${formatTimeUtc(m.taken_at)}`}
-          {m.altitude_ft !== null && ` · ${fmtAlt(m.altitude_ft)}`}
+          {m.taken_at && `, ${formatTimeUtc(m.taken_at)}`}
+          {m.altitude_ft !== null && `, ${fmtAlt(m.altitude_ft)}`}
         </span>
         <div className="flex items-center gap-2">
           {isOwner &&
             (m.id === bannerId ? (
               <Button variant="secondary" className="!h-7" onClick={() => onSetBanner(null)}>
-                Banner ✓ · remove
+                Banner, click to remove
               </Button>
             ) : (
               <Button className="!h-7" onClick={() => onSetBanner(m.id)}>

@@ -1,0 +1,429 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate } from "react-router";
+import "../components/fly/fly.css";
+import { Apron } from "../components/fly/Apron";
+import { dropPictures, fleets, typeFor, type Version } from "../components/fly/fleet";
+import { GroundPlan, type Place } from "../components/fly/GroundPlan";
+import { Stage } from "../components/fly/Stage";
+import { clockText, Sky, weatherName } from "../components/fly/Sky";
+import { isParking, Stands } from "../components/fly/Stands";
+import { CloseIcon } from "../components/icons";
+import {
+  addonTitle,
+  cancelPreparing,
+  clearPreparing,
+  flightChoices,
+  flightNeeds,
+  flightPlaces,
+  isOn,
+  loadAddons,
+  planes,
+  prepareFlight,
+  useAddons,
+  usePreparing,
+  type Conditions,
+  type Ground,
+  type Preparing,
+  type StartStep,
+} from "../lib/addons";
+import { change } from "../lib/motion";
+import { setLayer, useLayers } from "../lib/networks";
+import { prefersReducedMotion } from "../lib/prefs";
+import { useAirports, type Airport } from "../lib/queries";
+import { loadRunways } from "../lib/runways";
+import { sceneryTitle, useScenery } from "../lib/scenery";
+import { tracker, type TrackerStatus } from "../lib/tracker";
+import { useTick } from "../lib/useTick";
+import { AirportsLayer } from "../map/AirportsLayer";
+import { OwnshipLayer } from "../map/layers";
+import { useMapInstance } from "../map/MapProvider";
+import { Toggle } from "./settings/controls";
+
+const LAST_KEY = "kronos.fly.v1";
+interface Last {
+  aircraft: string;
+  livery: string;
+  /** What was chosen last of each aircraft: its version and livery. */
+  each: Record<string, [aircraft: string, livery: string]>;
+  airport: string;
+}
+function loadLast(): Last {
+  const empty = { aircraft: "", livery: "", each: {}, airport: "" };
+  try {
+    return { ...empty, ...(JSON.parse(localStorage.getItem(LAST_KEY) ?? "{}") as Partial<Last>) };
+  } catch {
+    return empty;
+  }
+}
+
+const plain = (tail: string) => tail.replace(/\W/g, "").toUpperCase();
+
+/** Only the runways, from the open database, for an airport the simulator has not told about yet. */
+async function runwaysOnly(a: Airport): Promise<Ground | null> {
+  const list = (await loadRunways()).get(a.ident);
+  if (!list?.length) return null;
+  const [perLon, perLat] = [111_320 * Math.cos((a.latitude * Math.PI) / 180), 111_200];
+  const runways = list.map((r) => {
+    const [[px, py], [qx, qy]] = [r.ends[0], r.ends[1]].map((e) => [(e.lon - a.longitude) * perLon, (e.lat - a.latitude) * perLat]) as [[number, number], [number, number]];
+    return { x: (px + qx) / 2, y: (py + qy) / 2, heading: r.ends[0].heading, length: Math.hypot(qx - px, qy - py), width: (r.widthFt ?? 100) * 0.3048, names: [r.ends[0].ident, r.ends[1].ident] as [string, string] };
+  });
+  return { runways, taxiways: [], roads: [], names: [] };
+}
+
+const STEPS: [StartStep, string, string][] = [
+  ["addons", "Add-ons", "Switching on your add-ons"],
+  ["simulator", "Simulator", "Starting the simulator"],
+  ["menu", "Main menu", "Waiting for the main menu"],
+  ["flight", "Your flight", "Loading your flight"],
+];
+
+/** Turn the globe to the airport the flight leaves from, then come down to it. */
+function Departure({ airport }: { airport: Airport | undefined }) {
+  const map = useMapInstance();
+  const { terrain3d } = useLayers();
+  // On the globe, also for who flies on the flat map: that comes back afterwards.
+  const [flat] = useState(!terrain3d);
+  useEffect(() => {
+    if (!flat) return;
+    setLayer("terrain3d", true);
+    return () => setLayer("terrain3d", false);
+  }, [flat]);
+  useEffect(() => {
+    if (!map || !airport || !terrain3d) return;
+    const center: [number, number] = [airport.longitude, airport.latitude];
+    if (prefersReducedMotion()) return void map.jumpTo({ center, zoom: 11.5, pitch: 0, bearing: 0 });
+    const { clientWidth, clientHeight } = map.getContainer();
+    const whole = Math.log2((0.8 * Math.min(clientWidth, clientHeight) * Math.PI) / 512);
+    map.easeTo({ center, zoom: whole, pitch: 0, bearing: 0, elevation: 0, duration: 1800 });
+    const down = setTimeout(() => map.flyTo({ center, zoom: 12.2, pitch: 45, bearing: 20, duration: 5200 }), 2600);
+    // The pilot takes the map over: leave it there.
+    const stop = () => clearTimeout(down);
+    map.on("mousedown", stop);
+    map.on("wheel", stop);
+    return () => {
+      stop();
+      map.off("mousedown", stop);
+      map.off("wheel", stop);
+    };
+  }, [map, airport, terrain3d]);
+  return null;
+}
+
+/** While the simulator gets ready, over the globe: what it is doing, and the steps in the strip. */
+function Progress({ p, onGo, onOwn }: { p: Preparing; onGo: () => void; onOwn: () => void }) {
+  useTick(1000);
+  const [stopping, setStopping] = useState(false);
+  if (p.step === "ready")
+    return (
+      <>
+        <div className="fly-status" role="status" key={p.step}>
+          <h2>You are at {p.place}</h2>
+          <p>Press "Ready to fly" in the simulator.</p>
+          {p.missing && <p>This airport has no {p.missing} in the simulator, so another place was chosen.</p>}
+        </div>
+        <div className="fly-strip is-end">
+          <div className="fly-box"><span>Your flight</span><span>Ready</span></div>
+          <button className="fly-quiet" onClick={clearPreparing}>Prepare another flight</button>
+          <button className="fly-go" onClick={onGo}><span>Go to your flight</span></button>
+        </div>
+      </>
+    );
+  if (p.step === "failed")
+    return (
+      <>
+        <div className="fly-status" role="alert">
+          <h2>Your flight is not ready</h2>
+          <p>{p.error}</p>
+        </div>
+        <div className="fly-strip is-end">
+          <div className="fly-box is-warn"><span>Your flight</span><span>Stopped</span></div>
+          <button className="fly-quiet" onClick={onOwn}>Start the simulator myself</button>
+          <button className="fly-go" onClick={clearPreparing}><span>Change your flight</span></button>
+        </div>
+      </>
+    );
+  const now = STEPS.findIndex(([id]) => id === p.step);
+  const s = Math.max(0, Math.floor((Date.now() - p.since) / 1000));
+  return (
+    <>
+      <div className="fly-status" role="status" key={p.step}>
+        <h2>{STEPS[now]?.[2]}</h2>
+        <p>This takes a few minutes. You do not have to press anything until your flight is loaded.</p>
+      </div>
+      <div className="fly-strip is-steps">
+        {STEPS.map(([id, label], i) => (
+          <div key={id} aria-current={i === now ? "step" : undefined} className={`fly-box ${i < now ? "is-done" : i > now ? "is-empty" : ""}`}>
+            <span>{label}</span>
+            <span className="tabular">{i < now ? "Done" : i > now ? "Next" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`}</span>
+          </div>
+        ))}
+        <button className="fly-quiet" disabled={stopping} onClick={() => (setStopping(true), void cancelPreparing())}>Stop</button>
+      </div>
+    </>
+  );
+}
+
+function Box({ label, value, empty, here, warn, expanded, onClick }: { label: string; value: string; empty?: boolean; here?: boolean; warn?: boolean; expanded?: boolean; onClick: () => void }) {
+  return (
+    <button className={`fly-box ${empty ? "is-empty" : ""} ${warn ? "is-warn" : ""}`} aria-current={here || undefined} aria-expanded={expanded} onClick={onClick} title={value}>
+      <span>{label}</span>
+      <span key={value}>{value}</span>
+    </button>
+  );
+}
+
+/**
+ * Prepare a flight, over the whole window: the aircraft on the apron, then the
+ * airport from above. The strip along the bottom holds what is chosen; its
+ * last box starts the simulator with that flight.
+ */
+export function Fly({ status }: { status: TrackerStatus | null }) {
+  const navigate = useNavigate();
+  const preparing = usePreparing();
+  const plan = status?.armedPlan ?? null;
+  const { state: addons } = useAddons();
+  const scenery = useScenery();
+  const { data: choices, error } = useQuery({ queryKey: ["flight-choices"], queryFn: flightChoices, staleTime: 60_000, networkMode: "always" });
+
+  const [last] = useState(loadLast);
+  const [scene, setScene] = useState<"aircraft" | "airport" | "sky">("aircraft");
+  /** Live weather and the time it is, until the pilot wants something else. */
+  const [conditions, setConditions] = useState<Conditions>({ weather: null, at: null });
+  const [showAddons, setShowAddons] = useState(false);
+  const [picked, setPicked] = useState<{ aircraft: string; livery: string } | null>(last.aircraft ? last : null);
+  const [each, setEach] = useState(last.each);
+  /** Typed here; until then the one of the plan. */
+  const [typed, setAirport] = useState<string | null>(null);
+  const airport = typed ?? plan?.origin ?? last.airport;
+  const [place, setPlace] = useState<Place | null>(null);
+  /** What the pointer is on, in the table or on the plan. */
+  const [point, setPoint] = useState<Place | null>(null);
+  /** The pier being looked at. */
+  const [look, setLook] = useState<string[] | null>(null);
+  /** Sceneries switched by the pilot here; the others follow the suggestion. */
+  const [switched, setSwitched] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    void loadAddons();
+    return dropPictures;
+  }, []);
+  const close = () => navigate("/");
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (document.querySelector("[role=alertdialog]")) return;
+      const way = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (way && scene === "aircraft" && !preparing && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement)) stepLivery(way);
+      if (e.key !== "Escape") return;
+      if (showAddons) setShowAddons(false);
+      else close();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+
+  // Everything there is to choose, arranged.
+  const fleet = useMemo(() => (choices && addons ? fleets(choices, addons.addons) : []), [choices, addons]);
+  const titles = useMemo(() => new Set(choices ? planes(choices).map((p) => p.title) : []), [choices]);
+  // The aircraft with the registration of the flight plan, else one of its type, else the one chosen last, else the first.
+  const planned = useMemo(() => {
+    const tail = plain(plan?.registration ?? "");
+    const same = tail && fleet.flatMap((f) => f.types.flatMap((t) => t.paints.flatMap((p) => p.options))).find((o) => plain(o.tail) === tail);
+    if (same) return same;
+    const found = plan?.aircraftIcao ? typeFor(plan.aircraftIcao, fleet) : undefined;
+    if (!found) return undefined;
+    // As it was chosen the last time, when that was this type.
+    const options = found.type.paints.flatMap((p) => p.options);
+    const [a, l] = last.each[found.fleet.name] ?? [];
+    return options.find((o) => o.aircraft === a && o.livery === l) ?? options[0];
+  }, [fleet, plan?.registration, plan?.aircraftIcao, last]);
+  const [touched, setTouched] = useState(false);
+  const wish = (!touched && planned) || (picked && titles.has(picked.aircraft) ? picked : fleet[0]?.types[0]?.paints[0]?.options[0]);
+  const aircraft = wish?.aircraft ?? "";
+  const fleetNow = fleet.find((f) => f.types.some((t) => t.planes.some((p) => p.title === aircraft)));
+  const type = fleetNow?.types.find((t) => t.planes.some((p) => p.title === aircraft));
+  const plane = type?.planes.find((p) => p.title === aircraft);
+  const paint = type?.paints.find((p) => p.options.some((o) => o.aircraft === aircraft && o.livery === wish?.livery)) ?? type?.paints.find((p) => p.options.some((o) => o.aircraft === aircraft));
+  const version = paint?.options.find((o) => o.aircraft === aircraft);
+  const tail = version?.tail || plane?.tail || "";
+  const image = version?.image ?? plane?.image ?? null;
+  const chooseVersion = (v: Version) => {
+    setTouched(true);
+    setPicked({ aircraft: v.aircraft, livery: v.livery });
+    const f = fleet.find((x) => x.types.some((t) => t.planes.some((p) => p.title === v.aircraft)));
+    if (f) setEach({ ...each, [f.name]: [v.aircraft, v.livery] });
+  };
+  /** The next or previous livery of this type, with a picture of its own. */
+  const stepLivery = (by: 1 | -1): boolean => {
+    const list = type?.paints.map((p) => p.options.find((o) => o.aircraft === aircraft) ?? p.options[0]!) ?? [];
+    const at = type?.paints.indexOf(paint!) ?? -1;
+    const next = list[(at + by + list.length) % (list.length || 1)];
+    if (at < 0 || !next?.image || next.image === image) return false;
+    chooseVersion(next);
+    return true;
+  };
+  /** Another aircraft of the pilot's: as it was chosen the last time. */
+  const chooseFleet = (name: string) => {
+    const options = fleet.find((f) => f.name === name)?.types.flatMap((t) => t.paints.flatMap((p) => p.options)) ?? [];
+    const [a, l] = each[name] ?? [];
+    const next = options.find((o) => o.aircraft === a && o.livery === l) ?? options[0];
+    if (next) chooseVersion(next);
+  };
+
+  // The airport.
+  const icao = (preparing?.airport ?? airport).trim().toUpperCase();
+  const valid = /^[A-Z0-9]{3,4}$/.test(icao);
+  const { data: airports } = useAirports([valid ? icao : null]);
+  const field = airports?.get(icao);
+  const { data: places, isFetching } = useQuery({ queryKey: ["flight-places", icao], queryFn: () => flightPlaces(icao), enabled: valid, staleTime: 60_000, networkMode: "always" });
+  const known = Boolean(places?.ground?.runways.length || places?.stands.length);
+  const { data: outline } = useQuery({ queryKey: ["runways-only", icao], queryFn: () => runwaysOnly(field!), enabled: Boolean(field) && !isFetching && !known, staleTime: Infinity });
+  const ground = known ? places!.ground : outline;
+  const stands = useMemo(() => (places?.stands ?? []).filter(isParking), [places]);
+  const goTo = (code: string) => (setAirport(code), setPlace(null), setPoint(null), setLook(null));
+
+  // The add-ons this flight needs, and which of them are off.
+  const { data: planeNeeds } = useQuery({ queryKey: ["flight-needs", aircraft, version?.livery], queryFn: () => flightNeeds(aircraft, version?.livery || null), enabled: Boolean(aircraft), networkMode: "always" });
+  // Of both airports: one scenery each, unless there is one on already.
+  const fields = [...new Set([icao, plan?.destination ?? ""])].map((code) => ({ code, own: scenery.airports.get(code)?.sceneries ?? [] })).filter((a) => a.own.length);
+  const wanted = (own: (typeof fields)[number]["own"], i: number) => switched[own[i]!.path] ?? (i === 0 && !own.some((p) => p.active));
+  const needs = [...(planeNeeds ?? []), ...fields.flatMap(({ own }) => own.filter((p, i) => !p.active && wanted(own, i)).map((p) => p.path))];
+  const goOn = (addons?.addons ?? []).filter((a) => a.library && needs.some((n) => n.toLowerCase() === a.path.toLowerCase()) && !isOn(a, addons!));
+  const restart = Boolean(addons?.simRuns && goOn.length);
+
+  /** For who starts the simulator by hand: the flight begins as soon as it sends data. */
+  const own = () => {
+    clearPreparing();
+    void tracker.startFlight().catch(() => {});
+    navigate("/");
+  };
+  const start = () => {
+    localStorage.setItem(LAST_KEY, JSON.stringify({ aircraft, livery: version?.livery ?? "", each, airport: icao } satisfies Last));
+    setShowAddons(false);
+    // The scene closes to a point, and that point is the airport on the globe.
+    change("start", () => void prepareFlight({ aircraft, livery: version?.livery ?? "", tail, airport: icao, start: place?.name.trim() ? place : null, needs, conditions }));
+  };
+
+  // "Fenix A321" says more than "Fenix A320 Family".
+  const title = !fleetNow ? aircraft : fleetNow.types.length > 1 && /\d/.test(type!.name) ? `${fleetNow.name.split(" ")[0]} ${type!.name}` : fleetNow.name;
+  const livery = paint ? [paint.name, paint.detail].filter(Boolean).join(" ") : "Standard";
+  const cross = (
+    <button className="fly-close press" onClick={close} aria-label="Close" title="Close">
+      <CloseIcon width={16} height={16} />
+    </button>
+  );
+  // On its way: the globe, turned to the departure, is what there is to see.
+  if (preparing)
+    return (
+      <>
+        <AirportsLayer />
+        <OwnshipLayer status={status} />
+        <Departure airport={field} />
+        <div className="fly is-busy">
+          <Progress p={preparing} onGo={() => (clearPreparing(), navigate("/"))} onOwn={own} />
+          {cross}
+        </div>
+      </>
+    );
+
+  const open = Boolean(choices && addons && !error);
+  let screen;
+  if (error || !choices || !addons) {
+    screen = (
+      <div className="fly-scene">
+        <div className="fly-status is-door" role={error ? "alert" : "status"}>
+          <h2>{error ? "Your aircraft could not be read" : "Opening your hangar"}</h2>
+          <p>{error ? String(error) : "The first time, every aircraft and livery is looked up."}</p>
+        </div>
+      </div>
+    );
+  } else {
+    screen = (
+      <>
+        <div className="fly-scene">
+          {scene === "aircraft" ? (
+            <>
+              <div className={`fly-doors ${open ? "is-open" : ""}`} aria-hidden>
+                <i />
+                <i />
+              </div>
+              <Stage image={image} tail={tail} title={title} type={`${fleetNow?.name} ${type?.name}`} onStep={stepLivery} />
+              <Apron choices={choices} fleet={fleet} aircraft={aircraft} fleetNow={fleetNow} type={type} paint={paint} version={version} onAircraft={chooseFleet} onVersion={chooseVersion} />
+            </>
+          ) : scene === "sky" ? (
+            <Sky airport={field} icao={valid ? icao : ""} value={conditions} onChange={setConditions} />
+          ) : (
+            <>
+              {ground && <GroundPlan key={icao} ground={ground} stands={stands} value={place} point={point} look={look} onChange={setPlace} onPoint={setPoint} left={400} />}
+              <div className="fly-airport">
+                <input className="fly-code" value={airport} onChange={(e) => goTo(e.target.value)} onFocus={(e) => e.target.select()} maxLength={4} placeholder="ICAO" aria-label="Airport, ICAO code" spellCheck={false} autoFocus={!valid} />
+                <h2>{field ? field.name : !valid ? "Type the code of your airport" : airports ? "Kronos Flight does not know this airport. The simulator may." : ""}</h2>
+                {valid && ground && (
+                  <Stands ground={ground} stands={stands} value={place} point={point} onChange={setPlace} onPoint={setPoint} onLook={setLook} />
+                )}
+                {valid && !isFetching && !known && (
+                  <>
+                    <p>The simulator has not shown Kronos Flight the stands here yet. If you know yours, type it. Otherwise one is chosen for you.</p>
+                    <p>
+                      <input value={place && !place.runway ? place.name : ""} onChange={(e) => setPlace(e.target.value ? { runway: false, name: e.target.value } : null)} placeholder="Stand, for example G 12" aria-label="Stand" />
+                    </p>
+                  </>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+        <div className="fly-strip">
+          <Box label="Aircraft" value={title || "Choose one"} empty={!title} here={scene === "aircraft"} onClick={() => setScene("aircraft")} />
+          <Box label="Livery" value={livery} empty={!paint} here={scene === "aircraft"} onClick={() => setScene("aircraft")} />
+          <Box label={plan ? `Departure for ${plan.destination}` : "Departure"} value={valid ? [icao, field?.municipality].filter(Boolean).join(" ") : "Choose one"} empty={!valid} here={scene === "airport"} onClick={() => setScene("airport")} />
+          <Box label={place?.runway ? "Runway" : "Stand"} value={place?.name.trim() || "Any"} empty={!place?.name.trim()} here={scene === "airport"} onClick={() => setScene("airport")} />
+          <Box label={weatherName(conditions.weather)} value={conditions.at ? `${clockText(conditions.at.minutes)}, ${new Date(`${conditions.at.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : "Time now"} here={scene === "sky"} onClick={() => setScene("sky")} />
+          <Box label="Add-ons" value={restart ? "Close MSFS first" : goOn.length ? `${goOn.length} to switch on` : "All on"} warn={restart} expanded={showAddons} onClick={() => setShowAddons(!showAddons)} />
+          {scene === "aircraft" && !valid ? (
+            <button className="fly-go" disabled={!aircraft} onClick={() => setScene("airport")}>
+              <span>Choose the airport</span>
+            </button>
+          ) : (
+            <button className="fly-go" disabled={!aircraft || !valid} onClick={start}>
+              <span>Start in MSFS</span>
+            </button>
+          )}
+        </div>
+        {showAddons && (
+          <section className="fly-addons scroll-thin" aria-label="Add-ons for this flight">
+            <h3>{goOn.length ? "To switch on" : "Everything for this flight is on"}</h3>
+            {restart && <p>The simulator is running and only sees new add-ons after a restart. Close it, then press Start.</p>}
+            <ul>
+              {goOn.map((a) => (
+                <li key={a.path}>{addonTitle(a)}</li>
+              ))}
+            </ul>
+            {fields.map(({ code, own }) => (
+              <div key={code}>
+                <h3>Your scenery for {code}</h3>
+                <ul>
+                  {own.map((p, i) => (
+                    <li key={p.path}>
+                      <span className="min-w-0 truncate">{sceneryTitle(p)}</span>
+                      {p.active ? <span>On</span> : <Toggle checked={wanted(own, i)} onChange={(v) => setSwitched({ ...switched, [p.path]: v })} label={`Switch on ${sceneryTitle(p)}`} />}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+        )}
+      </>
+    );
+  }
+  return createPortal(
+    <div className="fly" role="dialog" aria-label="Prepare a flight">
+      {screen}
+      {!status?.sim && <button className="fly-own" onClick={own}>Start the simulator myself</button>}
+      {cross}
+    </div>,
+    document.body,
+  );
+}

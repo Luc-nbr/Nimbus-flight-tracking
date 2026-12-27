@@ -1,4 +1,4 @@
-import { Map as MapLibreMap, NavigationControl, setWorkerUrl, type Map as MlMap } from "maplibre-gl";
+import { Map as MapLibreMap, setWorkerUrl, type Map as MlMap } from "maplibre-gl";
 // MapLibre computes its worker URL at runtime, which bundlers cannot follow.
 // Let Vite bundle the worker and hand MapLibre the result.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -54,7 +54,6 @@ export function MapProvider({ children }: { children: ReactNode }) {
     let stopPrefetch = () => {};
     let stopLean = () => {};
     m.touchZoomRotate.disableRotation();
-    m.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
     m.on("load", () => {
       tuneDarkStyle(m);
       addPlaneIcon(m, "nimbus-plane", palette.planeOther);

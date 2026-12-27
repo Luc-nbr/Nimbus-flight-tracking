@@ -64,7 +64,7 @@ export function AircraftHover({ at, info }: { at: [number, number] | null; info:
         </div>
       )}
       <div className="tabular mt-0.5 text-muted">
-        {[info.altitudeFt != null ? fmtAlt(info.altitudeFt) : null, info.speedKt != null ? fmtSpeed(info.speedKt) : null].filter(Boolean).join(" · ")}
+        {[info.altitudeFt != null ? fmtAlt(info.altitudeFt) : null, info.speedKt != null ? fmtSpeed(info.speedKt) : null].filter(Boolean).join(", ")}
       </div>
       {info.sub && <div className="mt-0.5 truncate text-muted">{info.sub}</div>}
       <div className="mt-1 text-[10px] uppercase tracking-wide text-muted">{info.source}</div>

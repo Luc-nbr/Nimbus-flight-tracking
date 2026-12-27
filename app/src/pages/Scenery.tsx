@@ -50,8 +50,8 @@ export function SceneryPage() {
       <GoldAirportsLayer always />
       <PanelStack>
         <Panel
-          eyebrow="Installed on this PC"
-          title="Your sceneries"
+          place
+          title="Sceneries"
           width="w-[430px]"
           className="min-h-0"
           actions={
@@ -75,7 +75,7 @@ export function SceneryPage() {
           )}
           {countries.map(([country, list]) => (
             <section key={country} className="mt-4">
-              <h3 className="label mb-1.5 px-1">{country}</h3>
+              <h3 className="label mb-1.5">{country}</h3>
               <ul className="space-y-2">
                 {list.map((a) => (
                   <li key={a.airport.ident} className="tile px-3.5 py-2.5">
@@ -96,7 +96,7 @@ export function SceneryPage() {
           ))}
           {other.length > 0 && (
             <section className="mt-4">
-              <h3 className="label mb-1.5 px-1">Other sceneries, without an airport</h3>
+              <h3 className="label mb-1.5">Other sceneries, without an airport</h3>
               <ul className="tile divide-y divide-hair px-3.5">
                 {other.map((p) => (
                   <SceneryRow key={p.path} p={p} />

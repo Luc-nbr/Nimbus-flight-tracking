@@ -91,7 +91,7 @@ export function AirportOverview({ code, airport, myCount, me, rank }: { code: st
             <div className="label">Weather now</div>
             {m ? (
               <div className="tabular mt-0.5 text-body text-text">
-                {[m.qnhHpa != null && `${m.qnhHpa} hPa`, m.tempC != null && `${m.tempC}°C`, m.wind].filter(Boolean).join(" · ") || "No details in the METAR"}
+                {[m.qnhHpa != null && `${m.qnhHpa} hPa`, m.tempC != null && `${m.tempC}°C`, m.wind].filter(Boolean).join(", ") || "No details in the METAR"}
               </div>
             ) : (
               <div className="mt-0.5 text-body text-muted">{!hasTracker ? "In the desktop app" : metar.isLoading ? "Loading…" : "No METAR for this airport"}</div>

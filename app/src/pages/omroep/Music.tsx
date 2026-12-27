@@ -64,7 +64,7 @@ export function Music({ st, c }: { st: OmroepState; c: OmroepConfig }) {
 
       {list.length > 0 && (
         <Group
-          title={`Music · ${profile.name}`}
+          title={`Music, ${profile.name}`}
           description={own ? undefined : `“${profile.name}” has no music of its own, so it plays the music of the default profile. Add music to give it its own.`}
         >
           {list.map((s) => (

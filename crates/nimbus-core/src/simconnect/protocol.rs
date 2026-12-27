@@ -4,6 +4,8 @@
 
 /// Protocol 5 ("KittyHawk"): understood by MSFS 2020 and MSFS 2024.
 pub const PROTOCOL_KITTYHAWK: u32 = 5;
+/// Protocol 6 ("SunRise"): only MSFS 2024, for its lists of aircraft and liveries.
+pub const PROTOCOL_SUNRISE: u32 = 6;
 pub const OBJECT_ID_USER: u32 = 0;
 pub const UNUSED: u32 = 0xFFFF_FFFF;
 
@@ -41,6 +43,11 @@ impl Packet {
         buf.extend_from_slice(&(0xF000_0000u32 | function).to_le_bytes());
         buf.extend_from_slice(&0u32.to_le_bytes()); // send id, set in build()
         Self { buf }
+    }
+    fn sunrise(function: u32) -> Self {
+        let mut p = Self::new(function);
+        p.buf[4..8].copy_from_slice(&PROTOCOL_SUNRISE.to_le_bytes());
+        p
     }
     fn u32(mut self, v: u32) -> Self {
         self.buf.extend_from_slice(&v.to_le_bytes());
@@ -81,6 +88,28 @@ pub fn open(app_name: &str, send_id: u32) -> Vec<u8> {
         .u32(62651)
         .u32(3)
         .build(send_id)
+}
+
+/// Connect as an MSFS 2024 program.
+pub fn open_sunrise(app_name: &str, send_id: u32) -> Vec<u8> {
+    Packet::sunrise(0x01).string(app_name, 256).u32(0).u8(0).string("RS", 3).u32(12).u32(2).u32(282_174).u32(999).build(send_id)
+}
+
+/// Every aircraft the pilot can choose, with the liveries that go with it (MSFS 2024).
+pub fn enumerate_models(request_id: u32, send_id: u32) -> Vec<u8> {
+    Packet::sunrise(0x5b).u32(request_id).u32(0).build(send_id)
+}
+
+pub fn flight_load(path: &str, send_id: u32) -> Vec<u8> {
+    Packet::sunrise(0x3d).string(path, 260).build(send_id)
+}
+
+pub fn add_to_facility_definition(define_id: u32, field: &str, send_id: u32) -> Vec<u8> {
+    Packet::sunrise(0x45).u32(define_id).string(field, 256).build(send_id)
+}
+
+pub fn request_facility_data(define_id: u32, request_id: u32, icao: &str, send_id: u32) -> Vec<u8> {
+    Packet::sunrise(0x46).u32(define_id).u32(request_id).string(icao, 16).string("", 4).build(send_id)
 }
 
 pub fn add_to_data_definition(define_id: u32, name: &str, unit: Option<&str>, data_type: DataType, send_id: u32) -> Vec<u8> {
@@ -162,6 +191,9 @@ impl<'a> Reader<'a> {
     }
     pub fn i32(&mut self) -> i32 {
         self.u32() as i32
+    }
+    pub fn f32(&mut self) -> f32 {
+        f32::from_bits(self.u32())
     }
     pub fn f64(&mut self) -> f64 {
         let b = self.take(8);

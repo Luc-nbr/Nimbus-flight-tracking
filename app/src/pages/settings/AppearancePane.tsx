@@ -1,7 +1,6 @@
 import { Button } from "../../components/ui";
 import { ColorWheel } from "../../components/ColorWheel";
 import { ACCENT2_PRESETS, ACCENT_PRESETS, DEFAULT_ACCENT, DEFAULT_ACCENT2, hexToRgb, setAccent, setAccent2, useAccent, useAccent2 } from "../../lib/accent";
-import { BASE_MAPS } from "../../lib/map";
 import { DEFAULT_PLANE_COLOR, PLANE_PRESETS, setPlaneColor, usePlaneColor } from "../../lib/planeColor";
 import { setLayer, useLayers } from "../../lib/networks";
 import { resolvedTheme, setPref, usePrefs } from "../../lib/prefs";
@@ -12,7 +11,7 @@ export function AppearancePane() {
   const accent = useAccent();
   const accent2 = useAccent2();
   const rgb = hexToRgb(accent) ?? [59, 130, 246];
-  const { basemap, dayNight } = useLayers();
+  const { basemap } = useLayers();
   const p = usePrefs();
   const plane = usePlaneColor();
 
@@ -39,6 +38,12 @@ export function AppearancePane() {
         </Row>
       </Group>
 
+      <Group title="Animations">
+        <Row label="Animations" hint="Screens that move into each other, routes that draw themselves and a camera that flies. Always off when Windows asks for less motion.">
+          <Toggle checked={!p.reduceMotion} onChange={(v) => setPref("reduceMotion", !v)} label="Animations" />
+        </Row>
+      </Group>
+
       <Group title="Accent colour" description="Badges, progress, selection and highlighted buttons; in the dark theme also the main buttons and coloured text. Pick any colour on the wheel or type a hex code; applied at once and remembered on this device.">
         <div className="space-y-3 py-3">
           <ColorWheel value={accent} onChange={setAccent} />
@@ -62,7 +67,7 @@ export function AppearancePane() {
           <div className="flex items-center gap-3">
             <Button>Example button</Button>
             <span className="tabular text-[12px] text-muted">
-              {accent.toUpperCase()} · rgb({rgb.join(", ")})
+              {accent.toUpperCase()}, rgb({rgb.join(", ")})
             </span>
           </div>
         </div>
@@ -125,31 +130,6 @@ export function AppearancePane() {
         <AltitudeColors />
       </Group>
 
-      <Group title="Map style" description="Also available from the layers button on the map.">
-        <div className="grid grid-cols-4 gap-2 py-3 max-sm:grid-cols-2" role="radiogroup" aria-label="Map style">
-          {BASE_MAPS.map((b) => (
-            <button
-              key={b.id}
-              role="radio"
-              aria-checked={b.id === basemap}
-              onClick={() => setLayer("basemap", b.id)}
-              className={`rounded-xl p-1.5 text-left transition-colors ${b.id === basemap ? "bg-panel-3 ring-1 ring-accent" : "hover:bg-panel-3"}`}
-            >
-              <span className="block h-14 rounded-lg border border-hair-strong" style={{ background: b.swatch }} aria-hidden />
-              <span className={`mt-1.5 block px-1 text-[12px] ${b.id === basemap ? "text-text" : "text-muted"}`}>{b.name}</span>
-            </button>
-          ))}
-        </div>
-        <Row label="Day and night" hint="Shade the night side of the world, with twilight, the line where the sun sets and the sun itself. Follows the time in UTC.">
-          <Toggle checked={dayNight} onChange={(v) => setLayer("dayNight", v)} label="Day and night" />
-        </Row>
-      </Group>
-
-      <Group title="Motion">
-        <Row label="Reduce motion" hint="Fewer animations: no pulsing, sliding or camera easing. Also follows your system setting.">
-          <Toggle checked={p.reduceMotion} onChange={(v) => setPref("reduceMotion", v)} label="Reduce motion" />
-        </Row>
-      </Group>
     </div>
   );
 }

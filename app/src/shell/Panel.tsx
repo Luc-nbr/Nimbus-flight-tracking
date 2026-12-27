@@ -1,24 +1,30 @@
 import { useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 import { ChevronUp, CloseIcon } from "../components/icons";
+import { placeOf } from "./places";
 
 /**
- * Floating card over the map: a navy body with a 1 px border and small corners, a quiet
- * header and the content as tiles below it. With a `hero` (a banner image) the
- * header text sits over its faded top, and its faded bottom runs under the data.
+ * Floating card over the map: the heading, and the content below it. With
+ * `place` the heading names the other screens of this place beside its own
+ * ("Logbook  Statistics"), so no menu is needed. With a `hero` (a banner image)
+ * the heading sits over its faded top, and its faded bottom runs under the data.
  */
 export function Panel({
   title,
+  place = false,
   eyebrow,
   subtitle,
   onClose,
   actions,
   children,
   hero,
-  width = "w-[384px]",
+  width = "w-[400px]",
   className = "",
   titleClassName = "",
 }: {
   title: ReactNode;
+  place?: boolean;
+  /** Only what is going on ("Live", "Paused"): the heading says the rest. */
   eyebrow?: ReactNode;
   subtitle?: ReactNode;
   onClose?: () => void;
@@ -30,21 +36,46 @@ export function Panel({
   titleClassName?: string;
 }) {
   const [open, setOpen] = useState(true);
+  // A change of screen moves the panels itself (styles.css): then they do not slide in as well.
+  const [enter] = useState(() => (document.documentElement.dataset.change ? "" : "panel-enter"));
+  const { pathname } = useLocation();
+  const screens = place ? (placeOf(pathname)?.screens ?? []) : [];
   const over = Boolean(hero);
   const icon = over
-    ? "icon-pop pointer-events-auto flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm hover:bg-black/55 hover:text-white"
-    : "icon-pop flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-panel-2 text-muted hover:bg-panel-3 hover:text-text";
+    ? "press pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm hover:bg-black/55 hover:text-white"
+    : "press flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text";
   const header = (
     <header
-      className={`flex items-start gap-1.5 px-5 pb-3 pt-5 ${over ? "pointer-events-none absolute inset-x-0 top-0 z-20 [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]" : ""}`}
+      className={`flex items-start gap-1 px-5 pb-3 pt-5 ${over ? "pointer-events-none absolute inset-x-0 top-0 z-20 [text-shadow:0_1px_10px_rgb(0_0_0/0.7)]" : ""}`}
     >
       <div className="min-w-0 flex-1">
         {eyebrow && <div className={`label mb-1 ${over ? "!text-white/80" : ""}`}>{eyebrow}</div>}
-        <h2 className={`display truncate leading-tight ${over ? "text-[26px]" : "text-[24px]"} ${titleClassName}`}>{title}</h2>
-        {subtitle && <div className={`mt-1 text-body leading-snug ${over ? "pointer-events-auto text-white/85" : "text-muted"}`}>{subtitle}</div>}
+        {screens.length > 1 ? (
+          <nav className="panel-places" aria-label="Screens here">
+            {screens.map((s) =>
+              s.to === pathname ? (
+                <h2 key={s.to} aria-current="page">
+                  {s.label}
+                </h2>
+              ) : (
+                <Link key={s.to} to={s.to}>
+                  {s.label}
+                </Link>
+              ),
+            )}
+          </nav>
+        ) : (
+          <h2 className={`panel-title truncate ${titleClassName}`}>{title}</h2>
+        )}
+        {subtitle && <div className={`mt-1.5 text-body leading-snug ${over ? "pointer-events-auto text-white/85" : "text-muted"}`}>{subtitle}</div>}
       </div>
       {actions && <div className={`flex items-center gap-1 ${over ? "pointer-events-auto [&_a]:bg-black/35 [&_a]:text-white/85 [&_a]:backdrop-blur-sm" : ""}`}>{actions}</div>}
-      <button onClick={() => setOpen((o) => !o)} className={icon} aria-label={open ? "Collapse" : "Expand"}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className={`${icon} ${open ? "opacity-0 focus-visible:opacity-100 group-hover/panel:opacity-100 max-md:opacity-100" : ""}`}
+        aria-label={open ? "Collapse" : "Expand"}
+        title={open ? "Fold this panel away" : "Show this panel"}
+      >
         <span className={`grid transition-[rotate] duration-200 ease-out ${open ? "" : "rotate-180"}`}>
           <ChevronUp width={16} height={16} />
         </span>
@@ -57,9 +88,7 @@ export function Panel({
     </header>
   );
   return (
-    <section
-      className={`panel-enter lift pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl bg-panel ${width} max-md:!w-full ${className}`}
-    >
+    <section className={`${enter} group/panel lift pointer-events-auto flex max-h-full flex-col overflow-hidden rounded-2xl bg-panel ${width} max-md:!w-full ${className}`}>
       {over ? (
         // The banner's faded lower part runs under the first data (negative margin), so it fades into it.
         <div className="relative shrink-0 [--hero-overlap:56px]" style={{ marginBottom: open ? "calc(-1 * var(--hero-overlap))" : undefined }}>
@@ -69,7 +98,7 @@ export function Panel({
       ) : (
         header
       )}
-      {open && <div className={`body-enter scroll-thin relative z-10 min-h-0 flex-1 overflow-y-auto px-4 pb-4 ${over ? "pt-1" : "pt-1"}`}>{children}</div>}
+      {open && <div className="body-enter scroll-thin relative z-10 min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1">{children}</div>}
     </section>
   );
 }
@@ -80,7 +109,7 @@ export function Panel({
  */
 export function PanelStack({ children }: { children: ReactNode }) {
   return (
-    <div className="pointer-events-none absolute bottom-4 left-4 top-4 z-10 flex flex-col gap-3 max-md:bottom-2 max-md:left-2 max-md:right-2 max-md:top-[30%] max-md:gap-2">
+    <div className="panel-stack pointer-events-none absolute bottom-4 left-4 top-4 z-10 flex flex-col gap-3 max-md:bottom-2 max-md:left-2 max-md:right-2 max-md:top-[30%] max-md:gap-2">
       {children}
     </div>
   );

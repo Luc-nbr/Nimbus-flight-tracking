@@ -47,10 +47,10 @@ pub struct MsfsOptions {
     pub port: Option<u16>,
 }
 
-trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
+pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}
 
-async fn connect(opts: &MsfsOptions) -> anyhow::Result<Box<dyn Stream>> {
+pub(crate) async fn connect(opts: &MsfsOptions) -> anyhow::Result<Box<dyn Stream>> {
     if let Some(host) = &opts.host {
         let s = tokio::net::TcpStream::connect((host.as_str(), opts.port.unwrap_or(500))).await?;
         s.set_nodelay(true)?;

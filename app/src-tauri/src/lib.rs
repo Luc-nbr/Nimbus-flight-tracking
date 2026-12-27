@@ -2,6 +2,7 @@
 //! (Supabase) and hands the session to the tracker; the tracker streams its
 //! status back as events.
 
+mod addons;
 mod oauth;
 mod omroep;
 mod scenery;
@@ -450,6 +451,7 @@ pub fn run() {
             omroep::setup(app.handle(), &data_dir, &tracker);
 
             app.manage(scenery::Scenery::load(&data_dir));
+            app.manage(addons::Addons::load(&data_dir));
             app.manage(AppState { tracker, settings_path, printing });
             Ok(())
         })
@@ -498,6 +500,23 @@ pub fn run() {
             omroep::omroep_publish_state,
             omroep::omroep_phase,
             omroep::omroep_joy_devices,
+            addons::addons_state,
+            addons::addons_switch,
+            addons::addons_community,
+            addons::addons_always,
+            addons::addons_preset_save,
+            addons::addons_preset_rename,
+            addons::addons_preset_delete,
+            addons::addons_preset_apply,
+            addons::addons_remove_broken,
+            addons::addons_open,
+            addons::flight_choices,
+            addons::flight_places,
+            addons::flight_preload,
+            addons::flight_image,
+            addons::flight_needs,
+            addons::flight_start,
+            addons::flight_start_cancel,
             scenery::scenery_state,
             scenery::scenery_scan,
             scenery::scenery_save,

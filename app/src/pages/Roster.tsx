@@ -39,11 +39,11 @@ function LegRow({ l, state, next, airports }: { l: RosterLeg; state: "done" | "s
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 text-body">
             <Place code={l.dep} airports={airports} />
-            <span className="text-muted">→</span>
+            <span className="text-muted">to</span>
             <Place code={l.arr} airports={airports} />
           </div>
           <div className="tabular truncate text-[11px] text-muted">
-            {[l.flightNumber, l.airline?.name, l.aircraft, formatDuration(l.minutes), l.km ? fmtDist(l.km / 1.852) : null].filter(Boolean).join(" · ")}
+            {[l.flightNumber, l.airline?.name, l.aircraft, formatDuration(l.minutes), l.km ? fmtDist(l.km / 1.852) : null].filter(Boolean).join(", ")}
           </div>
         </div>
         {state === "done" ? (
@@ -109,7 +109,7 @@ function AirlinePicker({
             onClick={() => toggle(a.iata)}
             className={chip(chosen.includes(a.iata))}
             aria-pressed={chosen.includes(a.iata)}
-            title={a.routes ? `${a.name} · ${a.routes} routes` : a.name}
+            title={a.routes ? `${a.name}, ${a.routes} routes` : a.name}
           >
             <span className="code">{a.iata}</span>
             <span className="ml-1 max-w-[9rem] truncate align-bottom">{a.name !== a.iata ? a.name : ""}</span>
@@ -125,7 +125,7 @@ function AirlinePicker({
             <option value="">+ More…</option>
             {rest.map((a) => (
               <option key={a.iata} value={a.iata}>
-                {a.name} ({a.iata}) · {a.routes} routes
+                {a.name} ({a.iata}), {a.routes} routes
               </option>
             ))}
           </select>
@@ -305,13 +305,13 @@ export function RosterPage() {
       )}
       <PanelStack>
         <Panel
-          eyebrow="Roster"
-          title={roster ? `${roster.params.base} · ${legs.length} flights` : "Your flight roster"}
-          subtitle={roster ? `${formatDuration(totalMin)} block · ${flown} of ${legs.length} flown` : "Generate a schedule of real routes from your base."}
+          place
+          title={roster ? `${roster.params.base}, ${legs.length} flights` : "Your flight roster"}
+          subtitle={roster ? `${formatDuration(totalMin)} block, ${flown} of ${legs.length} flown` : "Generate a schedule of real routes from your base."}
           width="w-[460px]"
           className="min-h-0"
         >
-          <div className="sticky top-0 z-10 -mx-3 mb-2 flex border-b border-line bg-panel/95 px-3" role="tablist">
+          <div className="mb-4 flex" role="tablist">
             {(
               [
                 ["roster", "Roster"],
@@ -324,7 +324,7 @@ export function RosterPage() {
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
                 disabled={t === "roster" && !roster}
-                className={`flex-1 border-b-2 px-2 py-2.5 text-body disabled:opacity-40 ${tab === t ? "border-accent text-text" : "border-transparent text-muted hover:text-text"}`}
+                className="flex-1 disabled:opacity-40"
               >
                 {label}
               </button>
@@ -346,12 +346,12 @@ export function RosterPage() {
               )}
               {days.map(([day, dayLegs], i) => (
                 <section key={day}>
-                  <div className="mb-1 flex items-baseline justify-between px-1">
+                  <div className="mb-1 flex items-baseline justify-between">
                     <span className="text-body font-medium">
-                      Day {i + 1} <span className="font-normal text-muted">· {dayLabel(dayLegs[0].depAt)}</span>
+                      Day {i + 1} <span className="font-normal text-muted">{dayLabel(dayLegs[0].depAt)}</span>
                     </span>
                     <span className="tabular text-[11px] text-muted">
-                      {dayLegs.length} {dayLegs.length === 1 ? "flight" : "flights"} · {formatDuration(dayLegs.reduce((s, l) => s + l.minutes, 0))}
+                      {dayLegs.length} {dayLegs.length === 1 ? "flight" : "flights"}, {formatDuration(dayLegs.reduce((s, l) => s + l.minutes, 0))}
                     </span>
                   </div>
                   <ul className="tile divide-y divide-line overflow-hidden">

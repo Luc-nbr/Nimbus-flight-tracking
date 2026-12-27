@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 /*
- * Kronos Flight design tokens. A dark frame (title bar and rail) around a
- * light grey workspace with white cards: big round corners, no borders, pill
- * buttons and chips. Lime is the accent (badges, bars, selection, black text
+ * Kronos Flight design tokens. One dark bar over a light grey workspace with
+ * white cards. In a card the text stands on the card itself: hairlines divide
+ * it, not boxes in boxes. Lime is the accent (badges, bars, selection, black text
  * on it), lavender the second colour (routes, data), near-black for primary
  * buttons and the open tab. Poppins for all text and figures, JetBrains Mono
  * only for routes and printed papers. JS-side copies (map, charts) live in
@@ -212,10 +212,386 @@ textarea,
   color: var(--foreground);
 }
 
-/* A tile inside a card: a soft grey field with round corners. */
+/* The name of a screen, and the other screens of its place beside it. */
+.panel-title,
+.panel-places > * {
+  font-size: 27px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.panel-places {
+  display: flex;
+  gap: 16px;
+}
+.panel-places a {
+  color: color-mix(in srgb, var(--muted-foreground) 72%, var(--card));
+}
+.panel-places a:hover {
+  color: var(--foreground);
+}
+
+/* A part of a card: a hairline above it. One with its own colour is a field. */
 .tile {
   background: var(--muted);
   border-radius: var(--radius);
+}
+.tile:not([class*="bg-"], [class*="ring-"]) {
+  background: none;
+  border-radius: 0;
+  border-top: 1px solid var(--hair-strong);
+  padding-inline: 0;
+}
+
+/* Readings side by side, divided as on an instrument. */
+.cells {
+  display: grid;
+  margin-inline: -12px;
+  overflow: clip;
+  border-block: 1px solid var(--hair-strong);
+}
+.cells > * {
+  min-width: 0;
+  padding: 10px 12px;
+  box-shadow: -1px 0 0 var(--hair-strong), 0 -1px 0 var(--hair-strong);
+}
+
+/* A row in a list you can open. */
+.ledger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-inline: -12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.ledger:hover {
+  background: var(--muted);
+}
+
+/* The one thing to do on a screen. */
+.start-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 52px;
+  border-radius: 26px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.start-button:hover {
+  background: var(--accent-strong);
+}
+.start-button:disabled {
+  opacity: 0.6;
+}
+
+/* A choice that reads as text. */
+.pick {
+  field-sizing: content;
+  margin-left: -4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.pick:hover {
+  color: var(--foreground);
+}
+.pick option {
+  background: var(--card);
+  color: var(--foreground);
+}
+
+/* The logbook: a line per flight, under its month. */
+.month {
+  position: sticky;
+  top: 80px;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  margin-inline: -20px;
+  padding: 10px 20px 8px;
+  background: var(--card);
+  font-size: 14px;
+  font-weight: 500;
+}
+.month span {
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.flight-line {
+  display: block;
+  margin-inline: -20px;
+  padding: 12px 20px;
+  box-shadow: inset 0 1px 0 var(--hair);
+}
+.flight-line:hover {
+  background: var(--muted);
+}
+.flight-line .code {
+  font-size: 19px;
+}
+.flight-way {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--route) calc(var(--flown, 1) * 100%), var(--track) 0);
+}
+.flight-way.is-aborted {
+  background: repeating-linear-gradient(to right, var(--destructive) 0 4px, transparent 4px 8px);
+  opacity: 0.7;
+}
+
+/* The flight from the side. */
+.flight-profile {
+  position: relative;
+}
+.flight-profile svg:first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.flight-profile > span {
+  position: absolute;
+  translate: -50% -62%;
+  color: var(--foreground);
+  transition: left 900ms linear, top 900ms linear;
+}
+.flight-profile > span svg {
+  filter: drop-shadow(0 0 2px var(--card)) drop-shadow(0 0 2px var(--card));
+}
+
+/* Counter wheels. */
+.drum {
+  display: inline-flex;
+  line-height: 1.2;
+}
+.drum-wheel {
+  height: 1.2em;
+  overflow: hidden;
+}
+.drum-wheel > span {
+  display: block;
+  transition: transform 600ms var(--ease-out);
+}
+.drum-wheel i {
+  display: block;
+  height: 1.2em;
+  font-style: normal;
+}
+
+/* The bar of the app: a dark airport sign, with the place you are at lit. */
+.app-bar {
+  position: relative;
+  z-index: 45;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 48px;
+  background: var(--chrome);
+}
+.bar-places {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  gap: 2px;
+  anchor-scope: --place;
+}
+.bar-places a {
+  padding: 5px 12px;
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--muted-foreground);
+}
+.bar-places a:hover {
+  color: var(--foreground);
+}
+/* A phone has these at the bottom (BottomBar). */
+@media (width < 48rem) {
+  .bar-places {
+    display: none;
+  }
+}
+.bar-places a[aria-current] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.bar-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+}
+.bar-button:hover,
+.bar-button[aria-current] {
+  background: var(--primary);
+  color: var(--foreground);
+}
+.bar-flight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 14px;
+}
+.bar-flight:hover {
+  background: var(--primary);
+}
+.bar-way {
+  position: relative;
+  width: clamp(60px, 9vw, 130px);
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--accent) calc(var(--flown) * 100%), var(--track) 0);
+}
+.bar-way svg {
+  position: absolute;
+  left: calc(var(--flown) * 100%);
+  top: 50%;
+  translate: -50% -50%;
+  color: var(--accent);
+  filter: drop-shadow(0 0 0 3px var(--chrome));
+}
+.frame {
+  --track: #47464c;
+}
+.bar-search {
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: min(560px, calc(100vw - 24px));
+  translate: -50% 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.45);
+  animation: search-in 200ms var(--ease-out);
+}
+@keyframes search-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 12% 70% 12% round 14px);
+  }
+}
+.bar-search label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding-inline: 18px;
+  color: var(--muted-foreground);
+}
+.bar-search input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  outline: none;
+  color: var(--foreground);
+  font-size: 16px;
+}
+.bar-search ul {
+  max-height: min(440px, 60vh);
+  overflow-y: auto;
+  padding: 4px 8px 8px;
+}
+.bar-search li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.bar-search li[aria-selected="true"] {
+  background: var(--primary-hover);
+}
+
+/* The tools of the map: one strip. */
+.map-tools {
+  position: absolute;
+  right: 12px;
+  bottom: 36px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--card);
+}
+.map-tools button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.map-tools button:hover,
+.map-tools button[aria-expanded="true"] {
+  background: var(--primary);
+}
+.map-style {
+  display: block;
+  font-size: 12px;
+  text-align: left;
+  color: var(--muted-foreground);
+}
+.map-style > span {
+  display: block;
+  height: 46px;
+  margin-bottom: 6px;
+  border-radius: 9px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+.map-style[aria-checked="true"] {
+  color: var(--foreground);
+}
+.map-style[aria-checked="true"] > span {
+  outline-color: var(--ring);
+}
+
+/* The welcome wizard: how a choice about motion looks. */
+.motion-demo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 26px 24px;
+  border-radius: 14px;
+  background: var(--muted);
+}
+.motion-demo .code {
+  font-size: 26px;
+}
+.motion-demo .flight-way {
+  flex: 1;
+  transform-origin: left;
+  animation: demo-way 1.6s var(--ease-out) both;
+}
+.motion-demo svg {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  translate: 50% -50%;
+}
+@keyframes demo-way {
+  from {
+    margin-right: 100%;
+  }
 }
 
 /* Small tag (number, registration, sim): a round chip. */
@@ -251,15 +627,20 @@ textarea,
 }
 
 /*
- * Tabs everywhere: round pills; the open tab is solid (near-black in the light
- * theme, lime in the dark one). Unlayered, so it wins over each tab bar's
- * own utility classes.
+ * Tabs everywhere: words, with one pill that slides to the open one (the
+ * browser ties it to that tab; where it cannot, the tab has the pill itself).
+ * Unlayered, so it wins over each tab bar's own utility classes.
  */
 [role="tab"] {
-  font-size: 12.5px !important;
+  font-size: 13px !important;
   font-weight: 500;
+  padding: 7px 10px !important;
   border-radius: 9999px !important;
   border-bottom-color: transparent !important;
+  color: var(--muted-foreground);
+}
+[role="tab"]:hover {
+  color: var(--foreground);
 }
 [role="tab"][aria-selected="true"] {
   background: var(--solid) !important;
@@ -267,6 +648,100 @@ textarea,
 }
 [role="tablist"] {
   border-radius: 9999px !important;
+  background: none;
+  padding: 0;
+  gap: 2px;
+}
+.segmented [aria-checked="true"] {
+  background: var(--card);
+}
+@layer base {
+  [role="tablist"],
+  .segmented {
+    position: relative;
+    isolation: isolate;
+  }
+}
+@supports (anchor-scope: --open) {
+  [role="tablist"],
+  .segmented {
+    anchor-scope: --open;
+  }
+  [role="tab"][aria-selected="true"],
+  .segmented [aria-checked="true"] {
+    anchor-name: --open;
+    background: none !important;
+  }
+  .bar-places a[aria-current] {
+    anchor-name: --place;
+    background: none;
+  }
+  [role="tablist"]:has([aria-selected="true"])::before,
+  .segmented:has([aria-checked="true"])::before,
+  .bar-places:has([aria-current])::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    position-anchor: --open;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    border-radius: 9999px;
+    background: var(--solid);
+    transition: inset 320ms var(--ease-out);
+  }
+  .segmented:has([aria-checked="true"])::before {
+    background: var(--card);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  }
+  .bar-places:has([aria-current])::before {
+    position-anchor: --place;
+    border-radius: 5px;
+    background: var(--accent);
+  }
+}
+
+/*
+ * Another screen (App.tsx, lib/motion.ts): its panel grows out of the one that
+ * was there, the codes of an opened flight travel to its own screen, and the
+ * map below stays live.
+ */
+html[data-change="screen"] {
+  view-transition-name: none;
+}
+html[data-change="screen"] .panel-stack > section:first-of-type {
+  view-transition-name: panel;
+}
+html[data-change="screen"] .panel-stack > section:nth-of-type(2) {
+  view-transition-name: panel-below;
+}
+html[data-change="screen"] .flight-line[data-opened] .flight-from,
+html[data-change="screen"] .route-from {
+  view-transition-name: flight-from;
+}
+html[data-change="screen"] .flight-line[data-opened] .flight-to,
+html[data-change="screen"] .route-to {
+  view-transition-name: flight-to;
+}
+::view-transition {
+  pointer-events: none;
+}
+html[data-change="screen"]::view-transition-group(*) {
+  animation-duration: 340ms;
+  animation-timing-function: var(--ease-out);
+}
+html[data-change="screen"]::view-transition-group(panel) {
+  overflow: clip;
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  background: var(--card);
+}
+html[data-change="screen"]::view-transition-old(panel) {
+  height: auto;
+  animation-duration: 110ms;
+}
+html[data-change="screen"]::view-transition-new(panel) {
+  height: auto;
+  animation-duration: 240ms;
+  animation-delay: 60ms;
 }
 
 /* Accent-coloured text (links, values): lime is for surfaces, so text gets the readable tint. */
@@ -329,7 +804,7 @@ textarea {
 /*
  * Motion: short and quick. Icons pop on hover and dip when pressed; panels and
  * popovers slide in once when a screen opens. All of it is switched off by
- * Settings → Appearance → Reduce motion and by the system setting (below).
+ * Settings → Display → Animations and by the system setting (below).
  */
 :root {
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -352,28 +827,6 @@ textarea {
 .press:active {
   transform: scale(0.96);
   transition-duration: 60ms;
-}
-
-/* The accent bar next to the active rail item grows in. */
-@keyframes indicator-in {
-  from {
-    transform: scaleY(0.2);
-    opacity: 0;
-  }
-}
-.nav-indicator {
-  animation: indicator-in 180ms var(--ease-out);
-}
-@media (max-width: 767px) {
-  .nav-indicator {
-    animation-name: indicator-in-x;
-  }
-}
-@keyframes indicator-in-x {
-  from {
-    transform: scaleX(0.2);
-    opacity: 0;
-  }
 }
 
 /* A screen's panels slide in from the left edge, one after the other. */
@@ -484,36 +937,14 @@ textarea {
   padding: 2px 6px;
 }
 .maplibregl-ctrl-attrib {
-  background: rgb(255 255 255 / 0.75) !important;
+  background: color-mix(in srgb, var(--card) 75%, transparent) !important;
   color: var(--muted-foreground) !important;
   font-size: 10px;
 }
 .maplibregl-ctrl-attrib a {
   color: var(--muted-foreground) !important;
 }
-.maplibregl-ctrl-group {
-  background: var(--card) !important;
-  border: 1px solid var(--border);
-  box-shadow: none !important;
-  border-radius: var(--radius) !important;
-  overflow: hidden;
-}
-.maplibregl-ctrl-group button + button {
-  border-top-color: var(--divider) !important;
-}
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
-  filter: invert(0.85);
-  transition: transform 110ms var(--ease-spring);
-}
-.maplibregl-ctrl-group button:hover .maplibregl-ctrl-icon {
-  transform: scale(1.14);
-}
-.maplibregl-ctrl-group button:active .maplibregl-ctrl-icon {
-  transform: scale(0.86);
-  transition-duration: 60ms;
-}
-
-/* Settings → Appearance → Reduce motion */
+/* Settings → Display → Animations */
 .reduce-motion *,
 .reduce-motion *::before,
 .reduce-motion *::after {

@@ -1,0 +1,1132 @@
+/*
+ * Preparing a flight fills the window: an apron at dusk with the pilot's own
+ * aircraft on it, or the airport from above, and along the bottom a flight
+ * progress strip that fills up with every choice. The scene has its own
+ * colours in both themes; lime is only for the chosen place and Start.
+ */
+.fly {
+  --wall: #566781;
+  --wall-mark: #64768f;
+  --floor: #3a475f;
+  --scene-ink: #f4f6fa;
+  --scene-quiet: #e0e7f2; /* 4.6:1 on the wall */
+  --panel: rgb(38 49 68 / 0.78);
+  --strip-h: 96px;
+  --side: 300px;
+  position: fixed;
+  inset: 3rem 0 0; /* below the title bar */
+  z-index: 40;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--strip-h);
+  background: var(--floor);
+  color: var(--scene-ink);
+  animation: fade-in 160ms ease both;
+}
+
+/*
+ * The hangar opens: two doors, closed while the aircraft are looked up. The
+ * left one stays partly in sight behind the fleet: the aircraft come out from
+ * behind it.
+ */
+.fly-doors {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fly-doors i {
+  position: absolute;
+  inset: 0 50% 0 0;
+  background:
+    repeating-linear-gradient(90deg, rgb(20 28 44 / 0.2) 0 2px, transparent 2px 75px),
+    linear-gradient(#506079, #445269 70%, #3d4a61);
+  background-position: 100% 0;
+  box-shadow: 0 0 34px rgb(16 23 38 / 0.5);
+}
+.fly-doors i + i {
+  inset: 0 0 0 50%;
+  background-position: 0 0;
+}
+.fly-doors.is-open i {
+  transform: translateX(calc(-100% + var(--side)));
+  animation: fly-door 1150ms cubic-bezier(0.7, 0, 0.18, 1) 120ms backwards;
+}
+.fly-doors.is-open i + i {
+  transform: translateX(105%);
+}
+@keyframes fly-door {
+  from {
+    transform: none;
+  }
+}
+.fly-status.is-door {
+  z-index: 2;
+  animation: fade-in 200ms ease 250ms both;
+}
+.fly .scroll-thin {
+  scrollbar-color: rgb(224 231 242 / 0.35) transparent;
+}
+.fly :focus-visible {
+  outline-color: var(--accent);
+}
+.fly-scene {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--floor);
+}
+
+/* The apron: a hangar wall and the ground in front of it. */
+.fly-stage {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  overflow: hidden;
+  background: radial-gradient(70% 90% at 62% 30%, #62738e, var(--wall) 60%, #4f5f79);
+  cursor: grab;
+  touch-action: none;
+}
+.fly-stage:active {
+  cursor: grabbing;
+}
+.fly-ground {
+  position: absolute;
+  inset: 68% 0 0;
+  background: linear-gradient(#43516b, var(--floor) 45%);
+}
+.fly-mark {
+  position: absolute;
+  bottom: 43%;
+  left: var(--side);
+  right: 24px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 52%;
+  /* As large as the wall allows: a letter is about two thirds as wide as it is high. */
+  font-size: min(calc((100cqw - var(--side) - 48px) / var(--letters) / 0.66), 46cqh);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  color: var(--wall-mark);
+  transform: translateX(calc(var(--look, 0) * -16px));
+}
+/* Every letter rises into place; only the ones that change. */
+.fly-mark span {
+  animation: fly-letter 620ms var(--ease-out) calc(var(--i) * 34ms) both;
+}
+@keyframes fly-letter {
+  from {
+    opacity: 0;
+    transform: translateY(34%);
+    clip-path: inset(0 -10% 70%);
+  }
+  to {
+    clip-path: inset(0 -10% -10%);
+  }
+}
+.fly-aircraft {
+  position: absolute;
+  bottom: 23%;
+  left: calc(var(--side) + (100cqw - var(--side)) / 2);
+  width: min(calc(100cqw - var(--side) - 90px), calc(50cqh * var(--ratio)), 1240px);
+  transform: translateX(-50%);
+  will-change: transform;
+  pointer-events: none;
+}
+/* The body leans on its main gear; the wet apron mirrors it. */
+.fly-aircraft > div {
+  transform: translateX(calc(var(--look, 0) * 9px)) rotate(var(--nose, 0deg));
+  transform-origin: var(--gear) 100%;
+  -webkit-box-reflect: below -2px linear-gradient(transparent 62%, rgb(0 0 0 / 0.2));
+}
+/* Its shadow on the ground. */
+.fly-aircraft::before {
+  content: "";
+  position: absolute;
+  inset: auto 6% -2.2%;
+  height: 7%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(12 18 30 / 0.6), transparent);
+}
+.fly-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 34% 62%; /* clear of the door */
+  pointer-events: none;
+  animation: fly-photo 900ms var(--ease-out) both;
+}
+@keyframes fly-photo {
+  from {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+.fly-stage .is-leaving {
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+/* A small photo hangs on the wall instead. */
+.fly-print {
+  position: absolute;
+  bottom: 26%;
+  left: calc(var(--side) + (100cqw - var(--side)) / 2);
+  max-width: calc(100cqw - var(--side) - 90px);
+  max-height: 52cqh;
+  object-fit: contain;
+  transform: translateX(-50%);
+  border-radius: 4px;
+  box-shadow: 0 18px 40px rgb(12 18 30 / 0.45);
+  animation: fade-in 260ms ease both;
+}
+
+.fly-fleet {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 0;
+  width: var(--side);
+  padding: 24px 12px 24px 28px;
+  overflow-y: auto;
+}
+.fly-fleet button {
+  display: block;
+  width: 100%;
+  padding: 5px 0;
+  text-align: left;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--scene-quiet);
+}
+.fly-fleet button:hover {
+  color: var(--scene-ink);
+}
+.fly-fleet button[aria-pressed="true"] {
+  color: var(--scene-ink);
+}
+.fly-fleet button > span {
+  display: inline-block;
+  max-width: 100%;
+  transition: transform 260ms var(--ease-out);
+}
+.fly-fleet button:not([aria-pressed="true"]):hover > span {
+  transform: translateX(7px);
+}
+.fly-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100px;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: 0 0;
+  transition:
+    transform 420ms var(--ease-out),
+    opacity 160ms ease;
+}
+/* The fleet comes in while the doors open. */
+.fly-fleet section {
+  animation: fly-in 600ms var(--ease-out) 420ms both;
+}
+.fly-fleet section:nth-of-type(2) {
+  animation-delay: 480ms;
+}
+.fly-fleet section:nth-of-type(3) {
+  animation-delay: 540ms;
+}
+.fly-fleet section:nth-of-type(n + 4) {
+  animation-delay: 600ms;
+}
+@keyframes fly-in {
+  from {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+}
+.fly h3 {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--scene-quiet);
+}
+.fly-fleet section + section {
+  margin-top: 16px;
+}
+.fly-fleet .fly-others button {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.fly-fleet p {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--scene-quiet);
+}
+.fly-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--scene-quiet);
+  color: var(--scene-quiet);
+}
+.fly-search:focus-within {
+  border-color: var(--scene-ink);
+  color: var(--scene-ink);
+}
+.fly-search input {
+  width: 100%;
+  padding: 9px 0;
+  background: none;
+  color: var(--scene-ink);
+  font-size: 14px;
+  outline: none;
+}
+.fly-search input::placeholder,
+.fly-code::placeholder {
+  color: var(--scene-quiet);
+  opacity: 0.85;
+}
+
+.fly-types {
+  position: absolute;
+  top: 20px;
+  left: calc(var(--side) + 18px);
+  right: 310px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.fly-types > div {
+  display: flex;
+  border-radius: 8px;
+  background: var(--panel);
+  padding: 4px;
+}
+.fly-types button {
+  padding: 7px 14px;
+  border-radius: 5px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--scene-quiet);
+}
+.fly-types button:hover {
+  color: var(--scene-ink);
+}
+.fly-types button[aria-pressed="true"] {
+  background: var(--scene-ink);
+  color: #263144;
+}
+.fly select {
+  height: 44px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--scene-ink);
+  padding: 0 12px;
+  font-size: 14px;
+  max-width: 420px;
+}
+.fly option,
+.fly optgroup {
+  background: #2c384d;
+  color: var(--scene-ink);
+}
+.fly-close {
+  position: absolute;
+  z-index: 2;
+  top: 20px;
+  right: 24px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgb(38 49 68 / 0.78);
+  color: var(--scene-ink);
+}
+.fly-own {
+  position: absolute;
+  z-index: 2;
+  top: 20px;
+  right: 80px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--scene-ink);
+  font-size: 13px;
+}
+.fly-own:hover,
+.fly-close:hover {
+  background: #263144;
+}
+
+/* The liveries, parked along the front. */
+.fly-paints {
+  position: absolute;
+  inset: auto 0 0 var(--side);
+}
+.fly-paint-row section {
+  animation: fly-park 520ms var(--ease-out) both;
+}
+@keyframes fly-park {
+  from {
+    opacity: 0;
+    transform: translateX(-60px);
+  }
+}
+.fly-paint-row {
+  display: flex;
+  gap: 22px;
+  padding: 0 28px 10px 18px;
+  overflow-x: auto;
+}
+.fly-paints h3 {
+  position: sticky;
+  left: 0;
+  width: max-content;
+  margin-bottom: 6px;
+}
+.fly-paint-row section > div {
+  display: flex;
+  gap: 4px;
+  margin-left: -10px;
+}
+.fly-all {
+  position: absolute;
+  top: -9px;
+  right: 24px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: #263144;
+  font-size: 13px;
+}
+.fly-all:hover {
+  background: #1c2434;
+}
+/* All of them at once, over the aircraft. */
+.fly-paints.is-open {
+  inset: 0;
+  padding: 84px 0 0 var(--side);
+  background: var(--floor);
+}
+.is-open .fly-paint-row {
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden auto;
+}
+.is-open section > div {
+  flex-wrap: wrap;
+}
+.is-open .fly-all {
+  top: 25px;
+  right: 310px;
+}
+.fly-paint-row > p {
+  align-self: center;
+  flex: 0 0 230px;
+  padding: 0 0 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--scene-quiet);
+}
+.fly-paint {
+  flex: 0 0 158px;
+  width: 158px;
+  padding: 8px 10px 9px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--scene-quiet);
+}
+.fly-paint > span + span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fly-paint > span:last-child {
+  min-height: 17px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.fly-paint:hover {
+  color: var(--scene-ink);
+  background: rgb(38 49 68 / 0.55);
+}
+.fly-paint[aria-pressed="true"] {
+  color: var(--scene-ink);
+  background: #263144;
+  box-shadow: inset 0 -3px var(--accent);
+}
+.fly-paint-picture {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 52px;
+  margin-bottom: 7px;
+  overflow: hidden;
+}
+.fly-paint-picture > * {
+  transition: transform 420ms var(--ease-out);
+}
+.fly-paint:hover .fly-paint-picture > * {
+  transform: translateX(5px);
+}
+.fly-paint-picture img:not(.absolute) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+/* The airport from above. */
+.fly-plan {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  animation: fade-in 360ms ease both;
+}
+.fly-airport > * {
+  animation: fly-in 520ms var(--ease-out) both;
+}
+.fly-airport > :nth-child(n + 2) {
+  animation-delay: 70ms;
+}
+.fly-airport > :nth-child(n + 3) {
+  animation-delay: 140ms;
+}
+.fly-airport {
+  position: absolute;
+  inset: 0 auto auto 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: 400px;
+  padding: 20px 36px 0 28px;
+  background: linear-gradient(90deg, #35425a 82%, transparent);
+}
+.fly-code {
+  display: block;
+  width: 100%;
+  height: 104px;
+  flex: none;
+  background: none;
+  color: var(--scene-ink);
+  font-size: 104px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+  outline: none;
+  border-bottom: 2px solid transparent;
+}
+.fly-code:focus {
+  border-color: var(--scene-quiet);
+}
+.fly-airport h2 {
+  margin: 8px 0 18px;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.fly-airport p {
+  margin-top: 14px;
+  max-width: 300px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--scene-quiet);
+}
+.fly-airport input:not(.fly-code) {
+  width: 300px;
+  border-radius: 8px;
+  background: rgb(38 49 68 / 0.78);
+  color: var(--scene-ink);
+  padding: 9px 12px;
+  font-size: 14px;
+}
+
+/* The table of gates: a row for each pier, its numbers next to it. */
+.fly-airport .fly-how {
+  margin: 0 0 12px;
+}
+.fly-stands {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 10px -18px 0 -8px;
+  padding: 0 8px 28px;
+  overflow-y: auto;
+  mask-image: linear-gradient(#000 calc(100% - 36px), transparent);
+}
+.fly-stands table {
+  width: 100%;
+  margin-top: 18px;
+  border-collapse: collapse;
+}
+.fly-stands caption {
+  padding-bottom: 4px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--scene-quiet);
+}
+.fly-stands tr {
+  border-top: 1px solid rgb(93 110 140 / 0.55);
+}
+.fly-stands th {
+  width: 48px;
+  padding: 6px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.fly-stands th button {
+  width: 40px;
+  height: 34px;
+  padding: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.fly-stands td {
+  padding: 6px 0;
+}
+.fly-stands button {
+  min-width: 38px;
+  height: 34px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.fly-stands .fly-any {
+  padding: 0 14px;
+  background: rgb(93 110 140 / 0.45);
+}
+.fly-stands button {
+  scroll-margin-block: 56px;
+}
+.fly-stands button:hover,
+.fly-stands button[data-pointed] {
+  background: rgb(93 110 140 / 0.85);
+}
+.fly .fly-stands button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/*
+ * The sky at the chosen hour, in the chosen weather. The colours come from the
+ * height of the sun (Sky.tsx) and glide to the next ones.
+ */
+@property --a {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #3c7cc2;
+}
+@property --b {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #7cb0df;
+}
+@property --c {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #cfe3f0;
+}
+@property --g {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #4d6353;
+}
+.fly-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(var(--a), var(--b) 42%, var(--c) 72%);
+  transition:
+    --a 420ms ease,
+    --b 420ms ease,
+    --c 420ms ease,
+    --g 420ms ease;
+  animation: fade-in 360ms ease both;
+}
+.fly-stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: #fff;
+  opacity: calc(var(--night) * 0.8);
+}
+.fly-clouds {
+  position: absolute;
+  inset: 0 auto 28% -12%;
+  width: 136%;
+  height: 72%;
+  /* At night the sky shows through them, and gives them its colour. */
+  filter: brightness(calc(var(--light) + var(--night) * 0.2)) opacity(calc(1 - var(--night) * 0.7));
+  transition: filter 420ms ease;
+  animation:
+    fade-in 700ms ease both,
+    fly-drift 260s linear both;
+}
+@keyframes fly-drift {
+  to {
+    transform: translateX(-12%);
+  }
+}
+.fly-land {
+  position: absolute;
+  inset: 72% 0 0;
+  background: linear-gradient(color-mix(in srgb, var(--g) 72%, var(--c)), var(--g) 45%);
+}
+.fly-land svg {
+  position: absolute;
+  inset: 0 0 0 400px;
+  width: calc(100% - 400px);
+  height: 100%;
+}
+.fly-runway {
+  fill: color-mix(in srgb, var(--g) 62%, #1d222c);
+}
+.fly-centre {
+  fill: rgb(255 255 255 / 0.75);
+}
+.fly-light {
+  fill: #ffe9b0;
+  opacity: calc(0.15 + var(--night) * 0.85);
+  filter: drop-shadow(0 0 0.7px #ffcf70);
+}
+.fly-falls {
+  position: absolute;
+  inset: -20% 0 0;
+  opacity: 0.5;
+}
+.fly-falls.is-rain {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='220'%3E%3Cg stroke='%23dfe8f5' stroke-width='1' stroke-opacity='.6'%3E%3Cpath d='M20 10l-4 26M70 60l-4 26M120 22l-4 26M150 120l-4 26M44 140l-4 26M96 170l-4 26M8 188l-4 26'/%3E%3C/g%3E%3C/svg%3E");
+  animation: fly-rain 520ms linear infinite;
+}
+.fly-falls.is-rain::before,
+.fly-falls.is-snow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  scale: 1.7;
+  rotate: 4deg;
+  opacity: 0.7;
+}
+@keyframes fly-rain {
+  to {
+    background-position: 0 220px;
+  }
+}
+.fly-falls.is-snow {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='310' height='270'%3E%3Cg fill='%23fff'%3E%3Ccircle cx='21' cy='16' r='1.6'/%3E%3Ccircle cx='97' cy='41' r='2.3'/%3E%3Ccircle cx='171' cy='12' r='1.1'/%3E%3Ccircle cx='262' cy='58' r='1.9'/%3E%3Ccircle cx='48' cy='103' r='1.2'/%3E%3Ccircle cx='139' cy='121' r='2'/%3E%3Ccircle cx='226' cy='139' r='1.4'/%3E%3Ccircle cx='294' cy='172' r='2.2'/%3E%3Ccircle cx='79' cy='188' r='2.1'/%3E%3Ccircle cx='183' cy='209' r='1.3'/%3E%3Ccircle cx='17' cy='236' r='1.7'/%3E%3Ccircle cx='244' cy='251' r='1.2'/%3E%3Ccircle cx='121' cy='259' r='1.5'/%3E%3C/g%3E%3C/svg%3E");
+  opacity: 0.85;
+  animation: fly-snow 9s linear infinite;
+}
+@keyframes fly-snow {
+  to {
+    background-position: 310px 270px;
+  }
+}
+/* The sky runs on behind the words, under a veil that keeps them readable at noon. */
+.fly-sky .fly-airport {
+  width: 470px;
+  padding-right: 106px;
+  background: linear-gradient(90deg, rgb(22 32 54 / 0.8), rgb(22 32 54 / 0.72) 66%, transparent);
+}
+/* The path of the sun that day; the whole field moves it. */
+.fly-arc {
+  position: absolute;
+  inset: 0 48px 0 440px;
+}
+.fly-arc svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.fly-arc path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.5;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+  stroke-opacity: 0.75;
+  vector-effect: non-scaling-stroke;
+}
+.fly-arc > span {
+  position: absolute;
+  bottom: 18px;
+  translate: -50% 0;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.fly-arc input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+}
+.fly-arc input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 100%;
+}
+.fly-arc i {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  margin: -27px;
+  border-radius: 50%;
+  background: #fff3cf;
+  box-shadow:
+    0 0 0 8px rgb(255 243 207 / 0.22),
+    0 0 70px 26px rgb(255 226 160 / 0.5);
+  pointer-events: none;
+  opacity: var(--veil);
+  transition:
+    scale 200ms var(--ease-out),
+    opacity 420ms ease;
+}
+.fly-arc i.is-down {
+  opacity: 1;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.85);
+}
+.fly-arc input:hover ~ i {
+  scale: 1.08;
+}
+.fly-arc input:active ~ i {
+  scale: 0.94;
+}
+.fly-arc input:focus-visible ~ i {
+  outline: 2px solid var(--accent);
+  outline-offset: 6px;
+}
+.fly-when {
+  display: flex;
+  gap: 8px;
+}
+.fly-when button,
+.fly-airport .fly-when input {
+  width: auto;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--scene-ink);
+  font-size: 14px;
+  color-scheme: dark;
+}
+.fly-when button[aria-pressed="true"] {
+  background: var(--scene-ink);
+  color: #263144;
+}
+.fly-weather {
+  display: grid;
+  justify-items: start;
+  margin: 18px 0 0 -10px;
+  overflow-y: auto;
+}
+.fly-weather button {
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--scene-quiet);
+}
+.fly-weather button:hover {
+  color: var(--scene-ink);
+}
+.fly-weather button[aria-checked="true"] {
+  background: var(--scene-ink);
+  color: #263144;
+}
+
+/* What is going on, painted on the wall. */
+.fly-status {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  max-width: 780px;
+  padding: 40px 48px;
+}
+.fly-status h2 {
+  font-size: clamp(34px, 4.6vw, 64px);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+.fly-status p {
+  margin-top: 14px;
+  max-width: 56ch;
+  font-size: 16px;
+  line-height: 1.5;
+}
+/* The simulator gets ready: over the map, which stays in the pilot's hands. */
+.fly.is-busy {
+  animation: none;
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: none;
+  pointer-events: none;
+}
+.is-busy > * {
+  pointer-events: auto;
+}
+main:has(.is-busy) :is(.map-tools, .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left) {
+  margin-bottom: 96px;
+}
+.is-busy .fly-strip {
+  grid-row: 2;
+}
+.is-busy .fly-status {
+  margin: 16px;
+  max-width: 520px;
+  padding: 24px 28px 26px;
+  border-radius: 14px;
+  background: #35425a;
+}
+.is-busy .fly-status h2 {
+  font-size: 34px;
+  text-wrap: balance;
+}
+.is-busy .fly-status p {
+  font-size: 14px;
+}
+
+/* The flight progress strip: paper in a holder, one box for every fact. */
+.fly-strip {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1.3fr 1.3fr 1.1fr 0.9fr 1fr 1fr 220px;
+  background: #fff;
+  color: #161616;
+}
+.fly:not(.is-busy) .fly-strip {
+  animation: fly-strip 700ms var(--ease-out) 260ms both;
+}
+@keyframes fly-strip {
+  from {
+    transform: translateY(100%);
+  }
+}
+.fly-strip > * {
+  min-width: 0;
+  border-right: 1px solid #c9ced8;
+}
+.fly-strip > :last-child {
+  border-right: 0;
+}
+.fly-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 18px;
+  text-align: left;
+}
+.fly-box > span:first-child {
+  font-size: 12px;
+  color: #5b6270;
+}
+.fly-box > span:last-child {
+  overflow: hidden;
+  font-size: 19px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: fly-value 320ms var(--ease-out);
+}
+/* What was just chosen is set in its box. */
+@keyframes fly-value {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.fly-box.is-empty > span:last-child {
+  color: #5b6270;
+  font-weight: 400;
+}
+button.fly-box:hover {
+  background-color: #eef1f6;
+}
+.fly-strip :focus-visible {
+  outline-color: #161616;
+  outline-offset: -4px;
+}
+/* The box of the scene above it. */
+.fly-box {
+  background: linear-gradient(var(--floor), var(--floor)) 0 0 / 0% 4px no-repeat;
+  transition:
+    background-size 420ms var(--ease-out),
+    background-color 120ms ease;
+}
+.fly-box[aria-current="true"],
+.fly-box[aria-current="step"] {
+  background-size: 100% 4px;
+}
+.fly-box.is-done > span:last-child::after {
+  content: " ✓";
+}
+.fly-box.is-warn > span:last-child {
+  color: #8a5a00;
+}
+.fly-go {
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 0 20px;
+  text-align: center;
+}
+.fly-go:hover {
+  background: var(--accent-strong);
+}
+.fly-go > span {
+  display: block;
+}
+.fly-go > span:first-child {
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.fly-go > span + span {
+  font-size: 12px;
+}
+.fly-go:disabled {
+  background: #e3e7ee;
+  color: #4d5462;
+}
+.fly-strip.is-steps {
+  grid-template-columns: repeat(4, 1fr) 250px;
+}
+.fly-strip.is-end {
+  grid-template-columns: 1fr 250px 250px;
+}
+.fly-quiet {
+  font-size: 15px;
+  font-weight: 500;
+}
+.fly-quiet:hover {
+  background: #eef1f6;
+}
+
+/* The add-ons of this flight, lifted out of the strip. */
+.fly-addons {
+  position: absolute;
+  z-index: 4;
+  right: 220px;
+  bottom: calc(var(--strip-h) + 12px);
+  width: 400px;
+  max-height: 60%;
+  overflow-y: auto;
+  padding: 20px 22px;
+  border-radius: 10px;
+  background: #fff;
+  color: #161616;
+  box-shadow: 0 18px 50px rgb(12 18 30 / 0.4);
+  animation: pop-in 180ms var(--ease-out) both;
+  --primary: #dfe3ea;
+  --solid: #222124;
+  --on-solid: #fff;
+}
+.fly-addons h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: inherit;
+}
+.fly-addons h3:not(:first-child),
+.fly-addons div > h3 {
+  margin-top: 18px;
+}
+.fly-addons p {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #5b6270;
+}
+.fly-addons li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 7px 0;
+  font-size: 14px;
+}
+
+@media (max-width: 1180px) {
+  .fly {
+    --side: 240px;
+  }
+  .fly-strip {
+    grid-template-columns: 1.15fr 1.15fr 1fr 0.9fr 1fr 0.9fr 160px;
+  }
+  .fly-strip.is-steps {
+    grid-template-columns: repeat(4, 1fr) 190px;
+  }
+  .fly-box {
+    padding: 0 12px;
+  }
+  .fly-box > span:last-child {
+    font-size: 16px;
+  }
+  .fly-addons {
+    right: 160px;
+  }
+  .fly-go > span:first-child {
+    font-size: 18px;
+  }
+}
+
+/* Start: the scene closes to a point over the globe, the strip stays where it is. */
+html[data-change="start"] .fly:not(.is-busy) {
+  view-transition-name: fly-scene;
+}
+html[data-change="start"] .fly-strip {
+  view-transition-name: fly-strip;
+}
+html[data-change="start"]::view-transition-old(root) {
+  display: none;
+}
+html[data-change="start"]::view-transition-new(root) {
+  animation: none;
+}
+html[data-change="start"]::view-transition-old(fly-scene) {
+  animation: fly-iris 950ms cubic-bezier(0.65, 0, 0.2, 1) both;
+}
+html[data-change="start"]::view-transition-group(fly-strip) {
+  z-index: 2;
+  animation-duration: 600ms;
+}
+@keyframes fly-iris {
+  from {
+    clip-path: circle(75% at 50% 48%);
+  }
+  to {
+    clip-path: circle(0% at 50% 48%);
+  }
+}

@@ -1,15 +1,15 @@
 import type { ReactNode, Ref } from "react";
-import { PHASE_LABEL, SIM_LABEL, rateLanding } from "../lib/format";
+import { PHASE_LABEL, rateLanding } from "../lib/format";
 import type { FlightPhase } from "../lib/types";
 import { vsUnit, vsValue } from "../lib/units";
 
-/** Tile readout: quiet label over a mono value. */
-export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
+/** A reading: a quiet label over its value. Side by side in a `cells` grid. */
+export function Stat({ label, value, hint, big = false }: { label: string; value: ReactNode; hint?: ReactNode; big?: boolean }) {
   return (
-    <div className="tile px-3 py-2.5">
+    <div className="stat">
       <div className="label">{label}</div>
-      <div className="tabular mt-1 text-[20px] leading-tight text-text">{value}</div>
-      {hint && <div className="mt-0.5 text-micro text-muted">{hint}</div>}
+      <div className={`tabular truncate leading-tight text-text ${big ? "mt-1 text-[26px]" : "mt-0.5 text-[16px]"}`}>{value}</div>
+      {hint && <div className="mt-0.5 text-[12px] text-muted">{hint}</div>}
     </div>
   );
 }
@@ -22,21 +22,16 @@ const TONE: Record<string, string> = {
   none: "text-muted",
 };
 
-export function LandingRate({ fpm, withLabel = false }: { fpm: number | null | undefined; withLabel?: boolean }) {
+export function LandingRate({ fpm, withLabel = false, unit = true }: { fpm: number | null | undefined; withLabel?: boolean; unit?: boolean }) {
   if (fpm === null || fpm === undefined) return <span className="tabular text-muted">---</span>;
   const r = rateLanding(fpm);
   return (
     <span className={`tabular ${TONE[r.tone]}`}>
       {vsValue(fpm)}
-      <span className="ml-0.5 text-[0.8em] uppercase opacity-70">{vsUnit()}</span>
+      {unit && <span className="ml-1 text-[0.8em] opacity-70">{vsUnit()}</span>}
       {withLabel && <span className="label ml-1.5 !text-current opacity-80">{r.label}</span>}
     </span>
   );
-}
-
-/** Simulator tag. */
-export function SimBadge({ sim }: { sim: string }) {
-  return <span className="pill pill-lime">{SIM_LABEL[sim] ?? sim}</span>;
 }
 
 export function PhasePill({ phase, live = false }: { phase: FlightPhase; live?: boolean }) {

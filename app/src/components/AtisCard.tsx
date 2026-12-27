@@ -40,12 +40,12 @@ export function AtisCard({ icao }: { icao: string }) {
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-body text-text">
-                ATIS{kind(a) ? ` · ${kind(a)}` : ""}
+                ATIS{kind(a) ? `, ${kind(a)}` : ""}
                 {a.frequency && <span className="tabular ml-2 text-muted">{a.frequency}</span>}
               </div>
               <div className="truncate text-[11px] text-muted">
-                <span className={NET_CLASS[a.network]}>{a.network}</span> · {a.callsign}
-                {a.updated ? ` · ${timeAgo(a.updated)}` : ""}
+                <span className={NET_CLASS[a.network]}>{a.network}</span>, {a.callsign}
+                {a.updated ? `, ${timeAgo(a.updated)}` : ""}
               </div>
             </div>
           </div>
@@ -59,7 +59,7 @@ export function AtisCard({ icao }: { icao: string }) {
                   onClick={() => setPick(i)}
                   className={`press rounded-sm px-2.5 py-0.5 text-[11px] ${i === pick ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
                 >
-                  {kind(x) ?? x.callsign} · {x.network}
+                  {kind(x) ?? x.callsign}, {x.network}
                 </button>
               ))}
             </div>
@@ -89,7 +89,7 @@ export function AtisCard({ icao }: { icao: string }) {
           <div className="label mb-1">Online ATC</div>
           <div className="flex flex-wrap gap-1.5">
             {controllers.map((c) => (
-              <span key={`${c.network}-${c.callsign}`} className="rounded-md bg-panel-3 px-2 py-1 text-[12px]" title={[c.callsign, c.name, c.network].filter(Boolean).join(" · ")}>
+              <span key={`${c.network}-${c.callsign}`} className="rounded-md bg-panel-3 px-2 py-1 text-[12px]" title={[c.callsign, c.name, c.network].filter(Boolean).join(", ")}>
                 <span className="font-medium text-text">{c.position}</span>
                 {c.frequency && <span className="tabular ml-1.5 text-muted">{c.frequency}</span>}
                 <span className={`ml-1.5 text-[10px] ${NET_CLASS[c.network]}`}>{c.network === "VATSIM" ? "VAT" : "IVA"}</span>

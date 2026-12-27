@@ -7,18 +7,22 @@ import { hasTracker } from "./tracker";
  * who did it before a step was added get only the new step, once.
  */
 const KEY = "kronos.onboarded";
-/** 2: the sceneries step (December 2026). */
-const VERSION = 2;
+/** The steps that came later, and since which version. */
+const SINCE: Record<string, number> = { scenery: 2, motion: 3 };
+const VERSION = 3;
 
 /** Closed, every step, or only what is new since the pilot did the wizard. */
 export type WelcomeMode = "closed" | "full" | "new";
 
+let done = 0;
+/** Whether a step is new for this pilot. Sceneries are about this PC's simulator: nothing to ask on the web. */
+export const isNewStep = (id: string) => done < (SINCE[id] ?? 0) && (id !== "scenery" || hasTracker);
+
 function first(): WelcomeMode {
   try {
-    const done = Number(localStorage.getItem(KEY) ?? 0);
+    done = Number(localStorage.getItem(KEY) ?? 0);
     if (!done) return "full";
-    // The new step is about this PC's simulator: nothing to ask on the web.
-    return done < VERSION && hasTracker ? "new" : "closed";
+    return done < VERSION ? "new" : "closed";
   } catch {
     return "closed"; // no storage: do not nag on every start
   }

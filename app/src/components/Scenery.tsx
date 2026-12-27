@@ -85,7 +85,7 @@ export function SceneryRow({ p }: { p: SceneryPackage }) {
         <div className="truncate text-body text-text" title={`${title}\n${p.path}`}>
           {title}
         </div>
-        <div className="truncate text-[11px] text-muted">{[p.creator, p.version && `v${p.version}`].filter(Boolean).join(" · ") || p.name}</div>
+        <div className="truncate text-[11px] text-muted">{[p.creator, p.version && `v${p.version}`].filter(Boolean).join(", ") || p.name}</div>
         <div className={`text-[11px] ${p.active ? "text-gold" : "text-muted"}`}>{p.active ? `In ${p.sims.join(" and ") || "the simulator"}` : "In your library, not linked"}</div>
         {error && <div className="text-[11px] text-bad">{error}</div>}
       </div>
@@ -209,7 +209,7 @@ export function ScenerySummary() {
           {n ? `Scenery for ${n} ${n === 1 ? "airport" : "airports"}` : s.scanning || !s.ready ? "Looking for your sceneries…" : "No airport sceneries found yet"}
         </div>
         <div className={`text-[12px] ${s.error ? "text-bad" : "text-muted"}`}>
-          {s.error ?? (n ? `${active} in the simulator, ${n - active} only in your library${s.scannedAtMs ? ` · ${s.scanning ? "searching" : timeAgo(new Date(s.scannedAtMs).toISOString())}` : ""}` : s.scanning ? "This takes a few seconds the first time." : "Add the folder your sceneries are in.")}
+          {s.error ?? (n ? `${active} in the simulator, ${n - active} only in your library${s.scannedAtMs ? `, ${s.scanning ? "searching" : timeAgo(new Date(s.scannedAtMs).toISOString())}` : ""}` : s.scanning ? "This takes a few seconds the first time." : "Add the folder your sceneries are in.")}
         </div>
       </div>
       <Button variant="secondary" className="!h-8 shrink-0 !px-3.5" disabled={s.scanning} onClick={() => void scanScenery()}>
@@ -220,7 +220,7 @@ export function ScenerySummary() {
 }
 
 const kindOf = (f: SceneryFolder) =>
-  !f.exists ? "Not found on this PC" : f.kind === "community" ? `Community folder${f.sim ? ` · ${f.sim}` : ""}` : f.custom ? "Added by you" : "Addons Linker library";
+  !f.exists ? "Not found on this PC" : f.kind === "community" ? `Community folder${f.sim ? `, ${f.sim}` : ""}` : f.custom ? "Added by you" : "Addons Linker library";
 
 /** The folders Kronos Flight searches: found by itself, switched on or off, and the pilot's own. */
 export function SceneryFolders() {

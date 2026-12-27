@@ -9,7 +9,7 @@ import { COMPANION_URL } from "../lib/supabase";
 import { scheduleStatus, toMs } from "../lib/schedule";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
-import { AirlineMark, RouteProgress, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
+import { AirlineMark, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
 import { BackIcon, FollowIcon, ShareIcon, UserIcon } from "../components/icons";
 import { Button, Empty, LandingRate, Spinner, inputClass } from "../components/ui";
 import { askConfirm, showText } from "../components/ConfirmDialog";
@@ -279,7 +279,7 @@ export function FlightDetail() {
 
   const f = flight;
   const arrIdent = f.arrival_icao ?? (live ? f.planned_arrival_icao : null);
-  const number = f.flight_number || f.callsign || `${f.departure_icao ?? "????"} → ${arrIdent ?? "????"}`;
+  const number = f.flight_number || f.callsign || `${f.departure_icao ?? "????"} to ${arrIdent ?? "????"}`;
   const r = rateLanding(f.landing_rate_fpm);
   const timeline = events.filter((e) => EVENT_LABEL[e.type]);
   const mine = session?.user.id === f.user_id;
@@ -303,14 +303,14 @@ export function FlightDetail() {
   const arrivalTime = f.block_on_at ?? f.ended_at;
   const share = async () => {
     const text = [
-      `${number} ${f.departure_icao ?? "????"} → ${arrIdent ?? "????"}`,
+      `${number} ${f.departure_icao ?? "????"} to ${arrIdent ?? "????"}`,
       [f.aircraft_icao, f.registration].filter(Boolean).join(" "),
       `${fmtDist(f.distance_nm)}, ${formatDuration(flightMinutes(f))}`,
       f.landing_rate_fpm != null ? `landing ${fmtVs(f.landing_rate_fpm)}` : live ? PHASE_LABEL[f.phase] : null,
-      `Kronos Flight · ${SIM_LABEL[f.sim] ?? f.sim}`,
+      `Kronos Flight, ${SIM_LABEL[f.sim] ?? f.sim}`,
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
     // Public flights get a link to the web companion.
     const shared = f.is_public ? `${text}\n${COMPANION_URL}#/flights/${f.id}` : text;
     try {
@@ -359,7 +359,7 @@ export function FlightDetail() {
           }
           titleClassName="text-highlight"
           hero={banner ? <BannerHero banner={banner} onOpen={() => setOpenMedia(f.banner_media_id ?? null)} /> : undefined}
-          subtitle={[registration, f.aircraft_icao || f.aircraft_title, f.pilot ? pilotName(f.pilot) : null].filter(Boolean).join(" · ")}
+          subtitle={[registration, f.aircraft_icao || f.aircraft_title, f.pilot ? pilotName(f.pilot) : null].filter(Boolean).join(", ")}
           actions={
             <Link to={mine ? "/flights" : "/"} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text" title="Back">
               <BackIcon width={16} height={16} />
@@ -369,12 +369,23 @@ export function FlightDetail() {
         >
           <div className="space-y-4">
             {/* Route: both airports, the line between them, flown and remaining */}
-            <div className="tile px-4 py-4">
-              <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5">
-                <span className={`code text-h2 ${f.departure_icao ? "text-text" : "text-muted"}`}>{shortCode(f.departure_icao, airports) ?? "····"}</span>
-                <RouteProgress progress={flightProgress(f)} tone={f.status === "aborted" ? "bad" : "accent"} />
-                <span className={`code text-h2 ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
-                <div className="col-span-3 mt-2">
+            <div className="pt-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className={`code route-from text-[40px] ${f.departure_icao ? "text-text" : "text-muted"}`}>{shortCode(f.departure_icao, airports) ?? "····"}</span>
+                <span className={`code route-to text-[40px] ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
+              </div>
+              <div className="mt-1.5 flex justify-between gap-3 text-[12px] text-muted">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <Flag code={countryOf(f.departure_icao, airports)} />
+                  <span className="truncate">{cityOf(f.departure_icao, airports) || f.departure_icao}</span>
+                </span>
+                <span className="flex min-w-0 items-center justify-end gap-1.5">
+                  <span className="truncate">{cityOf(arrIdent, airports) || arrIdent}</span>
+                  <Flag code={countryOf(arrIdent, airports)} />
+                </span>
+              </div>
+              <div>
+                <div className="mt-3">
                 <FlightStatusBar
                   phase={f.phase}
                   status={f.status}
@@ -389,30 +400,20 @@ export function FlightDetail() {
                 />
                 </div>
               </div>
-              <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <Flag code={countryOf(f.departure_icao, airports)} />
-                  <span className="truncate">{cityOf(f.departure_icao, airports) || f.departure_icao}</span>
-                </span>
-                <span className="flex min-w-0 items-center justify-end gap-1.5">
-                  <span className="truncate">{cityOf(arrIdent, airports) || arrIdent}</span>
-                  <Flag code={countryOf(arrIdent, airports)} />
-                </span>
-              </div>
-              <div className="tabular mt-3 flex justify-between gap-3 border-t border-hair pt-3 text-[12px] text-muted">
+              <div className="tabular mt-3 flex justify-between gap-3 border-t border-hair pt-3 text-[13px] text-muted">
                 <span>
-                  {fmtDist(f.distance_nm)} · {formatDuration(flightMinutes(f))}
+                  {fmtDist(f.distance_nm)}, {formatDuration(flightMinutes(f))}
                 </span>
                 {live && remainingNm != null ? (
                   <span>
-                    {fmtDist(remainingNm)}{remainingMin != null ? ` · ${formatDuration(remainingMin)}` : ""} to go
+                    {fmtDist(remainingNm)}{remainingMin != null ? `, ${formatDuration(remainingMin)}` : ""} to go
                   </span>
                 ) : null}
               </div>
             </div>
 
             {/* Actions */}
-            <div className="tile grid grid-cols-3 divide-x divide-hair text-body">
+            <div className="cells grid-cols-3 text-body">
               <button
                 onClick={() => setChase((c) => !c)}
                 disabled={positions.length < 2}
@@ -439,14 +440,14 @@ export function FlightDetail() {
               )}
             </div>
 
-            <div className="flex gap-1 overflow-x-auto rounded-xl bg-panel-2 p-1 [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Flight">
+            <div className="flex overflow-x-auto [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Flight">
               {tabs.map(([t, label]) => (
                 <button
                   key={t}
                   role="tab"
                   aria-selected={tab === t}
                   onClick={() => setTab(t)}
-                  className={`flex-1 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] ${tab === t ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
+                  className="flex-1 whitespace-nowrap"
                 >
                   {label}
                 </button>
@@ -456,14 +457,14 @@ export function FlightDetail() {
             {tab === "overview" && (
             <>
             {/* Times */}
-            <div className="grid grid-cols-2 gap-2">
-              <div className="tile px-4 py-1.5 text-body">
-                <div className="label pb-0.5 pt-2">Departure</div>
+            <div className="cells grid-cols-2">
+              <div className="text-body">
+                <div className="label pb-0.5">Departure</div>
                 {line("Scheduled", hhmm(f.scheduled_out_at))}
                 {line("Off block", hhmm(f.block_off_at))}
               </div>
-              <div className="tile px-4 py-1.5 text-body">
-                <div className="label pb-0.5 pt-2">Arrival</div>
+              <div className="text-body">
+                <div className="label pb-0.5">Arrival</div>
                 {line("Scheduled", hhmm(f.scheduled_in_at))}
                 {arrivalTime ? line("On block", hhmm(arrivalTime)) : line("Estimated", hhmm(eta))}
               </div>
@@ -471,7 +472,7 @@ export function FlightDetail() {
 
             {/* Details */}
             <div>
-              <div className="mb-2 px-1 text-body font-medium">Details</div>
+              <div className="mb-2 text-body font-medium">Details</div>
               <div className="tile px-4 py-1 text-body">
                 {line("Aircraft", f.aircraft_title || f.aircraft_icao || "Unknown", false)}
                 {f.registration && line("Registration", f.registration)}
@@ -495,11 +496,11 @@ export function FlightDetail() {
 
             {tab === "landing" && hasLanding && (
               <div>
-                <div className="mb-2 flex items-baseline justify-between px-1 text-body">
+                <div className="mb-2 flex items-baseline justify-between text-body">
                   <span className="font-medium">Landing</span>
                   <span className="text-muted">{r.label}</span>
                 </div>
-                <div className="tile grid grid-cols-3 gap-y-3 px-4 py-3.5">
+                <div className="cells grid-cols-3">
                   {[
                     ["Rate", <LandingRate key="r" fpm={f.landing_rate_fpm} />],
                     ["G-force", `${f.landing_g ?? "-"} G`],
@@ -521,7 +522,7 @@ export function FlightDetail() {
 
             {tab === "route" && f.planned_route && (
               <div>
-                <div className="mb-2 flex items-baseline justify-between px-1 text-body">
+                <div className="mb-2 flex items-baseline justify-between text-body">
                   <span className="font-medium">Filed route</span>
                   <span className="tabular text-[12px] text-muted">{fmtDist(f.planned_distance_nm)}</span>
                 </div>
@@ -531,7 +532,7 @@ export function FlightDetail() {
 
             {tab === "route" && timeline.length > 0 && (
               <div>
-                <div className="mb-2 px-1 text-body font-medium">Timeline</div>
+                <div className="mb-2 text-body font-medium">Timeline</div>
                 <ol className="tile px-4 py-1 text-body">
                   {timeline.map((e) => (
                     <li key={e.id} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-hair">

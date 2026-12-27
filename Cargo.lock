@@ -2407,6 +2407,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tokio",
+ "tokio-util",
  "webview2-com",
  "windows-core",
 ]

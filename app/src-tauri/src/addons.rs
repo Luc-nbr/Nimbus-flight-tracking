@@ -1,0 +1,587 @@
+//! Add-ons and flights in MSFS for the window: what is on, presets, and
+//! starting the simulator with a flight that is ready to go.
+
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use nimbus_core::addons::{self, Failure, Overview, PresetMode};
+use nimbus_core::hangar::{self, Hangar};
+use nimbus_core::msfs_flight::{self as msfs, Client, Flight, Model, Places, SimScreen, Stand, Start};
+use nimbus_core::scenery;
+use nimbus_core::simconnect::msfs::MsfsOptions;
+use serde::{Deserialize, Serialize};
+use tauri::{Emitter, State};
+use tauri_plugin_opener::OpenerExt;
+use tokio_util::sync::CancellationToken;
+
+use crate::scenery::Scenery;
+
+/// A start of the simulator, with updates and a full library, may take this long.
+const START_PATIENCE: Duration = Duration::from_secs(15 * 60);
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Settings {
+    /// Name of a preset: its add-ons.
+    presets: BTreeMap<String, Vec<String>>,
+    /// On in every preset.
+    always: Vec<String>,
+    /// The Community folder add-ons are switched on in, when there are more.
+    community: Option<String>,
+}
+
+/// What was read before, to show at once and while the simulator is off.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Known {
+    hangar: hangar::Cache,
+    models: Vec<Model>,
+}
+
+pub struct Addons {
+    dir: PathBuf,
+    settings: Mutex<Settings>,
+    known: Mutex<Known>,
+    /// Links are changed by one request at a time.
+    busy: Mutex<()>,
+    starting: Mutex<Option<CancellationToken>>,
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn read<T: Default + serde::de::DeserializeOwned>(path: &Path) -> T {
+    std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Through a second file, so that a crash never leaves half a file with presets.
+fn write<T: Serialize>(path: &Path, v: &T) -> Result<(), String> {
+    let part = path.with_extension("part");
+    std::fs::write(&part, serde_json::to_vec(v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&part, path).map_err(|e| e.to_string())
+}
+
+/// What the window shows.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddonsState {
+    #[serde(flatten)]
+    overview: Overview,
+    #[serde(flatten)]
+    settings: Settings,
+    /// The simulator reads its add-ons when it starts.
+    sim_runs: bool,
+    /// What did not work, of what was asked last.
+    failed: Vec<Failure>,
+}
+
+impl Addons {
+    pub fn load(data_dir: &Path) -> Arc<Self> {
+        Arc::new(Self {
+            settings: Mutex::new(read(&data_dir.join("addons.json"))),
+            known: Mutex::new(read(&data_dir.join("hangar.json"))),
+            dir: data_dir.to_path_buf(),
+            busy: Mutex::new(()),
+            starting: Mutex::new(None),
+        })
+    }
+
+    fn save_known(&self) {
+        // Only what can be read again: no reason to stop a flight for.
+        let _ = write(&self.dir.join("hangar.json"), &*lock(&self.known));
+    }
+
+    /// Each airport in a file of its own: the ground plan of a large one is some 200 kB.
+    fn airport_file(&self, icao: &str) -> PathBuf {
+        self.dir.join("airports").join(format!("{icao}.json"))
+    }
+
+    fn save_places(&self, icao: &str, places: &Places) {
+        let _ = std::fs::create_dir_all(self.dir.join("airports"));
+        let _ = write(&self.airport_file(icao), places);
+    }
+
+    fn change(&self, f: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let mut s = lock(&self.settings);
+        let mut next = s.clone();
+        f(&mut next);
+        write(&self.dir.join("addons.json"), &next)?;
+        *s = next;
+        Ok(())
+    }
+
+    fn look(scenery: &Scenery) -> Overview {
+        addons::overview(&scenery::folders(&scenery.settings()))
+    }
+
+    /// The chosen Community folder, or the plain one of the newest simulator.
+    fn community(&self, now: &Overview) -> Option<String> {
+        let chosen = lock(&self.settings).community.clone();
+        let plain = |c: &&addons::Community| c.path.to_ascii_lowercase().ends_with("community");
+        let newest = |c: &&addons::Community| c.sim.as_deref() == Some("MSFS 2024");
+        now.communities
+            .iter()
+            .find(|c| Some(&c.path) == chosen.as_ref())
+            .or_else(|| now.communities.iter().filter(newest).find(plain))
+            .or_else(|| now.communities.iter().find(plain))
+            .or(now.communities.first())
+            .map(|c| c.path.clone())
+    }
+
+    fn state(&self, scenery: &Scenery, failed: Vec<Failure>) -> AddonsState {
+        let overview = Self::look(scenery);
+        let mut settings = lock(&self.settings).clone();
+        settings.community = self.community(&overview);
+        AddonsState { overview, settings, sim_runs: msfs::simulator_runs(), failed }
+    }
+
+    /// Switch what `what` gives (on, off) for the add-ons as they are now.
+    fn switch(&self, scenery: &Scenery, what: impl FnOnce(&Overview, &str, &Settings) -> (Vec<String>, Vec<String>)) -> Result<AddonsState, String> {
+        let _one = lock(&self.busy);
+        let now = Self::look(scenery);
+        let community = self.community(&now).ok_or("No Community folder of a simulator was found on this PC.")?;
+        let settings = lock(&self.settings).clone();
+        let (on, off) = what(&now, &community, &settings);
+        let failed = addons::switch(&now, &community, &on, &off);
+        Ok(self.state(scenery, failed))
+    }
+}
+
+type Both<'a> = (State<'a, Arc<Addons>>, State<'a, Arc<Scenery>>);
+
+async fn background<T: Send + 'static>((addons, scenery): Both<'_>, work: impl FnOnce(&Addons, &Scenery) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    let (a, s) = (Arc::clone(&addons), Arc::clone(&scenery));
+    tauri::async_runtime::spawn_blocking(move || work(&a, &s)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn addons_state(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>) -> Result<AddonsState, String> {
+    background((addons, scenery), |a, s| Ok(a.state(s, Vec::new()))).await
+}
+
+#[tauri::command]
+pub async fn addons_switch(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, on: Vec<String>, off: Vec<String>) -> Result<AddonsState, String> {
+    background((addons, scenery), move |a, s| a.switch(s, |_, _, _| (on, off))).await
+}
+
+/// Which Community folder add-ons are switched on in.
+#[tauri::command]
+pub async fn addons_community(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, path: String) -> Result<AddonsState, String> {
+    background((addons, scenery), move |a, s| {
+        a.change(|x| x.community = Some(path))?;
+        Ok(a.state(s, Vec::new()))
+    })
+    .await
+}
+
+/// Keep an add-on on in every preset, or not any more.
+#[tauri::command]
+pub async fn addons_always(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, paths: Vec<String>, always: bool) -> Result<AddonsState, String> {
+    background((addons, scenery), move |a, s| {
+        a.change(|x| {
+            x.always.retain(|p| !paths.contains(p));
+            if always {
+                x.always.extend(paths);
+            }
+        })?;
+        Ok(a.state(s, Vec::new()))
+    })
+    .await
+}
+
+/// Save what is on now (of the library) under a name, in place of a preset with that name.
+#[tauri::command]
+pub async fn addons_preset_save(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, name: String) -> Result<AddonsState, String> {
+    background((addons, scenery), move |a, s| {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return Err("Give the preset a name.".into());
+        }
+        let now = Addons::look(s);
+        let community = a.community(&now).unwrap_or_default();
+        let on = now.addons.iter().filter(|x| x.library && x.on_in.contains(&community)).map(|x| x.path.clone()).collect();
+        a.change(|x| {
+            x.presets.insert(name, on);
+        })?;
+        Ok(a.state(s, Vec::new()))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn addons_preset_rename(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, from: String, to: String) -> Result<AddonsState, String> {
+    background((addons, scenery), move |a, s| {
+        let to = to.trim().to_string();
+        if to.is_empty() || (to != from && lock(&a.settings).presets.contains_key(&to)) {
+            return Err(if to.is_empty() { "Give the preset a name.".into() } else { format!("There is already a preset called {to}.") });
+        }
+        a.change(|x| {
+            if let Some(p) = x.presets.remove(&from) {
+                x.presets.insert(to, p);
+            }
+        })?;
+        Ok(a.state(s, Vec::new()))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn addons_preset_delete(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, name: String) -> Result<AddonsState, String> {
+    background((addons, scenery), move |a, s| {
+        a.change(|x| {
+            x.presets.remove(&name);
+        })?;
+        Ok(a.state(s, Vec::new()))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn addons_preset_apply(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, name: String, mode: PresetMode) -> Result<AddonsState, String> {
+    background((addons, scenery), move |a, s| {
+        let preset = lock(&a.settings).presets.get(&name).cloned().ok_or("This preset does not exist any more.")?;
+        a.switch(s, |now, community, settings| addons::preset_change(now, community, &preset, &settings.always, mode))
+    })
+    .await
+}
+
+/// Remove links in Community that lead nowhere.
+#[tauri::command]
+pub async fn addons_remove_broken(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, paths: Vec<String>) -> Result<AddonsState, String> {
+    background((addons, scenery), move |a, s| {
+        let _one = lock(&a.busy);
+        let failed = addons::remove_broken(&Addons::look(s), &paths);
+        Ok(a.state(s, failed))
+    })
+    .await
+}
+
+/// Show an add-on's folder in Explorer.
+#[tauri::command]
+pub async fn addons_open(app: tauri::AppHandle, addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, path: String) -> Result<(), String> {
+    let wanted = path.clone();
+    let known = background((addons, scenery), move |_, s| Ok(Addons::look(s).addons.iter().any(|a| a.path == wanted))).await?;
+    if !known {
+        return Err("This add-on is not there any more.".into());
+    }
+    app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// What a flight can be made of.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlightChoices {
+    #[serde(flatten)]
+    hangar: Hangar,
+    /// The simulator's own list, from the last time it ran.
+    models: Vec<Model>,
+}
+
+/// A connection to a simulator that is ready to answer, or none.
+async fn connected() -> Option<Client> {
+    Client::open(&MsfsOptions::default(), Duration::from_secs(4)).await.ok()
+}
+
+#[tauri::command]
+pub async fn flight_choices(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>) -> Result<FlightChoices, String> {
+    let keep = Arc::clone(&addons);
+    if let Some(mut sim) = connected().await {
+        if let Ok(models) = sim.models().await {
+            lock(&keep.known).models = models;
+        }
+    }
+    background((addons, scenery), |a, s| {
+        let now = Addons::look(s);
+        let mut cache = std::mem::take(&mut lock(&a.known).hangar);
+        let hangar = hangar::hangar(&now.addons, &mut cache);
+        let models = {
+            let mut known = lock(&a.known);
+            known.hangar = cache;
+            known.models.clone()
+        };
+        a.save_known();
+        Ok(FlightChoices { hangar, models })
+    })
+    .await
+}
+
+/// The stands and runways of an airport: from the simulator, or as it gave them before.
+#[tauri::command]
+pub async fn flight_places(addons: State<'_, Arc<Addons>>, icao: String) -> Result<Option<Places>, String> {
+    let Some(icao) = airport_code(&icao) else { return Ok(None) };
+    if let Some(mut sim) = connected().await {
+        if let Ok(places) = sim.places(&icao).await {
+            addons.save_places(&icao, &places);
+            return Ok(Some(places));
+        }
+    }
+    Ok(std::fs::read(addons.airport_file(&icao)).ok().and_then(|b| serde_json::from_slice(&b).ok()))
+}
+
+/// The code of an airport, safe as the name of a file.
+fn airport_code(icao: &str) -> Option<String> {
+    let icao = icao.trim().to_uppercase();
+    ((2..=5).contains(&icao.len()) && icao.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(icao)
+}
+
+/// Keep the ground plans of these airports, so a stand can be chosen before the
+/// simulator runs the next time. Quietly: one after the other, only new ones.
+#[tauri::command]
+pub async fn flight_preload(addons: State<'_, Arc<Addons>>, icaos: Vec<String>) -> Result<usize, String> {
+    let new: Vec<String> = icaos.iter().filter_map(|i| airport_code(i)).filter(|i| !addons.airport_file(i).exists()).take(150).collect();
+    let mut count = 0;
+    if new.is_empty() {
+        return Ok(count);
+    }
+    let Some(mut sim) = connected().await else { return Ok(count) };
+    for icao in new {
+        match sim.places(&icao).await {
+            Ok(places) => {
+                addons.save_places(&icao, &places);
+                count += 1;
+            }
+            // An airport it does not know, or a simulator that went away.
+            Err(_) if sim.screen().await.is_err() => break,
+            Err(_) => {}
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    Ok(count)
+}
+
+/// A picture of an aircraft or livery, only one that was found in an add-on.
+#[tauri::command]
+pub async fn flight_image(addons: State<'_, Arc<Addons>>, path: String) -> Result<tauri::ipc::Response, String> {
+    let known = lock(&addons.known).hangar.values().any(|(_, h)| h.aircraft.iter().map(|a| &a.image).chain(h.liveries.iter().map(|l| &l.image)).any(|i| i.as_ref() == Some(&path)));
+    if !known {
+        return Err("This picture is not part of an add-on.".into());
+    }
+    std::fs::read(path).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
+/// The add-ons an aircraft needs, whether on or off now.
+#[tauri::command]
+pub async fn flight_needs(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, aircraft: String, livery: Option<String>) -> Result<Vec<String>, String> {
+    background((addons, scenery), move |a, s| {
+        let now = Addons::look(s);
+        let mut cache = lock(&a.known).hangar.clone();
+        let hangar = hangar::hangar(&now.addons, &mut cache);
+        Ok(hangar::needed(&now.addons, &hangar, &aircraft, livery.as_deref()))
+    })
+    .await
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlightRequest {
+    aircraft: String,
+    livery: String,
+    tail: String,
+    airport: String,
+    /// Empty: Kronos Flight chooses a stand.
+    start: Option<Wish>,
+    /// Add-ons that must be on.
+    needs: Vec<String>,
+    /// The weather, the date and the time.
+    #[serde(default)]
+    conditions: msfs::Conditions,
+}
+
+/// The place the pilot asked for, by its name: "G 12", or runway "18C".
+#[derive(Debug, Clone, Deserialize)]
+pub struct Wish {
+    runway: bool,
+    name: String,
+}
+
+/// What came of it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Ready {
+    /// "stand G 12", "runway 18C".
+    place: String,
+    /// The place that was asked for, when the airport does not have it.
+    missing: Option<String>,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Step {
+    Addons,
+    Simulator,
+    Menu,
+    Flight,
+}
+
+/// A stand where most aircraft fit: the smallest gate of 30 m or more, else the largest place there is.
+fn any_stand(places: &Places) -> Option<Stand> {
+    let size = |s: &&Stand| (s.radius_m * 100.0) as i64;
+    let roomy = |kind: &'static str| places.stands.iter().filter(move |s| s.kind == kind && s.radius_m >= 30.0).min_by_key(size);
+    roomy("gate").or_else(|| roomy("ramp")).or_else(|| places.stands.iter().filter(|s| s.kind != "military").max_by_key(size)).cloned()
+}
+
+/// The place to start: as the simulator has it now, with the sceneries that are on.
+fn place(places: &Places, wish: Option<&Wish>) -> Option<(Start, Ready)> {
+    let same = |a: &str, b: &str| {
+        let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_uppercase().trim_start_matches('0').to_string();
+        plain(a) == plain(b)
+    };
+    let stand = |s: Stand| (format!("stand {}", s.name), Start::Stand(s));
+    let runway = |r: msfs::RunwayStart| (format!("runway {}", r.name), Start::Runway(r));
+    let asked = wish.and_then(|w| match w.runway {
+        true => places.runways.iter().find(|r| same(&r.name, &w.name)).cloned().map(runway),
+        false => places.stands.iter().find(|s| same(&s.name, &w.name)).cloned().map(stand),
+    });
+    let missing = wish.filter(|_| asked.is_none()).map(|w| w.name.clone());
+    let (place, start) = asked.or_else(|| any_stand(places).map(stand)).or_else(|| places.runways.first().cloned().map(runway))?;
+    Some((start, Ready { place, missing }))
+}
+
+/// Everything up to the button "Ready to fly" of the simulator.
+async fn start_flight(app: &tauri::AppHandle, addons: Arc<Addons>, scenery: Arc<Scenery>, r: FlightRequest) -> Result<Ready, String> {
+    let step = |s: Step| {
+        let _ = app.emit("msfs-start", s);
+    };
+    step(Step::Addons);
+    let running = tauri::async_runtime::spawn_blocking(msfs::simulator_runs).await.map_err(|e| e.to_string())?;
+    if running {
+        // Before any add-on is touched: a flight that is going on is never replaced.
+        if let Some(mut sim) = connected().await {
+            if sim.screen().await.map_err(|e| e.to_string())? == SimScreen::Flight {
+                return Err("There is a flight open in the simulator. Go back to its main menu first.".into());
+            }
+        }
+    }
+    let (needs, a, s) = (r.needs.clone(), Arc::clone(&addons), Arc::clone(&scenery));
+    let (missing, failed) = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let needs: HashSet<String> = needs.into_iter().collect();
+        let mut on = Vec::new();
+        let state = a.switch(&s, |now, community, _| {
+            on = now.addons.iter().filter(|x| x.library && needs.contains(&x.path) && !x.on_in.iter().any(|c| c == community)).map(|x| x.path.clone()).collect();
+            (on.clone(), Vec::new())
+        })?;
+        Ok((on.len(), state.failed))
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if let Some(f) = failed.first() {
+        return Err(format!("{} could not be switched on: {}.", f.name, f.reason));
+    }
+    if running && missing > 0 {
+        return Err("The add-ons for this flight are on now, but the simulator only sees them after a restart. Close it and press Start again.".into());
+    }
+    if !running {
+        step(Step::Simulator);
+        msfs::start_simulator().map_err(|e| e.to_string())?;
+    }
+
+    let begin = Instant::now();
+    step(Step::Menu);
+    let mut sim = loop {
+        if begin.elapsed() > START_PATIENCE {
+            return Err("The simulator did not reach its main menu.".into());
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        // It accepts a connection more than a minute before it answers.
+        let Ok(mut sim) = Client::open(&MsfsOptions::default(), Duration::from_secs(180)).await else { continue };
+        let mut quiet = 0;
+        while let Ok(screen) = sim.screen().await {
+            match screen {
+                SimScreen::Menu => quiet += 1,
+                SimScreen::Flight => return Err("There is a flight open in the simulator. Go back to its main menu first.".into()),
+                SimScreen::Loading => quiet = 0,
+            }
+            if quiet >= 3 || begin.elapsed() > START_PATIENCE {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
+        if quiet >= 3 {
+            break sim;
+        }
+    };
+
+    step(Step::Flight);
+    if let Ok(models) = sim.models().await {
+        let there = models.iter().any(|m| m.aircraft == r.aircraft);
+        lock(&addons.known).models = models;
+        addons.save_known();
+        if !there {
+            return Err(format!("The simulator does not have the aircraft {}.", r.aircraft));
+        }
+    }
+    let places = sim.places(&r.airport).await.map_err(|e| e.to_string())?;
+    let (start, ready) = place(&places, r.start.as_ref()).ok_or("This airport has no place to start.")?;
+    let file = addons.dir.join("Kronos Flight.flt");
+    let flight = Flight { aircraft: r.aircraft, livery: r.livery, tail: r.tail, airport: r.airport.clone(), start, altitude_m: places.altitude_m, conditions: r.conditions };
+    if let Some(icao) = airport_code(&r.airport) {
+        addons.save_places(&icao, &places);
+    }
+    msfs::write_flight(&file, &flight).map_err(|e| e.to_string())?;
+    sim.load(&file).await.map_err(|e| e.to_string())?;
+    Ok(ready)
+}
+
+/// Get the simulator ready with this flight; nothing when it was cancelled. Tells how far it is with "msfs-start" events.
+#[tauri::command]
+pub async fn flight_start(app: tauri::AppHandle, addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, flight: FlightRequest) -> Result<Option<Ready>, String> {
+    let stop = CancellationToken::new();
+    {
+        let mut starting = lock(&addons.starting);
+        if starting.is_some() {
+            return Err("A flight is being prepared already.".into());
+        }
+        *starting = Some(stop.clone());
+    }
+    let done = tokio::select! {
+        r = start_flight(&app, Arc::clone(&addons), Arc::clone(&scenery), flight) => r.map(Some),
+        () = stop.cancelled() => Ok(None),
+    };
+    *lock(&addons.starting) = None;
+    done
+}
+
+/// Stop preparing. The simulator itself is left running.
+#[tauri::command]
+pub fn flight_start_cancel(addons: State<'_, Arc<Addons>>) {
+    if let Some(t) = lock(&addons.starting).as_ref() {
+        t.cancel();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_codes_of_airports_become_files() {
+        assert_eq!(airport_code(" eham ").as_deref(), Some("EHAM"));
+        assert_eq!(airport_code("..\\x"), None);
+        assert_eq!(airport_code("a/b"), None);
+    }
+
+    #[test]
+    fn chooses_a_stand_that_is_large_enough() {
+        let stand = |name: &str, kind: &str, radius_m: f64| Stand { name: name.into(), code: "GATE_A".into(), number: 1, suffix: "NONE".into(), kind: kind.into(), latitude: 0.0, longitude: 0.0, heading: 0.0, radius_m, x: 0.0, y: 0.0 };
+        let places = |stands: Vec<Stand>| Places { stands, ..Default::default() };
+        let pick = |p: Places| any_stand(&p).map(|s| s.name);
+        assert_eq!(pick(places(vec![stand("A 1", "gate", 18.0), stand("A 2", "gate", 40.0), stand("A 3", "gate", 33.0), stand("R 1", "ramp", 30.0)])).as_deref(), Some("A 3"));
+        assert_eq!(pick(places(vec![stand("P 1", "ramp", 10.0), stand("P 2", "ramp", 14.0), stand("M 1", "military", 50.0)])).as_deref(), Some("P 2"));
+        assert_eq!(pick(places(vec![])), None);
+    }
+
+    #[test]
+    fn starts_where_the_pilot_asked() {
+        let stand = Stand { name: "G 12".into(), code: "GATE_G".into(), number: 12, suffix: "NONE".into(), kind: "gate".into(), latitude: 0.0, longitude: 0.0, heading: 0.0, radius_m: 40.0, x: 0.0, y: 0.0 };
+        let runway = msfs::RunwayStart { name: "04".into(), number: 4, designator: "NONE".into(), latitude: 0.0, longitude: 0.0, heading: 40.0, altitude_m: 0.0 };
+        let places = Places { altitude_m: 0.0, stands: vec![Stand { name: "A 1".into(), radius_m: 30.0, ..stand.clone() }, stand], runways: vec![runway], ..Default::default() };
+        let go = |runway: bool, name: &str| place(&places, Some(&Wish { runway, name: name.into() })).unwrap().1;
+        assert_eq!(go(false, "g12"), Ready { place: "stand G 12".into(), missing: None });
+        assert_eq!(go(true, "4"), Ready { place: "runway 04".into(), missing: None });
+        assert_eq!(go(false, "Z 99"), Ready { place: "stand A 1".into(), missing: Some("Z 99".into()) });
+        assert_eq!(place(&places, None).unwrap().1.place, "stand A 1");
+        assert!(place(&Places::default(), None).is_none());
+    }
+}

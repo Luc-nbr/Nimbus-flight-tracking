@@ -5,7 +5,7 @@ import { hasTracker, tracker, type TrackerSettings } from "../../lib/tracker";
 export function Group({ title, description, children, action }: { title: string; description?: ReactNode; children: ReactNode; action?: ReactNode }) {
   return (
     <section className="space-y-2">
-      <div className="flex items-end justify-between gap-3 px-1">
+      <div className="flex items-end justify-between gap-3">
         <div>
           <h3 className="caps">{title}</h3>
           {description && <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{description}</p>}
@@ -48,7 +48,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
 /** A few mutually exclusive choices as one segmented control. */
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex gap-0.5 rounded-full bg-panel-3 p-1">
+    <div role="radiogroup" aria-label={label} className="segmented inline-flex gap-0.5 rounded-full bg-panel-3 p-1">
       {options.map(([v, text]) => (
         <button
           key={v}
@@ -56,7 +56,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           role="radio"
           aria-checked={v === value}
           onClick={() => onChange(v)}
-          className={`rounded-full px-3.5 py-1 text-[12px] font-medium transition-colors ${v === value ? "bg-panel text-text shadow-[0_1px_3px_rgb(0_0_0/0.12)]" : "text-muted hover:text-text"}`}
+          className={`rounded-full px-3.5 py-1 text-[12px] font-medium transition-colors ${v === value ? "text-text" : "text-muted hover:text-text"}`}
         >
           {text}
         </button>

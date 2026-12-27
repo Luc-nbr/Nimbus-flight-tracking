@@ -524,7 +524,7 @@ export function Studio({ c }: { c: OmroepConfig }) {
               title={selection ? "Record in place of the selection" : "Record at the cursor"}
             >
               {rec ? <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" /> : <MicIcon size={14} />}
-              {rec ? `Stop · ${recSecs.toFixed(1)} s` : selection ? "Record over selection" : "Record at cursor"}
+              {rec ? `Stop, ${recSecs.toFixed(1)} s` : selection ? "Record over selection" : "Record at cursor"}
             </button>
             <button
               onClick={play}
@@ -619,7 +619,7 @@ export function Studio({ c }: { c: OmroepConfig }) {
           </span>
           {selection && (
             <span className="tabular">
-              Selection <span className="text-text">{fmtTime(selection.a / rate)}</span> – <span className="text-text">{fmtTime(selection.b / rate)}</span> ·{" "}
+              Selection <span className="text-text">{fmtTime(selection.a / rate)}</span> – <span className="text-text">{fmtTime(selection.b / rate)}</span>,{" "}
               <span className="text-text">{((selection.b - selection.a) / rate).toFixed(2)} s</span>
             </span>
           )}
@@ -647,7 +647,7 @@ export function Studio({ c }: { c: OmroepConfig }) {
           </button>
         </div>
         <p className="text-[11px] text-muted">
-          Space play · Ctrl+X/C/V cut, copy, paste · Del delete · Ctrl+Z/Y undo, redo · Ctrl+A everything · Shift+click stretches the selection · Ctrl+wheel zoom, wheel scroll.
+          Space play. Ctrl+X/C/V cut, copy, paste. Del delete. Ctrl+Z/Y undo, redo. Ctrl+A everything. Shift+click stretches the selection. Ctrl+wheel zoom, wheel scroll.
         </p>
       </section>
 

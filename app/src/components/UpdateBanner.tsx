@@ -82,7 +82,7 @@ function Ask({ version, notes, failed, progress }: { version: string; notes?: st
         </div>
         {!installing && (
           <footer className="flex items-center gap-2 border-t border-hair px-6 py-4">
-            <span className="text-[12px] text-muted">Later in Settings → About</span>
+            <span className="text-[12px] text-muted">Later in Settings, under App and data</span>
             <div className="ml-auto flex shrink-0 gap-2">
               <Button variant="ghost" onClick={dismissUpdate}>
                 No

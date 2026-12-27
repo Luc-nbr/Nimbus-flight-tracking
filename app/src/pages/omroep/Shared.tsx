@@ -61,7 +61,7 @@ function ShareForm({ c, userId, onDone }: { c: OmroepConfig; userId: string; onD
           {c.sounds.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
-              {s.duration ? ` · ${fmtDuration(s.duration)}` : ""}
+              {s.duration ? `, ${fmtDuration(s.duration)}` : ""}
             </option>
           ))}
         </select>
@@ -231,7 +231,7 @@ function SharedSounds({ c }: { c: OmroepConfig }) {
       ) : !list.data?.length ? (
         <p className="px-1 py-6 text-center text-[12.5px] text-muted">{query || phase || language || mineOnly ? "Nothing matches. Try other filters." : "Nothing shared yet. Be the first to share an announcement."}</p>
       ) : (
-        <Group title={`Shared sounds · ${list.data.length}`}>
+        <Group title={`Shared sounds ${list.data.length}`}>
           {list.data.map((s) => {
             const mine = s.user_id === me;
             const by = s.pilot?.display_name || s.pilot?.username || "A pilot";
@@ -256,9 +256,9 @@ function SharedSounds({ c }: { c: OmroepConfig }) {
                     ) : (
                       by
                     )}
-                    {" · "}
+                    {", "}
                     {timeAgo(s.created_at)}
-                    {s.duration_s ? ` · ${fmtDuration(s.duration_s)}` : ""} · {s.downloads} {s.downloads === 1 ? "download" : "downloads"}
+                    {s.duration_s ? `, ${fmtDuration(s.duration_s)}` : ""}, {s.downloads} {s.downloads === 1 ? "download" : "downloads"}
                   </div>
                   {tags.length > 0 && (
                     <div className="mt-1 flex flex-wrap gap-1">

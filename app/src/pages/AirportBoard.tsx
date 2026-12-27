@@ -120,16 +120,16 @@ function BoardRow({
           <span className="tabular text-micro text-muted">{[other?.icao, other?.iata].filter(Boolean).join("/")}</span>
         </div>
         <div className="tabular truncate text-micro text-muted">
-          {[f.number || f.callsign, f.airline, f.aircraft, f.registration].filter(Boolean).join(" · ")}
-          {f.isCargo && " · cargo"}
+          {[f.number || f.callsign, f.airline, f.aircraft, f.registration].filter(Boolean).join(", ")}
+          {f.isCargo && ", cargo"}
         </div>
       </div>
       <div className="text-right">
         <div className={`label !normal-case !tracking-normal ${statusTone(f.status)}`}>{statusLabel(f.status)}</div>
         <div className="tabular text-micro text-muted">
           {direction === "departures"
-            ? [f.terminal && `T${f.terminal}`, f.gate && `Gate ${f.gate}`].filter(Boolean).join(" · ")
-            : [f.terminal && `T${f.terminal}`, f.baggageBelt && `Belt ${f.baggageBelt}`, f.gate && `Gate ${f.gate}`].filter(Boolean).join(" · ")}
+            ? [f.terminal && `T${f.terminal}`, f.gate && `Gate ${f.gate}`].filter(Boolean).join(", ")
+            : [f.terminal && `T${f.terminal}`, f.baggageBelt && `Belt ${f.baggageBelt}`, f.gate && `Gate ${f.gate}`].filter(Boolean).join(", ")}
         </div>
       </div>
     </div>
@@ -168,7 +168,7 @@ function RouteRow({
             <span className="display truncate text-lead">{title}</span>
             <span className="tabular text-micro text-muted">{[r.dest_icao, r.dest_iata].filter(Boolean).join("/")}</span>
           </div>
-          <div className="truncate text-micro text-muted">{r.carriers.map((c) => c.name || c.iata).join(" · ")}</div>
+          <div className="truncate text-micro text-muted">{r.carriers.map((c) => c.name || c.iata).join(", ")}</div>
           {aircraft.length > 0 && (
             <div className="mt-1 flex flex-wrap gap-1">
               {aircraft.slice(0, 4).map(([t]) => (
@@ -301,7 +301,7 @@ export function SimbriefPlanner({
       return {
         key: `f${i}`,
         group: "Real flights (live board)",
-        label: `${f.number ?? `${airline}${number}`} · ${callsign}${at ? ` · ${formatTimeUtc(new Date(at).toISOString()).slice(0, 5)}Z` : ""}`,
+        label: `${f.number ?? `${airline}${number}`}, ${callsign}${at ? `, ${formatTimeUtc(new Date(at).toISOString()).slice(0, 5)}Z` : ""}`,
         airline,
         number: number as string | null,
         callsign: callsign as string | null,
@@ -317,7 +317,7 @@ export function SimbriefPlanner({
           .map((n) => ({
             key: `n${n.number}`,
             group: `${n.carrier.name || n.carrier.iata} on this route`,
-            label: `${n.number} · ${n.airline}${n.digits}`,
+            label: `${n.number}, ${n.airline}${n.digits}`,
             airline: n.airline as string | null,
             number: n.digits as string | null,
             callsign: `${n.airline}${n.digits}` as string | null,
@@ -330,7 +330,7 @@ export function SimbriefPlanner({
       : own.map((c) => ({
           key: `c${c.iata}`,
           group: "Your own number",
-          label: `${c.name || c.iata} (${icaoAirline(c.iata) ?? c.iata}) · type a number`,
+          label: `${c.name || c.iata} (${icaoAirline(c.iata) ?? c.iata}), type a number`,
           airline: icaoAirline(c.iata) ?? (c.iata.length === 3 ? c.iata : null),
           number: null as string | null,
           callsign: null as string | null,
@@ -427,8 +427,8 @@ export function SimbriefPlanner({
         onClick={plan}
         className="press flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-[12.5px] font-medium text-accent-ink hover:bg-accent-strong"
       >
-        Plan {callsign ?? (picked?.airline ? `${picked.airline} (add a number)` : `${orig} → ${dest}`)}
-        {aircraft ? ` · ${aircraft}` : ""} on SimBrief ↗
+        Plan {callsign ?? (picked?.airline ? `${picked.airline} (add a number)` : `${orig} to ${dest}`)}
+        {aircraft ? `, ${aircraft}` : ""} on SimBrief ↗
       </button>
       {picked?.own && !picked.airline && <p className="text-micro text-muted">No ICAO code known for this airline: SimBrief gets the route and number only.</p>}
     </div>
@@ -495,15 +495,15 @@ function RouteDetails({
     <div className="body-enter border-t border-hair bg-panel-2/40 px-3 pb-3 pt-2.5">
       <div className="mb-2 flex items-baseline justify-between gap-2 px-1">
         <span className="label">
-          Route · {inbound ? `${icao ?? iata ?? destCode} → ${code}` : `${code} → ${icao ?? iata ?? destCode}`}
+          Route {inbound ? `${icao ?? iata ?? destCode} to ${code}` : `${code} to ${icao ?? iata ?? destCode}`}
         </span>
         {icao && (
           <Link to={`/airports/${icao}`} className="shrink-0 text-[12px] text-accent hover:underline">
-            {dest?.name ? `${dest.name.length > 28 ? `${dest.name.slice(0, 27)}…` : dest.name} →` : "Airport →"}
+            {dest?.name ? `${dest.name.length > 28 ? `${dest.name.slice(0, 27)}…` : dest.name}` : "Airport"}
           </Link>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="cells grid-cols-3">
         {[
           ["Distance", nm != null ? fmtDist(nm) : "-"],
           ["Flight time", formatDuration(minutes)],
@@ -518,7 +518,7 @@ function RouteDetails({
       {planner}
       {route && route.carriers.length > 0 && (
         <div className="mt-3">
-          <div className="label mb-1.5 px-1">Airlines and flight numbers</div>
+          <div className="label mb-1.5">Airlines and flight numbers</div>
           <ul className="space-y-1.5 px-1 text-[12px]">
             {route.carriers.map((c) => {
               const numbers = listed.numbers.filter((n) => n.carrier.iata === c.iata);
@@ -527,7 +527,7 @@ function RouteDetails({
                   <span className="w-28 shrink-0 text-text">{c.name || c.iata}</span>
                   <span className="tabular min-w-0 text-muted" title={numbers.map((n) => n.number).join(" ")}>
                     {numbers.length
-                      ? `${numbers.slice(0, 12).map((n) => n.number).join(" · ")}${numbers.length > 12 ? ` · +${numbers.length - 12}` : ""}`
+                      ? `${numbers.slice(0, 12).map((n) => n.number).join(", ")}${numbers.length > 12 ? `, +${numbers.length - 12}` : ""}`
                       : listed.loading
                         ? "Looking up…"
                         : listed.failed
@@ -542,7 +542,7 @@ function RouteDetails({
         </div>
       )}
       <div className="mt-3">
-        <div className="label mb-1.5 px-1">Aircraft on this route</div>
+        <div className="label mb-1.5">Aircraft on this route</div>
         {types.length ? (
           <>
             <div className="flex flex-wrap gap-1.5 px-1">
@@ -553,7 +553,7 @@ function RouteDetails({
                   title={t.seen ? `Seen ${t.seen}× on the live board` : `Flown by ${t.airlines.join(", ")} on routes this long`}
                 >
                   <span className="code">{t.type}</span>{" "}
-                  <span className="tabular text-muted">{t.seen ? `×${t.seen}` : t.airlines.join(" · ")}</span>
+                  <span className="tabular text-muted">{t.seen ? `×${t.seen}` : t.airlines.join(", ")}</span>
                 </span>
               ))}
             </div>
@@ -570,7 +570,7 @@ function RouteDetails({
         <div className="mt-3 space-y-3">
           {deps.length > 0 && (
             <div>
-              <div className="label mb-1 px-1">Next departures to {icao ?? iata}</div>
+              <div className="label mb-1">Next departures to {icao ?? iata}</div>
               <ul className="tile">
                 {deps.map((f, i) => (
                   <BoardRow key={`d-${f.number}-${i}`} f={f} direction="departures" />
@@ -580,7 +580,7 @@ function RouteDetails({
           )}
           {arrs.length > 0 && (
             <div>
-              <div className="label mb-1 px-1">Next arrivals from {icao ?? iata}</div>
+              <div className="label mb-1">Next arrivals from {icao ?? iata}</div>
               <ul className="tile">
                 {arrs.map((f, i) => (
                   <BoardRow key={`a-${f.number}-${i}`} f={f} direction="arrivals" />
@@ -781,9 +781,8 @@ export function AirportBoard() {
         : tab !== "online" && <RoutesLayer key={`${code}-${tab}`} routes={routes} airports={airports} fit={false} highlight={highlight} onRouteClick={selectRoute} />}
       <PanelStack>
         <Panel
-          eyebrow={`Airport · ${[code, airport?.iata_code].filter(Boolean).join(" / ")}`}
           title={airport?.name ?? code}
-          subtitle={[airport?.municipality, airport?.iso_country].filter(Boolean).join(", ")}
+          subtitle={[code, airport?.iata_code, airport?.municipality, airport?.iso_country].filter(Boolean).join(", ")}
           width="w-[440px]"
           className="min-h-0"
           onClose={close}
@@ -891,7 +890,7 @@ export function AirportBoard() {
                 <li key={f.id} className="border-b border-line px-4 py-2">
                   <Link to={`/flights/${f.id}`} className="flex justify-between text-body hover:text-accent">
                     <span className="display">{f.callsign || f.flight_number || f.pilot?.username}</span>
-                    <span className="tabular text-micro text-muted">Kronos Flight · {f.departure_icao} › {f.planned_arrival_icao ?? "…"}</span>
+                    <span className="tabular text-micro text-muted">Kronos Flight, {f.departure_icao} › {f.planned_arrival_icao ?? "…"}</span>
                   </Link>
                 </li>
               ))}
@@ -899,7 +898,7 @@ export function AirportBoard() {
                 <li key={p.id} className="flex justify-between border-b border-line px-4 py-2 text-body">
                   <span className="display">{p.callsign}</span>
                   <span className="tabular text-micro text-muted">
-                    VATSIM · {p.departure} › {p.arrival} · {p.aircraft ?? "?"}
+                    VATSIM, {p.departure} › {p.arrival}, {p.aircraft ?? "?"}
                   </span>
                 </li>
               ))}
@@ -953,11 +952,11 @@ export function AirportBoard() {
             ) : (
               <>
                 {(board?.sources.aerodatabox.configured || !(board?.sources.airlabs?.configured || board?.sources.airlabs?.idle)) && (
-                  <SourceNote name="Live schedule · AeroDataBox" link="https://aerodatabox.com" state={board?.sources.aerodatabox} configuredHint="not configured" />
+                  <SourceNote name="Live schedule, AeroDataBox" link="https://aerodatabox.com" state={board?.sources.aerodatabox} configuredHint="not configured" />
                 )}
-                <SourceNote name="Live schedule · AirLabs" state={board?.sources.airlabs} configuredHint="not configured" />
+                <SourceNote name="Live schedule, AirLabs" state={board?.sources.airlabs} configuredHint="not configured" />
                 {board?.sources.opensky.configured && (
-                  <SourceNote name="Flown yesterday · OpenSky" state={board?.sources.opensky} configuredHint="not configured" />
+                  <SourceNote name="Flown yesterday, OpenSky" state={board?.sources.opensky} configuredHint="not configured" />
                 )}
                 <p className="pt-1 text-micro text-muted">
                   {rawList.some((f) => f.source === "timetable") && "“Usual time”: flies at this hour on earlier days, not checked live today. "}

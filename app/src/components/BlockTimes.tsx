@@ -18,7 +18,7 @@ export function localZoneName() {
 export const clock = (ms: number | null | undefined, zone: Zone) =>
   ms
     ? new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(zone === "utc" ? { timeZone: "UTC" } : {}) })
-    : "N/A";
+    : "–";
 
 /** Nautical miles between two points. */
 function nm(aLat: number, aLon: number, bLat: number, bLon: number) {
@@ -86,7 +86,7 @@ export function BlockTimes({
       className="rounded px-1 text-muted underline decoration-dotted underline-offset-2 hover:text-text"
       title={zone === "utc" ? "Show your local time" : "Show UTC"}
     >
-      ({zoneName})
+      {zoneName}
     </button>
   );
 
@@ -96,17 +96,15 @@ export function BlockTimes({
         <div>
           <div className="text-[12px] text-muted">Off blocks {zoneButton}</div>
           <div className="tabular mt-0.5 text-h3 text-text">{clock(s.blockOffAt, zone)}</div>
-          <div className="tabular text-[12px] text-muted">Scheduled {clock(schedOut, zone)}</div>
+          {schedOut && <div className="tabular text-[12px] text-muted">Scheduled {clock(schedOut, zone)}</div>}
         </div>
         <div className="text-right">
-          <div className="text-[12px] text-muted">
-            On blocks {zoneButton}
-          </div>
+          <div className="text-[12px] text-muted">On blocks</div>
           <div className="tabular mt-0.5 text-h3 text-text">
             {est?.estimated && <span className="mr-1 text-[12px] text-muted">est.</span>}
             {clock(est?.at, zone)}
           </div>
-          <div className="tabular text-[12px] text-muted">Scheduled {clock(schedIn, zone)}</div>
+          {schedIn && <div className="tabular text-[12px] text-muted">Scheduled {clock(schedIn, zone)}</div>}
         </div>
       </div>
       {(toGoMin != null || remainingNm != null) && !s.blockOnAt && (
@@ -114,7 +112,7 @@ export function BlockTimes({
           <span className="text-muted">To destination</span>
           <span className="tabular text-text">
             {toGoMin != null && <span className="text-lead">{formatRemaining(toGoMin)}</span>}
-            {remainingNm != null && remainingNm > 0 && <span className="text-muted"> · {fmtDist(remainingNm)}</span>}
+            {remainingNm != null && remainingNm > 0 && <span className="text-muted">, {fmtDist(remainingNm)}</span>}
           </span>
         </div>
       )}

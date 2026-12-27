@@ -7,11 +7,12 @@ import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { FlightCard } from "../components/FlightCard";
 import { FlightPapers } from "../components/FlightPapers";
-import { RouteProgress, cityOf, countryOf, shortCode } from "../components/FlightBits";
+import { cityOf, countryOf, shortCode } from "../components/FlightBits";
 import { Button, Empty, LandingRate, Spinner, Stat } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { formatDuration, formatNumber } from "../lib/format";
-import { LayerBar } from "../components/LayerBar";
+import { setTraffic } from "../components/LayerBar";
+import { Drum } from "../components/Drum";
 import { StartFlightPanel } from "../components/StartFlight";
 import { NetworkPanel, TrafficPanel } from "../components/TrafficDetail";
 import { useLayers, useNetworkTraffic, type TrafficTarget } from "../lib/networks";
@@ -26,9 +27,9 @@ import { PlanProcedures } from "../components/PlanProcedures";
 import { BlockTimes } from "../components/BlockTimes";
 import { useThumbnails } from "../components/ScreenshotPrompt";
 import { useQueryClient } from "@tanstack/react-query";
-import { hasTracker, tracker, useTrackerLog, useTrackerStatus, type FlightPlan, type TrackerStatus } from "../lib/tracker";
+import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type TrackerStatus } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
-import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs } from "../lib/units";
+import { fmtAlt, fmtDist, fmtSpeed, fmtVs } from "../lib/units";
 import { getPrefs, usePrefs } from "../lib/prefs";
 
 /** Home without a flight in progress: starting a flight first, your recent flights below. */
@@ -51,7 +52,8 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
     <>
       <RoutesLayer routes={routes} airports={airports} highlight={hover} fit={false} />
       {!flying && <StartFlightPanel status={status} />}
-      <Panel eyebrow="Logbook" title="Your flights" subtitle={total ? `${total} ${total === 1 ? "flight" : "flights"} in your logbook` : undefined} width="w-[440px]" className="min-h-0">
+      {!hasTracker && (
+      <Panel title="Your flights" width="w-[420px]" className="min-h-0">
         <div className="space-y-2">
           {flying && (
             <Link to={`/flights/${flying.id}`} className="tile flex items-center gap-3 px-4 py-3 ring-1 ring-accent/40 hover:bg-panel-3">
@@ -62,10 +64,10 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
               <span className="min-w-0 flex-1">
                 <span className="block text-body font-medium">You are flying now</span>
                 <span className="block truncate text-[12px] text-muted">
-                  {[flying.flight_number || flying.callsign, `${flying.departure_icao ?? "····"} → ${flying.planned_arrival_icao ?? "…"}`].filter(Boolean).join(" · ")}
+                  {[flying.flight_number || flying.callsign, `${flying.departure_icao ?? "····"} to ${flying.planned_arrival_icao ?? "…"}`].filter(Boolean).join(", ")}
                 </span>
               </span>
-              <span className="shrink-0 text-[12px] text-accent">Follow live →</span>
+              <span className="shrink-0 text-[12px] text-accent">Follow live</span>
             </Link>
           )}
           {isLoading ? (
@@ -79,11 +81,12 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
           )}
           {total > recent.length && (
             <Link to="/flights" className="block rounded-xl py-2.5 text-center text-body text-muted hover:bg-panel-2 hover:text-text">
-              All {total} flights →
+              All {total} flights
             </Link>
           )}
         </div>
       </Panel>
+      )}
     </>
   );
 }
@@ -172,8 +175,8 @@ function SimbriefLink({ plan }: { plan: FlightPlan | null }) {
     <div className="tile px-3 py-2 text-[12px]">
       <div className="flex items-baseline justify-between gap-2 text-muted">
         <span>
-          Flight plan · <span className="code text-text">{plan.origin}</span> → <span className="code text-text">{plan.destination}</span>
-          {plan.cruiseAltitudeFt ? <span className="tabular"> · FL{Math.round(plan.cruiseAltitudeFt / 100)}</span> : null}
+          Flight plan, <span className="code text-text">{plan.origin}</span> to <span className="code text-text">{plan.destination}</span>
+          {plan.cruiseAltitudeFt ? <span className="tabular">, FL{Math.round(plan.cruiseAltitudeFt / 100)}</span> : null}
         </span>
         {action}
       </div>
@@ -254,7 +257,7 @@ function PausedNotice({ since, until, restored }: { since: number; until?: numbe
   if (restored) {
     return (
       <div role="status" className="tile border-warn/40 bg-warn/10 px-3 py-2.5 text-[12px]">
-        <div className="font-medium text-warn">Flight kept · last tracked {mins ? `${mins} min ago` : "just now"}</div>
+        <div className="font-medium text-warn">Flight kept, last tracked {mins ? `${mins} min ago` : "just now"}</div>
         <p className="mt-0.5 text-muted">
           Kronos Flight was closed during this flight. It carries on by itself as soon as the simulator is back in it, and the time in between counts. Somewhere else, the flight ends where it was.
         </p>
@@ -264,7 +267,7 @@ function PausedNotice({ since, until, restored }: { since: number; until?: numbe
   }
   return (
     <div role="status" className="tile border-warn/40 bg-warn/10 px-3 py-2.5 text-[12px]">
-      <div className="font-medium text-warn">Flight paused · simulator closed {mins ? `${mins} min ago` : "just now"}</div>
+      <div className="font-medium text-warn">Flight paused, simulator closed {mins ? `${mins} min ago` : "just now"}</div>
       <p className="mt-0.5 text-muted">
         Start the simulator and load this flight where you left it; tracking carries on by itself. Somewhere else, the flight ends where it was.
       </p>
@@ -273,7 +276,7 @@ function PausedNotice({ since, until, restored }: { since: number; until?: numbe
   );
 }
 
-export function CurrentFlightPanel({ status, follow, setFollow }: { status: TrackerStatus; follow: boolean; setFollow: (v: boolean) => void }) {
+export function CurrentFlightPanel({ status }: { status: TrackerStatus }) {
   const f = status.flight!;
   const s = f.summary;
   const x = f.sample;
@@ -307,10 +310,10 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
   const banner = useFlightBanner({ registration, aircraft: status.aircraft?.title, screenshot: media.find((m) => m.id === row?.banner_media_id) });
   return (
     <Panel
-      eyebrow={f.pausedAt ? <>Paused · waiting for the simulator</> : <>Live · {status.simDescription}</>}
+      eyebrow={f.pausedAt ? <>Paused, waiting for the simulator</> : ["Live", status.simDescription].filter(Boolean).join(", ")}
       title={plan?.flightNumber || plan?.callsign || status.aircraft?.callsign || "Current flight"}
       titleClassName="text-highlight"
-      subtitle={[registration, status.aircraft?.title ?? "Unknown aircraft"].filter(Boolean).join(" · ")}
+      subtitle={[registration, status.aircraft?.title ?? "Unknown aircraft"].filter(Boolean).join(", ")}
       hero={
         banner ? (
           <BannerHero
@@ -323,12 +326,12 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
         ) : undefined
       }
     >
-      <div className="space-y-2">
-        <div className="flex gap-1 rounded-xl bg-panel-2 p-1" role="tablist" aria-label="Live flight">
+      <div className="space-y-4">
+        <div className="flex" role="tablist" aria-label="Live flight">
           {(
             [
               ["flight", "Flight"],
-              ["screenshots", `Screenshots${media.length ? ` ${media.length}` : ""}${pending ? ` · ${pending} new` : ""}`],
+              ["screenshots", `Screenshots${media.length ? ` ${media.length}` : ""}${pending ? `, ${pending} new` : ""}`],
             ] as const
           ).map(([t, label]) => (
             <button
@@ -336,7 +339,7 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
               role="tab"
               aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={`flex-1 rounded-lg px-2 py-1.5 text-[12px] ${tab === t ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
+              className="flex-1"
             >
               {label}
             </button>
@@ -362,13 +365,23 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
         ) : (
         <>
         {f.pausedAt && <PausedNotice since={f.pausedAt} until={status.sim ? null : f.waitsUntil} restored={f.restored} />}
-        <div className="tile px-4 py-4">
-          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5">
-            <span className="code text-h2">{shortCode(f.departure, airports) ?? "····"}</span>
-            <RouteProgress progress={progress} />
-            <span className={`code text-h2 ${dest ? "" : "text-muted"}`}>{shortCode(dest, airports) ?? "····"}</span>
-            {s && (
-              <div className="col-span-3 mt-2">
+        <div className="pt-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="code text-[40px]">{shortCode(f.departure, airports) ?? "····"}</span>
+            <span className={`code text-[40px] ${dest ? "" : "text-muted"}`}>{shortCode(dest, airports) ?? "····"}</span>
+          </div>
+          <div className="mt-1.5 flex justify-between gap-3 text-[12px] text-muted">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Flag code={countryOf(f.departure, airports)} />
+              <span className="truncate">{cityOf(f.departure, airports) || f.departure}</span>
+            </span>
+            <span className="flex min-w-0 items-center justify-end gap-1.5">
+              <span className="truncate">{cityOf(dest, airports) || dest || "No destination yet"}</span>
+              <Flag code={countryOf(dest, airports)} />
+            </span>
+          </div>
+          {s && (
+            <div className="mt-3">
               <FlightStatusBar
                 phase={s.phase}
                 status="active"
@@ -381,19 +394,8 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
                 cruiseFt={plan?.cruiseAltitudeFt}
                 groundSpeedKt={x?.groundSpeedKt}
               />
-              </div>
-            )}
-          </div>
-          <div className="mt-2 flex justify-between gap-3 text-[12px] text-muted">
-            <span className="flex min-w-0 items-center gap-1.5">
-              <Flag code={countryOf(f.departure, airports)} />
-              <span className="truncate">{cityOf(f.departure, airports) || f.departure}</span>
-            </span>
-            <span className="flex min-w-0 items-center justify-end gap-1.5">
-              <span className="truncate">{cityOf(dest, airports) || dest || "No destination yet"}</span>
-              <Flag code={countryOf(dest, airports)} />
-            </span>
-          </div>
+            </div>
+          )}
         </div>
         {s && <BlockTimes summary={s} plan={plan} sample={x} destination={dest ? airports?.get(dest) : null} />}
         {plan && (
@@ -401,13 +403,17 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
             <PlanProcedures plan={plan} />
           </div>
         )}
-        <div className="grid grid-cols-3 gap-2">
-          <Stat label="Altitude" value={`${fmtAlt(x?.altitudeFt)}`} />
-          <Stat label="Ground speed" value={`${fmtSpeed(x?.groundSpeedKt)}`} />
-          <Stat label="V/S" value={fmtVs(x?.verticalSpeedFpm)} />
-          <Stat label="Heading" value={`${formatNumber(x?.headingDeg)}°`} />
-          <Stat label="Distance" value={`${fmtDist(s?.distanceNm)}`} />
-          <Stat label="Time" value={formatDuration(elapsed)} />
+        <div>
+          <div className="cells grid-cols-2">
+            <Stat big label="Altitude" value={<Drum value={fmtAlt(x?.altitudeFt)} />} />
+            <Stat big label="Ground speed" value={<Drum value={fmtSpeed(x?.groundSpeedKt)} />} />
+          </div>
+          <div className="cells grid-cols-4 !border-t-0">
+            <Stat label="Climb" value={fmtVs(x?.verticalSpeedFpm)} />
+            <Stat label="Heading" value={`${formatNumber(x?.headingDeg)}°`} />
+            <Stat label="Flown" value={fmtDist(s?.distanceNm)} />
+            <Stat label="Time" value={formatDuration(elapsed)} />
+          </div>
         </div>
         {!f.pausedAt && (s?.untrackedMs ?? 0) >= 60_000 && (
           <p className="px-1 text-[12px] text-muted">Includes {formatDuration(s!.untrackedMs! / 60_000)} that was not tracked.</p>
@@ -416,38 +422,20 @@ export function CurrentFlightPanel({ status, follow, setFollow }: { status: Trac
           <div className="tile flex items-center justify-between px-3 py-2 text-body">
             <span className="text-muted">Touchdown</span>
             <span>
-              <LandingRate fpm={s.landingRateFpm} withLabel /> · {s.landingG} G
+              <LandingRate fpm={s.landingRateFpm} withLabel />, {s.landingG} G
             </span>
           </div>
         )}
         <SimbriefLink plan={plan} />
         {plan && <FlightPapers phase={s?.phase} compact />}
         <div className="flex items-center justify-between gap-3 px-1 text-[12px] text-muted">
-          <span>{status.pendingUploads > 2 ? `${status.pendingUploads} updates waiting to upload` : f.pausedAt ? "Paused" : "Live on the map"}</span>
-          <button onClick={() => setFollow(!follow)} aria-pressed={follow} className={`cursor-pointer ${follow ? "text-accent" : "hover:text-text"}`}>
-            {follow ? "Following" : "Chase cam"}
-          </button>
+          {status.pendingUploads > 2 && <span>{status.pendingUploads} updates waiting to upload</span>}
         </div>
         <EndFlightButton landed={Boolean(s?.landingAt)} />
         </>
         )}
       </div>
     </Panel>
-  );
-}
-
-export function LogPanel() {
-  const lines = useTrackerLog(6);
-  if (!lines.length) return null;
-  return (
-    <div className="pointer-events-auto w-[384px] rounded-xl border border-edge bg-panel px-3 py-2 text-[12px] text-muted">
-      {lines.map((l) => (
-        <div key={`${l.time}-${l.message}`} className="truncate">
-          <span className="tabular mr-2 opacity-60">{fmtClock(l.time)}</span>
-          {l.message}
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -499,6 +487,24 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
     return pool?.find((t) => t.id === selectedNet.id) ?? selectedNet;
   }, [selectedNet, vatsim.data, ivao.data, aiTargets]);
 
+  // How much of it there is: in the menu of the map (LayerBar).
+  const feeds = [live.dataUpdatedAt, vatsim.dataUpdatedAt, ivao.dataUpdatedAt, vatsim.error, ivao.error, status?.aiTrafficAt, aiTargets.length, count, status?.sim, si?.trafficDensity];
+  useEffect(() => {
+    setTraffic([
+      { key: "nimbus", count, updatedAt: live.dataUpdatedAt || null },
+      { key: "vatsim", count: vatsim.data?.length, updatedAt: vatsim.dataUpdatedAt || null, error: vatsim.error ? "Not available now" : null },
+      { key: "ivao", count: ivao.data?.length, updatedAt: ivao.dataUpdatedAt || null, error: ivao.error ? "Not available now" : null },
+      {
+        key: "ai",
+        count: aiTargets.length,
+        updatedAt: status?.aiTrafficAt ?? null,
+        note: !status?.sim ? "When your simulator runs" : si ? `SayIntentions, ${si.trafficDensity ?? "traffic"}${si.trafficEnabled === false ? " (off)" : ""}` : undefined,
+      },
+    ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, feeds);
+  useEffect(() => () => setTraffic([]), []);
+
   return (
     <>
       {layers.vatsim && vatsim.data && <NetworkLayer id="net-vatsim" targets={vatsim.data} selectedId={selectedNet?.id} onSelect={select} />}
@@ -518,51 +524,11 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
       <AirportsLayer />
       <OwnshipLayer status={status} follow={follow && Boolean(status?.flight)} setFollow={setFollow} />
       <AirportFocus airport={focusIdent ? airportMap?.get(focusIdent) : null} onClose={clearFocus} />
-      <LayerBar
-        items={[
-          { key: "nimbus", code: "KRF", name: "Kronos Flight pilots", color: "var(--t-nimbus)", count, updatedAt: live.dataUpdatedAt || null },
-          { key: "vatsim", code: "VAT", name: "VATSIM", color: "var(--t-vatsim)", count: vatsim.data?.length, updatedAt: vatsim.dataUpdatedAt || null, error: vatsim.error ? "feed unavailable" : null },
-          { key: "ivao", code: "IVA", name: "IVAO", color: "var(--t-ivao)", count: ivao.data?.length, updatedAt: ivao.dataUpdatedAt || null, error: ivao.error ? "feed unavailable" : null },
-          {
-            key: "ai",
-            code: "AI",
-            name: si ? "SayIntentions AI" : "Sim AI traffic",
-            color: "var(--t-ai)",
-            count: aiTargets.length,
-            updatedAt: status?.aiTrafficAt ?? null,
-            note: !status?.sim ? "start your simulator" : si ? `SayIntentions · ${si.trafficDensity ?? "traffic"}${si.trafficEnabled === false ? " (off)" : ""}` : undefined,
-          },
-        ]}
-      />
       <PanelStack>
-        {status?.flight ? <CurrentFlightPanel status={status} follow={follow} setFollow={setFollow} /> : <HomePanel status={status} />}
+        {status?.flight ? <CurrentFlightPanel status={status} /> : <HomePanel status={status} />}
         {selected && selected !== ownId && <TrafficPanel id={selected} onClose={() => setSelected(null)} />}
         {liveNet && <NetworkPanel key={liveNet.id} t={liveNet} onClose={() => setSelectedNet(null)} />}
-        <div className="mt-auto space-y-2 max-md:hidden">
-          <LogPanel />
-          <div
-            className="pointer-events-auto inline-flex items-center gap-2 rounded-sm border border-edge bg-panel px-3 py-1 text-[12px]"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" aria-hidden="true" />
-            {count} Kronos Flight {count === 1 ? "pilot" : "pilots"} flying now
-            {focusIdent && (
-              <button onClick={clearFocus} className="ml-2 cursor-pointer text-muted hover:text-text">
-                clear {focusIdent}
-              </button>
-            )}
-          </div>
-        </div>
       </PanelStack>
-      {status?.sample && !status.flight && (
-        <div className="pointer-events-none absolute bottom-4 right-16 z-10 max-md:hidden rounded-xl border border-edge bg-panel px-3 py-2 text-[12px]">
-          <div className="text-muted">{status.aircraft?.title ?? "Aircraft"}</div>
-          <div className="tabular">
-            {fmtAlt(status.sample.altitudeFt)} · {fmtSpeed(status.sample.groundSpeedKt)} · {status.sample.onGround ? "on ground" : "airborne"}
-          </div>
-        </div>
-      )}
     </>
   );
 }

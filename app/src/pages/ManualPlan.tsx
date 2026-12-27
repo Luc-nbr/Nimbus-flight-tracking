@@ -163,17 +163,17 @@ export function ManualPlan({
       {aircraft && (
         <p className="text-micro text-muted">
           Aircraft: {aircraft.title}
-          {aircraft.callsign ? ` · ${aircraft.callsign}` : ""}
+          {aircraft.callsign ? `, ${aircraft.callsign}` : ""}
         </p>
       )}
       {plan && (
         <div className="tile flex items-center justify-between px-3 py-2.5 text-body">
           <span>
-            <span className="code">{plan.origin}</span> → <span className="code">{plan.destination}</span>
+            <span className="code">{plan.origin}</span> to <span className="code">{plan.destination}</span>
           </span>
           <span className="text-muted">
             {fmtDist(plan.distanceNm ?? 0)}
-            {plan.cruiseAltitudeFt ? ` · FL${Math.round(plan.cruiseAltitudeFt / 100)}` : ""}
+            {plan.cruiseAltitudeFt ? `, FL${Math.round(plan.cruiseAltitudeFt / 100)}` : ""}
           </span>
         </div>
       )}
@@ -190,7 +190,7 @@ export function ManualPlan({
           {state.result === "attached" && <p className="text-micro text-good">Attached to the flight in progress.</p>}
           {state.result === "armed" && armed && (
             <p className="text-micro text-muted">
-              <span className="text-good">Ready</span> · {armed.origin} → {armed.destination} is used for your next flight.
+              <span className="text-good">Ready</span>: {armed.origin} to {armed.destination} is used for your next flight.
             </p>
           )}
         </div>

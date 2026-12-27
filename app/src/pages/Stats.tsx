@@ -4,7 +4,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { Flag, countryName } from "../components/Flag";
 import { airlineCode } from "../components/FlightBits";
 import { StatsGrid } from "../components/StatsGrid";
-import { Button, Empty, LandingRate } from "../components/ui";
+import { Empty, LandingRate } from "../components/ui";
 import { useAccent } from "../lib/accent";
 import { useAuth } from "../lib/auth";
 import { MOON_DISTANCE_NM, SIM_LABEL, flightMinutes, formatDuration, rateLanding } from "../lib/format";
@@ -41,8 +41,8 @@ const DAY = 86_400_000;
 function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <section>
-      <div className="mb-2 flex items-baseline justify-between px-1">
-        <h3 className="text-body font-medium text-text">{title}</h3>
+      <div className="mb-2 flex items-baseline justify-between">
+        <h3 className="caps">{title}</h3>
         {aside && <span className="text-[12px] text-muted">{aside}</span>}
       </div>
       {children}
@@ -50,13 +50,13 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
   );
 }
 
-/** A big number with what it means. */
+/** A number with what it means, as a sentence in a list. */
 function Fun({ value, label }: { value: ReactNode; label: string }) {
   return (
-    <div className="tile px-3 py-3">
-      <div className="code text-h3 text-text">{value}</div>
-      <div className="mt-1 text-[12px] leading-snug text-muted">{label}</div>
-    </div>
+    <li className="flex items-baseline gap-4 py-2.5">
+      <span className="tabular w-[92px] shrink-0 text-right text-[19px] leading-none text-text">{value}</span>
+      <span className="text-body text-muted">{label}</span>
+    </li>
   );
 }
 
@@ -83,7 +83,7 @@ function Record({ label, value, flight }: { label: string; value: ReactNode; fli
       <span className="min-w-0">
         <span className="block text-[12px] text-muted">{label}</span>
         <span className="block truncate text-body">
-          {flight.departure_icao ?? "????"} → {flight.arrival_icao ?? "????"} · {flight.aircraft_icao ?? flight.aircraft_title ?? "?"}
+          {flight.departure_icao ?? "????"} to {flight.arrival_icao ?? "????"}, {flight.aircraft_icao ?? flight.aircraft_title ?? "?"}
         </span>
       </span>
       <span className="tabular shrink-0 text-body text-text">{value}</span>
@@ -217,33 +217,46 @@ export function Stats() {
       <RoutesLayer routes={routes} airports={airports} />
       <PanelStack>
         <Panel
-          eyebrow="Pilot record"
+          place
           title="Statistics"
-          subtitle="Everything you have flown with Kronos Flight."
           width="w-[480px]"
           className="min-h-0"
           actions={
-            <Button variant="ghost" onClick={() => void exportCsv()} disabled={!flights.length}>
-              Export CSV
-            </Button>
+            <button onClick={() => void exportCsv()} disabled={!flights.length} className="press h-8 rounded-full px-3 text-[12px] text-muted hover:bg-panel-3 hover:text-text disabled:opacity-40">
+              Export
+            </button>
           }
         >
           {saved && <div className="mb-3 rounded-lg bg-good/10 px-3 py-2 text-[12px] text-good">Saved {saved}</div>}
           {!done.length ? (
             <Empty title="No completed flights yet">Your statistics appear after your first flight.</Empty>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-7">
               <StatsGrid stats={stats} />
 
+              <Section title="Hours per month">
+                <div className="-mx-1 h-44">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={months} margin={{ top: 4, right: 0, left: -24, bottom: 0 }}>
+                      <CartesianGrid stroke={palette.divider} vertical={false} />
+                      <XAxis dataKey="month" stroke={palette.muted} fontSize={11} tickLine={false} axisLine={false} />
+                      <YAxis stroke={palette.muted} fontSize={11} tickLine={false} axisLine={false} />
+                      <Tooltip {...tooltip} formatter={(v) => [`${v} h`, "Time in the air"]} />
+                      <Bar dataKey="hours" fill={accent} radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </Section>
+
               <Section title="In perspective">
-                <div className="grid grid-cols-2 gap-2">
+                <ul className="divide-y divide-hair border-t border-hair">
                   <Fun value={`${(fun.nm / EARTH_NM).toFixed(fun.nm / EARTH_NM < 1 ? 2 : 1)}×`} label="around the world at the equator" />
                   <Fun value={`${(fun.nm / MOON_DISTANCE_NM).toFixed(3)}×`} label="the way to the moon" />
                   <Fun value={`${(fun.minutes / 1440).toFixed(1)} d`} label="in the air, block to block" />
                   <Fun value={`${fmtDist(fun.avgNm)}`} label={`average flight, ${formatDuration(fun.avgMin)}`} />
                   <Fun value={fun.longest} label={`longest streak of days in a row with a flight${fun.current ? ` (now ${fun.current})` : ""}`} />
                   <Fun value={countries.length} label={countries.length === 1 ? "country visited" : "countries visited"} />
-                </div>
+                </ul>
               </Section>
 
               <Section title="Records">
@@ -258,9 +271,9 @@ export function Stats() {
 
               {countries.length > 0 && (
                 <Section title="Countries" aside={`${countries.length} visited`}>
-                  <ul className="tile flex flex-wrap gap-1.5 px-3 py-3">
+                  <ul className="tile flex flex-wrap gap-x-4 gap-y-2 py-3">
                     {countries.map(([c, n]) => (
-                      <li key={c} className="flex items-center gap-1.5 rounded-sm bg-panel-3 px-2.5 py-1 text-[12px]" title={`${countryName(c)}: ${n} ${n === 1 ? "visit" : "visits"}`}>
+                      <li key={c} className="flex items-center gap-1.5 text-[13px]" title={`${countryName(c)}: ${n} ${n === 1 ? "visit" : "visits"}`}>
                         <Flag code={c} />
                         {countryName(c)}
                       </li>
@@ -287,20 +300,6 @@ export function Stats() {
                     );
                   })}
                 </ul>
-              </Section>
-
-              <Section title="Hours per month">
-                <div className="tile h-44 px-2 pb-1 pt-3">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={months} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                      <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="month" stroke={palette.muted} fontSize={10} />
-                      <YAxis stroke={palette.muted} fontSize={10} />
-                      <Tooltip {...tooltip} formatter={(v) => [`${v} h`, "Block time"]} />
-                      <Bar dataKey="hours" fill={accent} radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
               </Section>
 
               <div className="grid grid-cols-2 gap-3">
@@ -339,7 +338,7 @@ export function Stats() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <Section title="Routes">
-                  <Bars rows={top(done.map((f) => (f.departure_icao && f.arrival_icao ? `${f.departure_icao} → ${f.arrival_icao}` : null)))} />
+                  <Bars rows={top(done.map((f) => (f.departure_icao && f.arrival_icao ? `${f.departure_icao} to ${f.arrival_icao}` : null)))} />
                 </Section>
                 <Section title="Simulators">
                   <Bars rows={top(done.map((f) => f.sim))} render={(k) => SIM_LABEL[k] ?? k} />

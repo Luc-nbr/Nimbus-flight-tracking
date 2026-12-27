@@ -1,4 +1,4 @@
-import { Popup, type Map as MapLibreMap } from "maplibre-gl";
+import { type ExpressionSpecification, Popup, type Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
@@ -20,7 +20,7 @@ import { useFlightPath3D } from "./FlightPath3D";
 import { AircraftHover } from "./AircraftHover";
 import { useTilted } from "./useTilted";
 import { usePlaneColor } from "../lib/planeColor";
-import { usePrefs } from "../lib/prefs";
+import { prefersReducedMotion, usePrefs } from "../lib/prefs";
 import { useSceneryAirports } from "../lib/scenery";
 import { approachLabel, usePlanRunways, type RunwayInUse } from "../lib/runways";
 import { RunwayLightsLayer, offsetPoint, threshold } from "./RunwayLights";
@@ -130,7 +130,7 @@ export function TrafficLayer({
               to: h.planned_arrival_icao,
               altitudeFt: h.altitude_ft,
               speedKt: h.ground_speed_kt,
-              sub: [h.pilot?.display_name || h.pilot?.username, h.phase].filter(Boolean).join(" · "),
+              sub: [h.pilot?.display_name || h.pilot?.username, h.phase].filter(Boolean).join(", "),
             }
           : null
       }
@@ -317,11 +317,9 @@ export function OwnshipLayer({ status, follow = false, setFollow }: { status: Tr
             }}
             aria-pressed={on}
             title={on ? "Stop following your aircraft" : "Follow flight: keep your aircraft in the middle of the map"}
-            className={`icon-pop press absolute bottom-[214px] right-[10px] z-10 flex h-[29px] cursor-pointer items-center gap-1.5 rounded-lg border px-2 text-[11px] font-medium ${
-              on ? "border-accent bg-accent text-accent-ink" : "border-hair bg-panel text-text hover:border-accent"
-            }`}
+            className={`lift press absolute bottom-[232px] right-3 z-10 flex h-9 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[13px] font-medium ${on ? "bg-accent text-accent-ink" : "bg-panel text-text hover:bg-panel-3"}`}
           >
-            <FollowIcon width={14} height={14} />
+            <FollowIcon width={16} height={16} />
             {on ? "Following" : "Follow flight"}
           </button>,
           host,
@@ -544,6 +542,9 @@ const ROUTE_AIRPORT_SIZE = [
   ["case", ["get", "many"], 1.5, 1.6],
 ] as unknown as number;
 
+/** More routes than this simply appear: drawing them would cost the map its smoothness. */
+const DRAW_MOST = 120;
+
 /** A route line that is highlighted or under the pointer (set as feature state, see RoutesLayer). */
 const LINE_ON = ["boolean", ["feature-state", "on"], false] as unknown as boolean;
 
@@ -693,6 +694,40 @@ export function RoutesLayer({
     { onClick: (e) => navigate(`/airports/${e.features?.[0]?.properties?.ident}`) },
   );
 
+  // The first time the routes draw themselves, from where each flight left. A
+  // copy does that (it needs the length along the line); the layer itself is
+  // held back until it is done.
+  const drawn = useRef(false);
+  useEffect(() => {
+    if (!map || drawn.current || !lines.features.length || !map.getLayer(id)) return;
+    drawn.current = true;
+    if (prefersReducedMotion() || lines.features.length > DRAW_MOST) return;
+    const copy = `${id}-draw`;
+    const [width, opacity] = [map.getPaintProperty(id, "line-width"), map.getPaintProperty(id, "line-opacity")] as [number, number];
+    const color = palette.text;
+    const gradient = (t: number) => ["interpolate", ["linear"], ["line-progress"], t, color, t + 0.02, "rgba(255,255,255,0)"] as unknown as ExpressionSpecification;
+    map.addSource(copy, { type: "geojson", data: lines, lineMetrics: true });
+    map.addLayer({ id: copy, type: "line", source: copy, paint: { "line-width": width, "line-opacity": opacity, "line-gradient": gradient(0) } }, id);
+    map.setPaintProperty(id, "line-opacity-transition", { duration: 0 });
+    map.setPaintProperty(id, "line-opacity", 0);
+    const begin = performance.now();
+    let frame = 0;
+    const done = () => {
+      cancelAnimationFrame(frame);
+      if (map.getLayer(id)) map.setPaintProperty(id, "line-opacity", opacity);
+      if (map.getLayer(copy)) map.removeLayer(copy);
+      if (map.getSource(copy)) map.removeSource(copy);
+    };
+    const draw = () => {
+      const t = Math.min(1, (performance.now() - begin) / 1200);
+      if (t === 1 || !map.getLayer(copy)) return done();
+      map.setPaintProperty(copy, "line-gradient", gradient((1 - (1 - t) ** 3) * 0.98));
+      frame = requestAnimationFrame(draw);
+    };
+    frame = requestAnimationFrame(draw);
+    return done;
+  }, [map, id, lines]);
+
   const fitted = useRef(false);
   useEffect(() => {
     if (!map || !bounds || !fit || fitted.current) return;
@@ -818,7 +853,7 @@ export function AirportFocus({ airport, onClose }: { airport: Airport | null | u
     title.textContent = `${airport.ident}${airport.iata_code ? ` / ${airport.iata_code}` : ""}`;
     const sub = document.createElement("div");
     sub.style.cssText = `font-size:12px;color:${palette.muted}`;
-    sub.textContent = `${airport.name} · ${[airport.municipality, airport.iso_country].filter(Boolean).join(", ")}`;
+    sub.textContent = `${airport.name}, ${[airport.municipality, airport.iso_country].filter(Boolean).join(", ")}`;
     box.append(title, sub);
     const popup = new Popup({ closeOnClick: true, offset: 10, focusAfterOpen: false }).setLngLat([airport.longitude, airport.latitude]).setDOMContent(box).addTo(map);
     // Only the cross leaves the airport; a click on the map just hides the card.

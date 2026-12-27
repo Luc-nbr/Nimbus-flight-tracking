@@ -104,9 +104,9 @@ function SimBrief() {
                 ? "Could not reach SimBrief. Check the username and your internet connection."
                 : (
                   <>
-                    <span className="text-good">Connected.</span> Latest plan: <span className="text-text">{plan.origin} → {plan.destination}</span>
-                    {plan.flightNumber ? ` · ${plan.flightNumber}` : ""}
-                    {plan.distanceNm ? ` · ${fmtDist(plan.distanceNm)}` : ""}
+                    <span className="text-good">Connected.</span> Latest plan: <span className="text-text">{plan.origin} to {plan.destination}</span>
+                    {plan.flightNumber ? `, ${plan.flightNumber}` : ""}
+                    {plan.distanceNm ? `, ${fmtDist(plan.distanceNm)}` : ""}
                   </>
                 )}
         </p>
@@ -161,7 +161,7 @@ function SayIntentions() {
         <dl className="grid grid-cols-3 gap-2 text-[12px] max-sm:grid-cols-1">
           {[
             ["Airport", si.currentAirport ?? "-"],
-            ["AI traffic", si.trafficEnabled === null ? "-" : si.trafficEnabled ? `On${si.trafficDensity ? ` · ${si.trafficDensity}` : ""}` : "Off"],
+            ["AI traffic", si.trafficEnabled === null ? "-" : si.trafficEnabled ? `On${si.trafficDensity ? `, ${si.trafficDensity}` : ""}` : "Off"],
             ["Radius", si.trafficRadiusNm != null ? fmtDist(si.trafficRadiusNm) : "-"],
           ].map(([k, v]) => (
             <div key={k} className="rounded-lg bg-panel-3 px-3 py-2">

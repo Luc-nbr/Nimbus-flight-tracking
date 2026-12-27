@@ -58,7 +58,7 @@ export function PresetBar() {
       </select>
       {fx.presetDirty && (
         <button onClick={resetPreset} className="rounded-full px-2.5 py-1 text-[12px] text-warn hover:bg-warn/10" title="Go back to the preset as it was">
-          Changed · reset
+          Changed, reset
         </button>
       )}
       <button onClick={() => setNaming("")} className="rounded-full px-2.5 py-1 text-[12px] text-muted hover:bg-panel-2 hover:text-text">

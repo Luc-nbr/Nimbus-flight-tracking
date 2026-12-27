@@ -112,7 +112,7 @@ export function NetworkPanel({ t, onClose }: { t: TrafficTarget; onClose: () => 
   return (
     <>
       {t.departure && t.arrival && <RoutesLayer id="traffic-route" key={`${t.departure}-${t.arrival}`} routes={routes} airports={progress.airports} highlight={{ from: t.departure, to: t.arrival }} fit={false} />}
-      <Panel eyebrow={`Traffic · ${SOURCE_NAME[t.source]}`} title={t.callsign} subtitle={[t.aircraft, d.flightRules].filter(Boolean).join(" · ") || undefined} onClose={onClose} className="min-h-0">
+      <Panel eyebrow={`Traffic, ${SOURCE_NAME[t.source]}`} title={t.callsign} subtitle={[t.aircraft, d.flightRules].filter(Boolean).join(", ") || undefined} onClose={onClose} className="min-h-0">
         <div className="space-y-3 pt-1">
           <div className="flex items-center justify-between gap-2 px-1 text-body">
             <span className="min-w-0 truncate text-text">{t.pilotName ?? (d.memberId ? `${SOURCE_NAME[t.source]} ${d.memberId}` : SOURCE_NAME[t.source])}</span>
@@ -121,7 +121,7 @@ export function NetworkPanel({ t, onClose }: { t: TrafficTarget; onClose: () => 
 
           <RouteCard from={t.departure} to={t.arrival} progress={progress} />
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="cells grid-cols-3">
             <Tile label="Altitude" value={fmtAlt(t.altitudeFt)} hint={cruise ? `filed ${fmtAlt(cruise)}` : undefined} />
             <Tile label="Ground speed" value={fmtSpeed(t.groundSpeedKt)} hint={d.cruiseTas ? `filed ${d.cruiseTas}${/^\d+$/.test(d.cruiseTas) ? " kt" : ""}` : undefined} />
             <Tile label="Heading" value={`${String(Math.round(t.headingDeg) % 360).padStart(3, "0")}°`} />
@@ -131,7 +131,7 @@ export function NetworkPanel({ t, onClose }: { t: TrafficTarget; onClose: () => 
           </div>
 
           {(d.depTime || eet != null || d.online) && (
-            <div className="grid grid-cols-3 gap-2">
+            <div className="cells grid-cols-3">
               <Tile label="Filed departure" value={hhmmLabel(d.depTime) ? `${hhmmLabel(d.depTime)}Z` : "-"} />
               <Tile label="Time en route" value={eet != null ? formatDuration(eet) : "-"} />
               <Tile label="Online" value={d.online ? timeAgo(d.online).replace(" ago", "") : "-"} hint={d.simulator ?? d.server ?? undefined} />
@@ -140,7 +140,7 @@ export function NetworkPanel({ t, onClose }: { t: TrafficTarget; onClose: () => 
 
           {d.route && (
             <div>
-              <div className="label mb-1 px-1">Filed route</div>
+              <div className="label mb-1">Filed route</div>
               <p className="selectable tabular max-h-28 overflow-y-auto rounded-lg bg-panel-2 px-3 py-2 text-[12px] leading-relaxed text-text scroll-thin">{d.route}</p>
             </div>
           )}
@@ -172,7 +172,7 @@ export function TrafficPanel({ id, onClose }: { id: string; onClose: () => void 
   const progress = useProgress(f?.latitude ?? null, f?.longitude ?? null, f?.ground_speed_kt ?? null, f?.departure_icao ?? null, f?.planned_arrival_icao ?? null);
   if (!f) return null;
   return (
-    <Panel eyebrow="Traffic · Kronos Flight" title={f.callsign || f.flight_number || pilotName(f.pilot)} subtitle={[f.flight_number && f.callsign ? f.flight_number : null, f.aircraft_icao].filter(Boolean).join(" · ") || undefined} onClose={onClose} className="min-h-0">
+    <Panel eyebrow="Traffic, Kronos Flight" title={f.callsign || f.flight_number || pilotName(f.pilot)} subtitle={[f.flight_number && f.callsign ? f.flight_number : null, f.aircraft_icao].filter(Boolean).join(", ") || undefined} onClose={onClose} className="min-h-0">
       <div className="space-y-3 pt-1">
         <div className="flex items-center justify-between px-1 text-body">
           {f.pilot ? (
@@ -185,7 +185,7 @@ export function TrafficPanel({ id, onClose }: { id: string; onClose: () => void 
           <PhasePill phase={f.phase} live />
         </div>
         <RouteCard from={f.departure_icao} to={f.planned_arrival_icao} progress={progress} />
-        <div className="grid grid-cols-3 gap-2">
+        <div className="cells grid-cols-3">
           <Tile label="Altitude" value={fmtAlt(f.altitude_ft)} />
           <Tile label="Ground speed" value={fmtSpeed(f.ground_speed_kt)} />
           <Tile label="Vertical speed" value={fmtVs(f.vertical_speed_fpm)} />
@@ -194,7 +194,7 @@ export function TrafficPanel({ id, onClose }: { id: string; onClose: () => void 
           <Tile label="Updated" value={timeAgo(f.last_update_at)} />
         </div>
         <Link to={`/flights/${f.id}`} className="block rounded-lg py-2 text-center text-body text-accent hover:bg-panel-2">
-          Open flight →
+          Open flight
         </Link>
       </div>
     </Panel>

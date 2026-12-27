@@ -170,7 +170,7 @@ impl Printing {
     /// Build the slips from the pilot's latest SimBrief plan.
     pub async fn prepare(&self, docs: &[DocKind]) -> Result<Prepared, String> {
         let s = self.settings().await;
-        let username = s.simbrief_username.clone().ok_or("Connect SimBrief first (Settings → Connections).")?;
+        let username = s.simbrief_username.clone().ok_or("Connect SimBrief first (Settings → Account).")?;
         let ofp = crate::simbrief::fetch_latest_ofp(&self.http, &username)
             .await
             .map_err(|e| format!("Could not reach SimBrief: {e}"))?

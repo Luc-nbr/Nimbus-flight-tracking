@@ -151,3 +151,6 @@ export function usePrefs(): Prefs {
     () => prefs,
   );
 }
+
+/** Asked for in the app or in Windows. CSS follows by itself; this is for the maps. */
+export const prefersReducedMotion = () => prefs.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;

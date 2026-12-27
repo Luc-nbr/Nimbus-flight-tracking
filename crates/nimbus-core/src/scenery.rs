@@ -18,7 +18,7 @@ use std::time::UNIX_EPOCH;
 use serde::{Deserialize, Serialize};
 
 /// How deep a library folder is searched for packages.
-const MAX_DEPTH: usize = 8;
+pub(crate) const MAX_DEPTH: usize = 8;
 /// Stop after this many folders, in case somebody picks a whole drive.
 const MAX_DIRS: usize = 40_000;
 /// Scenery files looked at per package.
@@ -189,14 +189,14 @@ fn detected() -> Vec<Found> {
     out
 }
 
-fn key(path: &Path) -> String {
+pub(crate) fn key(path: &Path) -> String {
     let real = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let s = real.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
     if cfg!(windows) { s.to_lowercase() } else { s }
 }
 
 /// A path as people write it: without the `\\?\` that Windows puts before a resolved one.
-fn plain(path: &Path) -> String {
+pub(crate) fn plain(path: &Path) -> String {
     let s = path.display().to_string();
     match s.strip_prefix(r"\\?\") {
         Some(rest) => rest.strip_prefix(r"UNC\").map_or_else(|| rest.to_string(), |share| format!(r"\\{share}")),
@@ -234,15 +234,17 @@ pub fn folders(settings: &ScenerySettings) -> Vec<SceneryFolder> {
 
 #[derive(Default, Deserialize)]
 #[serde(default)]
-struct Manifest {
-    content_type: serde_json::Value,
-    title: serde_json::Value,
-    creator: serde_json::Value,
-    manufacturer: serde_json::Value,
-    package_version: serde_json::Value,
+pub(crate) struct Manifest {
+    pub content_type: serde_json::Value,
+    pub title: serde_json::Value,
+    pub creator: serde_json::Value,
+    pub manufacturer: serde_json::Value,
+    pub package_version: serde_json::Value,
 }
 
-fn text(v: &serde_json::Value) -> String {
+pub(crate) use text as manifest_text;
+
+pub(crate) fn text(v: &serde_json::Value) -> String {
     v.as_str().unwrap_or_default().trim().to_string()
 }
 
@@ -404,7 +406,7 @@ fn files_with(dir: &Path, depth: usize, wanted: &dyn Fn(&str) -> bool, max: usiz
     }
 }
 
-fn stamp(dir: &Path) -> String {
+pub(crate) fn stamp(dir: &Path) -> String {
     let one = |f: &str| {
         let m = std::fs::metadata(dir.join(f)).ok()?;
         let t = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis();
@@ -445,7 +447,7 @@ fn read_package(dir: &Path) -> Option<Info> {
 }
 
 /// Package folders below `dir` (folders with a manifest.json), links followed.
-fn packages_in(dir: &Path, depth: usize, visited: &mut HashSet<String>, out: &mut Vec<PathBuf>) {
+pub(crate) fn packages_in(dir: &Path, depth: usize, visited: &mut HashSet<String>, out: &mut Vec<PathBuf>) {
     if visited.len() > MAX_DIRS {
         return;
     }

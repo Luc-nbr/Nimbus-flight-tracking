@@ -6,8 +6,11 @@
 //! offline-safe queue. No GUI code lives here: the Tauri app and the headless
 //! binary both drive it through [`tracker::Tracker`].
 
+pub mod addons;
 pub mod geo;
+pub mod hangar;
 pub mod local_api;
+pub mod msfs_flight;
 pub mod receipts;
 pub mod recorder;
 pub mod replay;

@@ -279,9 +279,9 @@ export function DataPane() {
               <span className="text-good">
                 Imported {result.imported} {result.imported === 1 ? "flight" : "flights"}
               </span>
-              {result.skipped > 0 && <span className="text-muted"> · skipped {result.skipped} already in your logbook</span>}
-              {result.stopped && <span className="text-muted"> · stopped before the end; import the same file again to continue</span>}
-              {result.failed.length > 0 && <span className="text-bad"> · {result.failed.length} failed</span>}
+              {result.skipped > 0 && <span className="text-muted">, skipped {result.skipped} already in your logbook</span>}
+              {result.stopped && <span className="text-muted">, stopped before the end; import the same file again to continue</span>}
+              {result.failed.length > 0 && <span className="text-bad">, {result.failed.length} failed</span>}
               {result.failed.length > 0 && (
                 <ul className="mt-2 space-y-0.5 text-[12px] text-bad">
                   {result.failed.slice(0, 10).map((f) => (

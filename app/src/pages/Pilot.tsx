@@ -36,7 +36,7 @@ function FriendButton({ other }: { other: string }) {
   if (state === "sent")
     return (
       <Button variant="secondary" disabled={busy} onClick={() => run(() => actions.removeFriend(me, other))}>
-        Requested · cancel
+        Requested, cancel
       </Button>
     );
   if (state === "received")
@@ -98,7 +98,7 @@ export function Pilot() {
     <>
       <RoutesLayer key={pilot.id} routes={routes} airports={airports} />
       <PanelStack>
-        <Panel eyebrow="Pilot" title={pilot.display_name || pilot.username} subtitle={`@${pilot.username} · flying since ${formatDate(pilot.created_at)}`} className="min-h-0">
+        <Panel title={pilot.display_name || pilot.username} subtitle={`@${pilot.username}, flying since ${formatDate(pilot.created_at)}`} className="min-h-0">
           <div className="space-y-4 p-4">
             {pilot.bio && <p className="selectable text-body leading-relaxed">{pilot.bio}</p>}
             {(pilot.vatsim_cid || pilot.ivao_vid) && (
@@ -109,8 +109,8 @@ export function Pilot() {
             )}
             <div className="flex items-center justify-between text-micro text-muted">
               <span>
-                <b className="text-text">{counts?.followers ?? 0}</b> {counts?.followers === 1 ? "follower" : "followers"} · <b className="text-text">{counts?.following ?? 0}</b> following
-                {pilot.home_airport && ` · based at ${pilot.home_airport}`}
+                <b className="text-text">{counts?.followers ?? 0}</b> {counts?.followers === 1 ? "follower" : "followers"}, <b className="text-text">{counts?.following ?? 0}</b> following
+                {pilot.home_airport && `, based at ${pilot.home_airport}`}
               </span>
               {me ? (
                 <Link to="/settings/account" className="text-accent hover:underline">

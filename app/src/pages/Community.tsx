@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { FlightCard } from "../components/FlightCard";
-import { Empty, LandingRate, Spinner } from "../components/ui";
+import { Empty, LandingRate, Spinner, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { pilotName } from "../lib/format";
 import { LIST_COLUMNS, PILOT, useAirports, useFollowing } from "../lib/queries";
@@ -13,9 +13,17 @@ import { Button } from "../components/ui";
 import { askConfirm } from "../components/ConfirmDialog";
 import { otherPilot, useFriendships, useSocialActions, type Friendship } from "../lib/social";
 import { RoutesLayer } from "../map/layers";
+import { Segmented } from "./settings/controls";
 import { Panel, PanelStack } from "../shell/Panel";
 
 type Tab = "feed" | "friends" | "recent" | "landings" | "pilots";
+/** Four subjects; the flights are of the pilots you know, or of everyone. */
+const TABS: [string, Tab[]][] = [
+  ["Flights", ["feed", "recent"]],
+  ["Best landings", ["landings"]],
+  ["Friends", ["friends"]],
+  ["Find a pilot", ["pilots"]],
+];
 
 function useFlightList(tab: Tab, following: string[] | undefined, me: string | undefined) {
   return useQuery({
@@ -61,7 +69,7 @@ function Friends({ me }: { me: string }) {
     <div className="space-y-4">
       {incoming.length > 0 && (
         <div>
-          <div className="mb-2 px-1 text-body font-medium">Friend requests</div>
+          <div className="mb-2 text-body font-medium">Friend requests</div>
           <ul className="tile px-3 py-1">
             {incoming.map((f) => (
               <li key={f.requester_id} className={row}>
@@ -78,11 +86,11 @@ function Friends({ me }: { me: string }) {
         </div>
       )}
       <div>
-        <div className="mb-2 px-1 text-body font-medium">Leaderboard</div>
+        <div className="mb-2 text-body font-medium">Leaderboard</div>
         <Leaderboard scope="friends" me={me} />
       </div>
       <div>
-        <div className="mb-2 flex items-baseline justify-between px-1">
+        <div className="mb-2 flex items-baseline justify-between">
           <span className="text-body font-medium">Friends {friends.length > 0 ? friends.length : ""}</span>
           <span className="text-[12px] text-muted">Add friends from their pilot page</span>
         </div>
@@ -110,7 +118,7 @@ function Friends({ me }: { me: string }) {
       </div>
       {sent.length > 0 && (
         <div>
-          <div className="mb-2 px-1 text-body font-medium">Waiting for an answer</div>
+          <div className="mb-2 text-body font-medium">Waiting for an answer</div>
           <ul className="tile px-3 py-1">
             {sent.map((f) => (
               <li key={f.addressee_id} className={row}>
@@ -138,16 +146,15 @@ function PilotSearch() {
     },
   });
   return (
-    <div className="space-y-2 p-3">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a pilot…" className="h-9 w-full rounded-sm border border-line bg-panel-2 px-3 text-body focus:border-accent focus:outline-none" />
+    <div>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name of a pilot" aria-label="Find a pilot" className={`${inputClass} mb-2`} />
       {(data ?? []).map((p) => (
-        <Link key={p.username} to={`/pilots/${p.username}`} className="flex items-center gap-3 rounded-sm bg-panel-2 px-3 py-2 hover:bg-panel-3">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-panel-3 text-body font-semibold uppercase text-accent">{p.username[0]}</span>
+        <Link key={p.username} to={`/pilots/${p.username}`} className="ledger">
           <span className="min-w-0">
             <span className="block truncate text-body">{p.display_name || p.username}</span>
-            <span className="block text-micro text-muted">
+            <span className="block text-[12px] text-muted">
               @{p.username}
-              {p.home_airport ? ` · based at ${p.home_airport}` : ""}
+              {p.home_airport ? `, based at ${p.home_airport}` : ""}
             </span>
           </span>
         </Link>
@@ -175,30 +182,27 @@ export function Community() {
     () => (flights ?? []).filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
     [flights],
   );
-  const tabs: [Tab, string][] = [
-    ["feed", "Feed"],
-    ["friends", pending ? `Friends · ${pending}` : "Friends"],
-    ["recent", "Recent"],
-    ["landings", "Best landings"],
-    ["pilots", "Pilots"],
-  ];
 
   return (
     <>
       {tab !== "pilots" && tab !== "friends" && <RoutesLayer key={tab} routes={routes} airports={airports} />}
       <PanelStack>
-        <Panel eyebrow="Network" title="Community" subtitle="Your friends and the pilots you follow, the latest arrivals and the smoothest landings." className="min-h-0">
-          <div className="sticky top-0 z-10 flex gap-1 border-b border-line bg-panel p-2">
-            {tabs.map(([t, label]) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`flex-1 rounded-sm px-2 py-1.5 text-micro ${tab === t ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
-              >
-                {label}
-              </button>
-            ))}
+        <Panel place title="Community" className="min-h-0">
+          <div className="sticky top-0 z-10 -mx-5 bg-panel px-5 pb-3">
+            <div role="tablist" aria-label="Community" className="flex">
+              {TABS.map(([label, of]) => (
+                <button key={label} role="tab" aria-selected={of.includes(tab)} onClick={() => setTab(of[0])} className="flex-1 whitespace-nowrap">
+                  {label}
+                  {of[0] === "friends" && pending > 0 && ` ${pending}`}
+                </button>
+              ))}
+            </div>
           </div>
+          {(tab === "feed" || tab === "recent") && (
+            <div className="pb-2">
+              <Segmented label="Whose flights" value={tab} onChange={setTab} options={[["feed", "Pilots I know"], ["recent", "Everyone"]]} />
+            </div>
+          )}
           {tab === "friends" && me ? (
             <div className="pt-3">
               <Friends me={me} />
@@ -212,15 +216,15 @@ export function Community() {
               {tab === "feed" && "Add friends or follow pilots from their profile to see their flights here."}
             </Empty>
           ) : tab === "landings" ? (
-            <ol className="space-y-1 p-3">
+            <ol className="divide-y divide-hair">
               {flights.map((f, i) => (
                 <li key={f.id}>
-                  <Link to={`/flights/${f.id}`} className="flex items-center justify-between gap-2 rounded-sm bg-panel-2 px-3 py-2 hover:bg-panel-3">
+                  <Link to={`/flights/${f.id}`} className="ledger justify-between">
                     <span className="min-w-0">
-                      <span className="mr-2 text-muted">{i + 1}.</span>
+                      <span className="tabular mr-2 inline-block w-5 text-muted">{i + 1}</span>
                       <span className="text-body">{pilotName(f.pilot)}</span>
-                      <span className="block truncate pl-5 text-micro text-muted">
-                        {f.departure_icao} → {f.arrival_icao} · {f.aircraft_icao ?? "?"}
+                      <span className="block truncate pl-7 text-[12px] text-muted">
+                        {f.departure_icao} to {f.arrival_icao}, {f.aircraft_icao ?? "?"}
                       </span>
                     </span>
                     <LandingRate fpm={f.landing_rate_fpm} />
@@ -229,7 +233,7 @@ export function Community() {
               ))}
             </ol>
           ) : (
-            <div className="space-y-2 p-3">
+            <div>
               {flights.map((f) => (
                 <FlightCard key={f.id} flight={f} airports={airports} showPilot />
               ))}

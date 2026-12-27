@@ -14,7 +14,7 @@ export function SceneryPane() {
         <div className="px-1">
           <h3 className="caps">Folders</h3>
           <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
-            Your Community folders and the Addons Linker library are found automatically. Switch off what should not count, or add a folder of your own. Kronos Flight only reads them.
+            Your Community folders and the Addons Linker library are found automatically. Switch off what should not count, or add a folder of your own. Your files are never changed: switching an add-on on or off only makes or removes a link in Community.
           </p>
         </div>
         <SceneryFolders />
@@ -31,6 +31,11 @@ export function SceneryPane() {
       <Group title="On the map">
         <Row label="Airports with scenery in gold" hint="Filled gold: the simulator loads the scenery. A gold ring: it is only in your library.">
           <Toggle checked={p.goldAirports} onChange={(v) => setPref("goldAirports", v)} label="Airports with scenery in gold" />
+        </Row>
+        <Row label="Your add-ons" hint="Switch aircraft, liveries and sceneries on and off, with presets.">
+          <Link to="/addons" className="press inline-flex h-10 items-center rounded-full bg-panel-3 px-5 text-[13px] font-medium text-text hover:bg-[var(--primary-hover)]">
+            Open
+          </Link>
         </Row>
         <Row label="All your sceneries" hint="Per country and airport, with a search.">
           <Link to="/scenery" className="press inline-flex h-10 items-center rounded-full bg-panel-3 px-5 text-[13px] font-medium text-text hover:bg-[var(--primary-hover)]">

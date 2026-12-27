@@ -3,10 +3,10 @@ import { useCallback, useMemo, useState } from "react";
 import { askConfirm } from "../components/ConfirmDialog";
 import { supabase } from "../lib/supabase";
 import { FlightCard } from "../components/FlightCard";
-import { SearchIcon, SortIcon } from "../components/icons";
-import { Empty, Spinner } from "../components/ui";
+import { SearchIcon } from "../components/icons";
+import { Empty, Spinner, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
-import { MOON_DISTANCE_NM, flightMinutes } from "../lib/format";
+import { flightMinutes } from "../lib/format";
 import type { FlightWithPilot } from "../lib/types";
 import { useAirports, usePilotFlights } from "../lib/queries";
 import { RoutesLayer, type RoutePair } from "../map/layers";
@@ -38,6 +38,19 @@ const SORTS: Record<SortKey, { label: string; order?: (a: FlightWithPilot, b: Fl
   },
 };
 
+/** A choice that reads as text: "All flights", "Newest first". */
+function Pick<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} className="pick">
+      {options.map(([v, text]) => (
+        <option key={v} value={v}>
+          {text}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function Flights() {
   const { session } = useAuth();
   const { data: flights, isLoading } = usePilotFlights(session?.user.id);
@@ -66,6 +79,19 @@ export function Flights() {
     );
     return SORTS[sort].order ? [...list].sort(SORTS[sort].order) : list;
   }, [all, q, sort, filter]);
+
+  // By month, as in a logbook; in another order there are no months.
+  const months = useMemo<[string, FlightWithPilot[]][]>(() => {
+    if (sort !== "newest" && sort !== "oldest") return [["", visible]];
+    const by = new Map<string, FlightWithPilot[]>();
+    for (const f of visible) {
+      const m = new Date(f.started_at).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+      const list = by.get(m);
+      if (list) list.push(f);
+      else by.set(m, [f]);
+    }
+    return [...by.entries()];
+  }, [visible, sort]);
 
   // Delete every flight in the filter (or search); a flight in progress never.
   const narrowed = filter !== "all" || q.trim() !== "";
@@ -101,69 +127,25 @@ export function Flights() {
       <RoutesLayer routes={routes} airports={airports} highlight={hover} />
       <PanelStack>
         <Panel
-          eyebrow="Logbook"
-          title="Your flights"
-          subtitle={
-            completed.length ? (
-              <>
-                You have flown {completed.length} {completed.length === 1 ? "flight" : "flights"} and {fmtDistShort(totalNm)}.
-                <br />
-                That is {(totalNm / MOON_DISTANCE_NM).toFixed(totalNm / MOON_DISTANCE_NM < 0.1 ? 3 : 1)} trips to the moon.
-              </>
-            ) : (
-              "Your recorded flights appear here."
-            )
-          }
+          place
+          title="Logbook"
+          subtitle={completed.length ? `${completed.length} ${completed.length === 1 ? "flight" : "flights"}, ${fmtDistShort(totalNm)}` : "Your recorded flights appear here."}
           className="min-h-0"
         >
-          <div className="sticky top-0 z-10 flex gap-2 bg-panel p-3">
-            <div className="relative flex-1">
-              <SearchIcon width={15} height={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search flights…"
-                className="h-10 w-full rounded-sm border border-line bg-panel-2 pl-9 pr-3 text-body placeholder:text-muted/80 focus:border-accent focus:outline-none"
-              />
-            </div>
-            <label className="relative grid h-10 w-10 place-items-center rounded-sm border border-line bg-panel-2 text-muted focus-within:border-accent hover:text-text" title={`Sort: ${SORTS[sort].label}`}>
-              <SortIcon width={16} height={16} />
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as SortKey)}
-                aria-label="Sort flights"
-                className="absolute inset-0 cursor-pointer opacity-0"
-              >
-                {(Object.keys(SORTS) as SortKey[]).map((k) => (
-                  <option key={k} value={k}>
-                    {SORTS[k].label}
-                  </option>
-                ))}
-              </select>
+          <div className="sticky top-0 z-10 -mx-5 bg-panel px-5 pb-2">
+            <label className="relative block">
+              <SearchIcon width={16} height={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Airport, flight or aircraft" aria-label="Search flights" className={`${inputClass} !pl-10`} />
             </label>
-          </div>
-          <div className="flex flex-wrap items-center gap-1 px-3 pb-2" role="tablist" aria-label="Filter flights">
-            {(Object.keys(FILTERS) as FilterKey[]).map((k) => (
-              <button
-                key={k}
-                role="tab"
-                aria-selected={filter === k}
-                onClick={() => setFilter(k)}
-                className={`rounded-sm px-2.5 py-1 text-[12px] ${filter === k ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
-              >
-                {FILTERS[k].label}
-                {k !== "all" && <span className="tabular ml-1 text-muted">{all.filter(FILTERS[k].match).length}</span>}
-              </button>
-            ))}
-            {deletable.length > 0 && (
-              <button
-                onClick={() => void deleteAll()}
-                disabled={Boolean(deleting?.startsWith("Deleting"))}
-                className="ml-auto rounded-sm px-2.5 py-1 text-[12px] text-bad hover:bg-bad/10 disabled:opacity-50"
-              >
-                Delete {deletable.length} {deletable.length === 1 ? "flight" : "flights"}
-              </button>
-            )}
+            <div className="mt-2 flex items-center gap-4 text-[13px]">
+              <Pick label="Show" value={filter} onChange={setFilter} options={(Object.keys(FILTERS) as FilterKey[]).map((k) => [k, k === "all" ? "All flights" : `${FILTERS[k].label} (${all.filter(FILTERS[k].match).length})`])} />
+              <Pick label="Sort flights" value={sort} onChange={setSort} options={(Object.keys(SORTS) as SortKey[]).map((k) => [k, SORTS[k].label])} />
+              {deletable.length > 0 && (
+                <button onClick={() => void deleteAll()} disabled={Boolean(deleting?.startsWith("Deleting"))} className="ml-auto text-bad hover:underline disabled:opacity-50">
+                  Delete {deletable.length} {deletable.length === 1 ? "flight" : "flights"}
+                </button>
+              )}
+            </div>
           </div>
           {deleting && <p className={`px-4 pb-2 text-[12px] ${deleting.startsWith("Deleting") ? "text-muted" : "text-bad"}`}>{deleting}</p>}
           {isLoading ? (
@@ -173,11 +155,18 @@ export function Flights() {
               {!q && filter === "all" && "Start MSFS or X-Plane with Kronos Flight open: your flights show here."}
             </Empty>
           ) : (
-            <div className="space-y-2 px-3 pb-3">
-              {visible.map((f) => (
-                <FlightCard key={f.id} flight={f} airports={airports} onHover={onHover} />
-              ))}
-            </div>
+            months.map(([month, list]) => (
+              <section key={month}>
+                {month && (
+                  <h3 className="month">
+                    {month} <span>{list.length}</span>
+                  </h3>
+                )}
+                {list.map((f) => (
+                  <FlightCard key={f.id} flight={f} airports={airports} onHover={onHover} />
+                ))}
+              </section>
+            ))
           )}
         </Panel>
       </PanelStack>

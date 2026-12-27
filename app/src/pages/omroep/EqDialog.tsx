@@ -206,8 +206,8 @@ export function EqDialog({ onClose }: { onClose: () => void }) {
   const selEl = sel === 0 ? eq.hpf : sel === 7 ? eq.lpf : eq.bands[sel - 1];
   const readout =
     sel === 0 || sel === 7
-      ? `${fmtHz((selEl as Pass).freq)} · ${(selEl as Pass).slope} dB/oct`
-      : `${TYPE_LABEL[(selEl as Band).type]} · ${fmtHz((selEl as Band).freq)} · ${(selEl as Band).type === "notch" ? "" : `${fmtDb((selEl as Band).gain)} · `}Q ${(selEl as Band).q.toFixed(2)}`;
+      ? `${fmtHz((selEl as Pass).freq)}, ${(selEl as Pass).slope} dB/oct`
+      : `${TYPE_LABEL[(selEl as Band).type]}, ${fmtHz((selEl as Band).freq)}, ${(selEl as Band).type === "notch" ? "" : `${fmtDb((selEl as Band).gain)}, `}Q ${(selEl as Band).q.toFixed(2)}`;
 
   return createPortal(
     <div className="fade-enter fixed inset-0 z-50 grid place-items-center bg-bg/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Tune the PA" onClick={onClose}>
@@ -248,9 +248,9 @@ export function EqDialog({ onClose }: { onClose: () => void }) {
               aria-pressed={bypass}
               title="Compare with the sound without the PA effect"
             >
-              {bypass ? "B · without PA" : "A · with PA"}
+              {bypass ? "B, without PA" : "A, with PA"}
             </button>
-            <span className="ml-auto text-[11.5px] text-muted">Drag a point · scroll for width or slope · double-click to switch it off</span>
+            <span className="ml-auto text-[11.5px] text-muted">Drag a point, scroll for width or slope, double-click to switch it off</span>
           </div>
 
           {/* Graph */}
@@ -312,7 +312,7 @@ export function EqDialog({ onClose }: { onClose: () => void }) {
                 min={0}
                 max={1}
                 step={0.05}
-                format={(v) => `${v < 0.25 ? "Regional" : v < 0.5 ? "Narrowbody" : "Widebody"} · ${roomRt60(v).toFixed(2)} s`}
+                format={(v) => `${v < 0.25 ? "Regional" : v < 0.5 ? "Narrowbody" : "Widebody"}, ${roomRt60(v).toFixed(2)} s`}
                 onChange={(v) => ((fx.roomSize = v), change())}
               />
               <Slider label="Echo damping" value={fx.roomDamping} min={1500} max={12000} log round={roundHz} format={fmtHz} onChange={(v) => ((fx.roomDamping = v), change())} />

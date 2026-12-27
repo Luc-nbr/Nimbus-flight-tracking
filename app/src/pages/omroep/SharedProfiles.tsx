@@ -101,8 +101,8 @@ function Inside({ s }: { s: SharedProfile }) {
             <span className="min-w-0 truncate text-[12px] text-text" title={x.name}>
               {x.phase}
               <span className="text-muted">
-                {x.slot ? ` · ${x.slot.toLowerCase()}` : ""}
-                {x.duration ? ` · ${fmtDuration(x.duration)}` : ""}
+                {x.slot ? `, ${x.slot.toLowerCase()}` : ""}
+                {x.duration ? `, ${fmtDuration(x.duration)}` : ""}
               </span>
             </span>
           </li>
@@ -218,7 +218,7 @@ export function SharedProfiles({ c }: { c: OmroepConfig }) {
       ) : !list.data?.length ? (
         <p className="px-1 py-6 text-center text-[12.5px] text-muted">{query || aircraft || language || mineOnly ? "Nothing matches. Try other filters." : "Nothing shared yet. Be the first to share a profile."}</p>
       ) : (
-        <Group title={`Shared profiles · ${list.data.length}`}>
+        <Group title={`Shared profiles ${list.data.length}`}>
           {list.data.map((s) => {
             const by = s.pilot?.display_name || s.pilot?.username || "A pilot";
             const mine = c.profiles.find((p) => p.sharedId === s.id);
@@ -237,7 +237,7 @@ export function SharedProfiles({ c }: { c: OmroepConfig }) {
                       ) : (
                         by
                       )}
-                      {` · ${timeAgo(s.created_at)} · ${s.sounds} ${s.sounds === 1 ? "sound" : "sounds"}, ${fmtSize(s.size_bytes)} · ${s.downloads} ${s.downloads === 1 ? "download" : "downloads"}`}
+                      {`, ${timeAgo(s.created_at)}, ${s.sounds} ${s.sounds === 1 ? "sound" : "sounds"}, ${fmtSize(s.size_bytes)}, ${s.downloads} ${s.downloads === 1 ? "download" : "downloads"}`}
                     </div>
                     {tags.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">

@@ -63,7 +63,7 @@ export function byWind(icao: string, runways: Runway[], w: Wind): Active[] {
   const windNote = w.dir == null ? `VRB ${Math.round(w.speed)} kt` : `${pad3(w.dir)}° ${Math.round(w.speed)}${w.gust ? `G${Math.round(w.gust)}` : ""} kt`;
   if (w.dir == null || w.speed < 3) {
     const r = usable.sort((a, b) => (b.lengthFt ?? 0) - (a.lengthFt ?? 0))[0];
-    return r ? [{ icao, rwy: { end: r.ends[0], far: r.ends[1], widthFt: r.widthFt }, role: "calm", note: `${windNote} · METAR` }] : [];
+    return r ? [{ icao, rwy: { end: r.ends[0], far: r.ends[1], widthFt: r.widthFt }, role: "calm", note: `${windNote}, METAR` }] : [];
   }
   const dir = w.dir;
   const options = usable.map((r) => {
@@ -76,7 +76,7 @@ export function byWind(icao: string, runways: Runway[], w: Wind): Active[] {
   if (!top) return [];
   // The best runway, plus those within 25° of it (parallels, near-parallels).
   const chosen = options.filter((o) => o === top || (Math.abs(angle(o.end.heading, top.end.heading)) <= 25 && o.cross <= 25));
-  return chosen.map((o) => ({ icao, rwy: { end: o.end, far: o.far, widthFt: o.r.widthFt }, role: "use" as const, note: `${windNote} · METAR` }));
+  return chosen.map((o) => ({ icao, rwy: { end: o.end, far: o.far, widthFt: o.r.widthFt }, role: "use" as const, note: `${windNote}, METAR` }));
 }
 
 /** Runways named in an online ATIS. */

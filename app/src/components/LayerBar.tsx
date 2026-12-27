@@ -1,69 +1,85 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
+import { BASE_MAPS } from "../lib/map";
 import { ageLabel, setLayer, useLayers, type LayerSettings } from "../lib/networks";
+import { hasTracker } from "../lib/tracker";
+import { useTick } from "../lib/useTick";
+import { Toggle } from "../pages/settings/controls";
 
-export interface LayerInfo {
-  key: Exclude<keyof LayerSettings, "basemap">;
-  code: string;
-  name: string;
-  color: string;
+type Source = "nimbus" | "vatsim" | "ivao" | "ai";
+
+/** What a source of traffic shows now; only known where the map shows traffic (pages/MapHome). */
+export interface TrafficInfo {
+  key: Source;
   count?: number;
   updatedAt?: number | null;
   note?: string;
   error?: string | null;
 }
 
-/**
- * Right-hand map toolbar: one square switch per traffic source plus 3D, and a
- * legend that says how many aircraft each source shows and how old the data is.
- */
-export function LayerBar({ items }: { items: LayerInfo[] }) {
-  const layers = useLayers();
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick((x) => x + 1), 5000);
-    return () => clearInterval(t);
-  }, []);
-  const active = items.filter((i) => layers[i.key] && i.key !== "terrain3d");
+let traffic: TrafficInfo[] = [];
+const subs = new Set<() => void>();
+export function setTraffic(items: TrafficInfo[]) {
+  traffic = items;
+  subs.forEach((f) => f());
+}
+const useTraffic = () =>
+  useSyncExternalStore(
+    (f) => (subs.add(f), () => void subs.delete(f)),
+    () => traffic,
+  );
 
+const SOURCES: { key: Source; name: string; color: string }[] = [
+  { key: "nimbus", name: "Kronos Flight pilots", color: "var(--t-nimbus)" },
+  { key: "vatsim", name: "VATSIM", color: "var(--t-vatsim)" },
+  { key: "ivao", name: "IVAO", color: "var(--t-ivao)" },
+  ...(hasTracker ? [{ key: "ai" as const, name: "Traffic in your simulator", color: "var(--t-ai)" }] : []),
+];
+
+function Line({ name, hint, bad, color, layer }: { name: string; hint?: string; bad?: boolean; color?: string; layer: Source | "dayNight" }) {
+  const layers = useLayers();
   return (
-    <div className="pointer-events-none absolute right-3 top-3 z-10 flex items-start gap-2">
-      {active.length > 0 && (
-        <ul className="pointer-events-auto w-56 space-y-1.5 rounded-xl border border-edge bg-panel p-3" aria-label="Map legend">
-          {active.map((i) => {
-            const age = i.updatedAt !== undefined ? ageLabel(i.updatedAt) : null;
-            return (
-              <li key={i.key} className="text-micro">
-                <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: i.color }} aria-hidden="true" />
-                  <span className="flex-1 text-text">{i.name}</span>
-                  <span className="tabular text-text">{i.count ?? 0}</span>
-                </div>
-                <div className={`pl-4 ${i.error ? "text-bad" : age?.stale ? "text-warn" : "text-muted"}`}>
-                  {i.error ? i.error : i.note ? i.note : age ? `${age.text}${age.stale ? " · stale" : ""}` : "live"}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <div className="pointer-events-auto flex flex-col overflow-hidden rounded-xl border border-edge bg-panel" role="toolbar" aria-label="Map layers">
-        {items.map((i) => {
-          const on = layers[i.key];
-          return (
-            <button
-              key={i.key}
-              onClick={() => setLayer(i.key, !on)}
-              aria-pressed={on}
-              title={`${on ? "Hide" : "Show"} ${i.name}`}
-              aria-label={`${on ? "Hide" : "Show"} ${i.name}`}
-              className={`relative grid h-10 w-11 cursor-pointer place-items-center border-b border-line text-[11px] font-medium last:border-b-0 ${on ? "text-text" : "text-muted hover:text-text"}`}
-            >
-              {on && <span className="absolute bottom-2 left-0 top-2 w-[3px] rounded-r-full" style={{ background: i.color }} aria-hidden="true" />}
-              {i.code}
-            </button>
-          );
-        })}
+    <li className="flex items-center gap-3 py-2">
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-body">
+          {name}
+          {color && <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} aria-hidden />}
+        </span>
+        {hint && <span className={`block text-[12px] ${bad ? "text-bad" : "text-muted"}`}>{hint}</span>}
+      </span>
+      <Toggle checked={layers[layer]} onChange={(v) => setLayer(layer, v)} label={name} />
+    </li>
+  );
+}
+
+/** Everything about how the map looks, in one place: its style and what is on it. */
+export function MapMenu() {
+  useTick(5000);
+  const { basemap, ...layers } = useLayers();
+  const infos = useTraffic();
+  const hint = (key: Source): { hint?: string; bad?: boolean } => {
+    const i = infos.find((x) => x.key === key);
+    if (!i || !layers[key]) return {};
+    if (i.error) return { hint: i.error, bad: true };
+    if (i.note) return { hint: i.note };
+    const age = i.updatedAt ? ageLabel(i.updatedAt) : null;
+    return { hint: `${i.count ?? 0} flying${age?.stale ? `, ${age.text}` : ""}` };
+  };
+  return (
+    <>
+      <div role="radiogroup" aria-label="Map style" className="grid grid-cols-4 gap-2">
+        {BASE_MAPS.map((b) => (
+          <button key={b.id} role="radio" aria-checked={b.id === basemap} onClick={() => setLayer("basemap", b.id as LayerSettings["basemap"])} className="press map-style">
+            <span style={{ background: b.swatch }} aria-hidden />
+            {b.name}
+          </button>
+        ))}
       </div>
-    </div>
+      <ul className="mt-3 divide-y divide-hair">
+        {SOURCES.map((s) => (
+          <Line key={s.key} layer={s.key} name={s.name} color={s.color} {...hint(s.key)} />
+        ))}
+        <Line layer="dayNight" name="Day and night" />
+      </ul>
+    </>
   );
 }

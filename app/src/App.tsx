@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HashRouter, Route, Routes, useLocation } from "react-router";
+import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ConfirmHost } from "./components/ConfirmDialog";
 // Keeps the last errors on this device, also uncaught ones (lib/errorLog).
@@ -13,7 +13,6 @@ import { hasTracker, useTrackerStatus } from "./lib/tracker";
 import { MapProvider } from "./map/MapProvider";
 import { ThreeDController } from "./map/ThreeD";
 import { DayNightLayer } from "./map/DayNight";
-import { ActiveFlight } from "./pages/ActiveFlight";
 import { AirportBoard } from "./pages/AirportBoard";
 import { AuthScreen } from "./pages/AuthScreen";
 import { Community } from "./pages/Community";
@@ -26,14 +25,19 @@ import { RosterPage } from "./pages/Roster";
 import { Settings } from "./pages/Settings";
 import { Stats } from "./pages/Stats";
 import { TeamDetail, Teams } from "./pages/Teams";
-import { Sidebar } from "./shell/Sidebar";
+import { BottomBar } from "./shell/BottomBar";
 import { TitleBar } from "./shell/TitleBar";
 import { usePrefs } from "./lib/prefs";
 import { startOmroep } from "./lib/omroep/store";
-import { startScenery } from "./lib/scenery";
+import { startScenery, useSceneryAirports } from "./lib/scenery";
 import { Omroep } from "./pages/Omroep";
+import { AddonsPage } from "./pages/Addons";
+import { Fly } from "./pages/Fly";
 import { SceneryPage } from "./pages/Scenery";
-import { memo, useEffect } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
+import { change } from "./lib/motion";
+import { preloadPlaces } from "./lib/addons";
+import { usePilotFlights } from "./lib/queries";
 import { useTick } from "./lib/useTick";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } } });
@@ -44,20 +48,44 @@ function LiveMap() {
   useTick(5000);
   return <MapHome status={useTrackerStatus()} />;
 }
-function LiveActiveFlight() {
-  useTick(5000);
-  return <ActiveFlight status={useTrackerStatus()} />;
+
+/** While MSFS runs, the ground plans of the airports the pilot uses are kept, to choose a stand from the next time. */
+const GroundPlans = memo(function GroundPlans({ sim }: { sim: boolean }) {
+  const { session } = useAuth();
+  const { data: flights } = usePilotFlights(session?.user.id);
+  const sceneries = useSceneryAirports();
+  const airports = useMemo(() => [...new Set([...(flights ?? []).slice(0, 200).flatMap((f) => [f.departure_icao, f.arrival_icao]), ...sceneries.keys()])].filter((x): x is string => Boolean(x)), [flights, sceneries]);
+  useEffect(() => {
+    if (!sim || !airports.length) return;
+    // Not while the simulator is still busy starting.
+    const t = setTimeout(() => void preloadPlaces(airports).catch(() => {}), 60_000);
+    return () => clearTimeout(t);
+  }, [sim, airports]);
+  return null;
+});
+
+function LiveFly() {
+  return <Fly status={useTrackerStatus()} />;
 }
 
 /** The screens, apart from the shell: a tracker report must not build them all again (a logbook of 800 flights took a quarter of a second). */
 const Screens = memo(function Screens() {
   usePrefs(); // units, time zone: formatters read the current preferences
   const location = useLocation();
+  const [shown, setShown] = useState(location);
+  // Another screen: its panel grows out of the one that is there (styles.css). The map stays as it is, live.
+  useEffect(() => {
+    if (location === shown) return;
+    if (location.pathname === shown.pathname || location.pathname === "/fly" || shown.pathname === "/fly") setShown(location);
+    else change("screen", () => setShown(location));
+    // Only where to go starts a change, not having arrived.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location]);
   return (
-    <ErrorBoundary resetKey={location.pathname} label={location.pathname}>
-      <Routes>
+    <ErrorBoundary resetKey={shown.pathname} label={shown.pathname}>
+      <Routes location={shown}>
         <Route path="/" element={<LiveMap />} />
-        <Route path="/active" element={<LiveActiveFlight />} />
+        <Route path="/active" element={<Navigate to="/" replace />} />
         <Route path="/flights" element={<Flights />} />
         <Route path="/flights/:id" element={<FlightDetail />} />
         <Route path="/plan" element={<Plan />} />
@@ -70,6 +98,8 @@ const Screens = memo(function Screens() {
         <Route path="/teams/:id" element={<TeamDetail />} />
         <Route path="/cabin" element={<Omroep />} />
         <Route path="/scenery" element={<SceneryPage />} />
+        <Route path="/addons" element={hasTracker ? <AddonsPage /> : <LiveMap />} />
+        <Route path="/fly" element={hasTracker ? <LiveFly /> : <LiveMap />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/settings/:section" element={<Settings />} />
         <Route path="*" element={<LiveMap />} />
@@ -95,9 +125,8 @@ function Shell() {
   return (
     <div className="flex h-full flex-col bg-bg">
       <TitleBar status={status} />
-      <div className="flex min-h-0 flex-1 max-md:flex-col-reverse">
-        <Sidebar status={status} />
-        <main className="relative min-w-0 flex-1 overflow-hidden bg-[var(--background)] md:rounded-tl-[26px]">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <main className="relative min-h-0 flex-1 overflow-hidden bg-[var(--background)]">
           <MapProvider>
             {/* Map extras and dialogs: one that fails must not blank the whole window. */}
             <ErrorBoundary label="map controls" silent>
@@ -112,6 +141,7 @@ function Shell() {
               {session && <PilotNameDialog />}
               {session && <WelcomeWizard />}
               {hasTracker && <UpdateBanner />}
+              {hasTracker && session && <GroundPlans sim={status?.sim === "msfs"} />}
               <ConfirmHost />
             </ErrorBoundary>
             {!loading && !session ? (
@@ -121,6 +151,7 @@ function Shell() {
             ) : null}
           </MapProvider>
         </main>
+        {session && <BottomBar />}
       </div>
     </div>
   );

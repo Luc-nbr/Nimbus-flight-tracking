@@ -27,6 +27,7 @@ export function FlightPapers({ phase, compact = false }: { phase?: string | null
   const [settings] = usePrinterSettings();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [all, setAll] = useState(!compact);
   const [preview, setPreview] = useState<{ request: string; title: string } | null>(null);
   const job = useLastPrintJob();
   useTick(5000); // "just printed" goes away by itself
@@ -50,64 +51,44 @@ export function FlightPapers({ phase, compact = false }: { phase?: string | null
   const recent = job && Date.now() - job.at < 30_000 ? job : null;
 
   return (
-    <section className="tile overflow-hidden">
-      <div className="flex items-center justify-between gap-2 border-b border-hair px-3 py-2">
-        <div className="flex items-center gap-2 text-text">
-          <PrinterIcon />
-          <span className="text-[12px] font-medium">Flight papers</span>
-        </div>
-        {!ready && (
-          <Link to="/settings/printer" className="text-[11px] text-accent hover:text-accent-strong">
-            Set up a printer
-          </Link>
-        )}
+    <section>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="caps">Flight papers</h3>
+        <button onClick={() => setAll((a) => !a)} aria-expanded={all} className="text-[12px] text-muted hover:text-text">
+          {all ? "Show less" : "Show all"}
+        </button>
       </div>
-      <ul className="divide-y divide-hair">
-        {PACKS.map((pack) => {
-          const isNext = pack.id === next;
-          return (
-            <li key={pack.id} className={`flex items-center gap-2 px-3 ${compact ? "py-1.5" : "py-2"} ${isNext ? "bg-accent/[0.06]" : ""}`}>
-              <div className={`${compact ? "w-[68px]" : "w-[78px]"} shrink-0`}>
-                <div className={`text-[11px] font-medium ${isNext ? "text-accent" : "text-muted"}`}>{pack.label}</div>
-                {isNext && !compact && <div className="text-[10px] text-muted">needed next</div>}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-wrap gap-1">
-                {pack.docs.map((d) => (
-                  <span key={d.id} className="inline-flex overflow-hidden rounded-sm border border-edge bg-panel-2 text-[11px]">
-                    <button
-                      onClick={() => setPreview({ request: d.id, title: d.title })}
-                      title={`Preview the ${d.title.toLowerCase()}`}
-                      className="px-2 py-0.5 text-text hover:bg-panel-3"
-                    >
-                      {d.short}
-                    </button>
-                    <button
-                      onClick={() => void print(d.id)}
-                      disabled={!ready || busy !== null}
-                      title={ready ? `Print the ${d.title.toLowerCase()}` : "Set up a printer first"}
-                      aria-label={`Print the ${d.title.toLowerCase()}`}
-                      className="border-l border-edge px-1.5 text-muted hover:bg-panel-3 hover:text-text disabled:opacity-40"
-                    >
-                      {busy === d.id ? <span className="block h-3 w-3 animate-spin rounded-full border border-current border-t-transparent" /> : <PrinterIcon className="h-3 w-3" />}
-                    </button>
-                  </span>
-                ))}
-              </div>
+      <ul className="mt-1 divide-y divide-hair">
+        {PACKS.filter((pack) => all || pack.id === (next ?? PACKS[0].id)).map((pack) => (
+          <li key={pack.id} className="flex items-center gap-3 py-2">
+            <span className={`w-[72px] shrink-0 text-[12px] ${pack.id === next ? "font-medium text-text" : "text-muted"}`}>{pack.label}</span>
+            <span className="flex min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1">
+              {pack.docs.map((d) => (
+                <button key={d.id} onClick={() => setPreview({ request: d.id, title: d.title })} title={`Look at the ${d.title.toLowerCase()}`} className="text-[13px] text-text underline decoration-hair-strong underline-offset-4 hover:decoration-current">
+                  {d.short}
+                </button>
+              ))}
+            </span>
+            {ready && (
               <button
                 onClick={() => void print(pack.id)}
-                disabled={!ready || busy !== null}
-                className={`shrink-0 rounded-sm px-2 py-0.5 text-[11px] disabled:opacity-40 ${
-                  isNext ? "bg-accent text-accent-ink hover:bg-accent-strong" : "border border-edge text-muted hover:bg-panel-3 hover:text-text"
-                }`}
+                disabled={busy !== null}
+                className="press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-panel-3 px-3 text-[12px] hover:bg-[var(--primary-hover)] disabled:opacity-40"
               >
+                <PrinterIcon className="h-3 w-3" />
                 {busy === pack.id ? "Printing…" : "Print"}
               </button>
-            </li>
-          );
-        })}
+            )}
+          </li>
+        ))}
       </ul>
+      {all && !ready && (
+        <Link to="/settings/printer" className="text-[12px] text-muted underline decoration-hair-strong underline-offset-4 hover:text-text">
+          Print them on paper: set up a printer
+        </Link>
+      )}
       {(error || recent) && (
-        <div className="border-t border-hair px-3 py-1.5 text-[11px]" role="status">
+        <div className="pt-1.5 text-[12px]" role="status">
           {error ? (
             <span className="text-bad">{error}</span>
           ) : recent?.ok ? (
@@ -149,7 +130,7 @@ function SlipPreview({ request, title, ready, onPrint, onClose }: { request: str
     <div className="fade-enter fixed inset-0 z-50 flex flex-col items-center bg-bg/85 p-4" role="dialog" aria-modal="true" aria-label={`${title} preview`} onClick={onClose}>
       <div className="flex w-full max-w-[460px] items-center justify-between gap-2 pb-3" onClick={(e) => e.stopPropagation()}>
         <div>
-          <div className="text-[11px] uppercase tracking-wider text-muted">Preview{data ? ` · ${data.paperMm} mm` : ""}</div>
+          <div className="text-[12px] text-muted">Preview{data ? `, ${data.paperMm} mm` : ""}</div>
           <div className="display text-[15px] text-text">{title}</div>
         </div>
         <div className="flex gap-2">

@@ -85,7 +85,7 @@ export function Plan() {
       {/* The airports; the route itself is the plan's (every waypoint), not a straight arc. */}
       {shown && <RoutesLayer routes={[{ from: shown.origin, to: shown.destination }]} airports={airports} highlight={{ from: shown.origin, to: shown.destination }} arcs={false} />}
       <PanelStack>
-        <Panel eyebrow="Dispatch" title="Plan a flight" subtitle="Plan with SimBrief, or by hand. Kronos Flight uses the plan for the route, the schedule and the phase bar.">
+        <Panel place={!hasTracker} title="Plan a flight">
           <div className="px-4 pt-3">
             <Segmented
               label="How to plan"
@@ -124,7 +124,7 @@ export function Plan() {
                   airports={airports}
                   notice={hasTracker && !flying ? <NotActiveNotice origin={plan.origin} connected={Boolean(status?.sim)} /> : null}
                 />
-                <div className="tile grid grid-cols-3 gap-2 px-3 py-2.5">
+                <div className="cells grid-cols-3">
                   <Stat label="Cruise" value={plan.cruiseAltitudeFt ? `FL${Math.round(plan.cruiseAltitudeFt / 100)}` : "-"} />
                   <Stat label="Top of climb" value={plan.tocNm != null ? `${fmtDist(plan.tocNm)}` : "-"} />
                   <Stat label="Top of descent" value={plan.todNm != null ? `${fmtDist(plan.todNm)}` : "-"} />
@@ -143,7 +143,7 @@ export function Plan() {
                     {imported.result === "attached" && <p className="text-micro text-good">Attached to the flight in progress.</p>}
                     {!flying && armed && imported.result !== "attached" && (
                       <p className="text-micro text-muted">
-                        <span className="text-good">Ready</span> · {armed.origin} → {armed.destination} is used for your next flight. Load your aircraft
+                        <span className="text-good">Ready</span>: {armed.origin} to {armed.destination} is used for your next flight. Load your aircraft
                         at {armed.origin} and start the engines.
                       </p>
                     )}

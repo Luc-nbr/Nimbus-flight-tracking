@@ -43,6 +43,10 @@ impl Scenery {
         Arc::new(Self { path, stored: Mutex::new(stored), busy: Mutex::new(()) })
     }
 
+    pub fn settings(&self) -> ScenerySettings {
+        lock(&self.stored).settings.clone()
+    }
+
     fn save(&self, s: &Stored) -> Result<(), String> {
         let bytes = serde_json::to_vec(s).map_err(|e| e.to_string())?;
         if let Some(dir) = self.path.parent() {

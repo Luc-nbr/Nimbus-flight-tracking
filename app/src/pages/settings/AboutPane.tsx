@@ -94,7 +94,7 @@ export function AboutPane() {
         <div className="min-w-0 flex-1">
           <div className="display text-h3">Kronos Flight</div>
           <div className="text-[12px] text-muted">
-            Version <span className="tabular text-text">{__APP_VERSION__}</span> · {hasTracker ? "Desktop app" : "Web companion"}
+            Version <span className="tabular text-text">{__APP_VERSION__}</span>, {hasTracker ? "Desktop app" : "Web companion"}
           </div>
           <div className="mt-0.5 text-[12px] text-muted">Free flight tracking for MSFS and X-Plane. Open source under the MIT licence.</div>
         </div>
@@ -108,11 +108,11 @@ export function AboutPane() {
                 update.state === "available"
                   ? `Version ${update.version} is available`
                   : update.state === "downloading"
-                    ? `Downloading version ${update.version}${update.progress === null ? "…" : ` · ${Math.round(update.progress * 100)}%`}`
+                    ? `Downloading version ${update.version}${update.progress === null ? "…" : `, ${Math.round(update.progress * 100)}%`}`
                   : update.state === "ready"
                     ? `Version ${update.version} is ready to install`
                   : update.state === "installing"
-                    ? `Installing version ${update.version}${update.progress === null ? "…" : ` · ${Math.round(update.progress * 100)}%`}`
+                    ? `Installing version ${update.version}${update.progress === null ? "…" : `, ${Math.round(update.progress * 100)}%`}`
                     : update.state === "current"
                       ? "You have the latest version"
                       : update.state === "error"

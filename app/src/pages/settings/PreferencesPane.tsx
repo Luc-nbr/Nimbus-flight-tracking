@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { setLayer, useLayers } from "../../lib/networks";
 import { setPref, setPrefs, usePrefs } from "../../lib/prefs";
 import { hasTracker } from "../../lib/tracker";
 import { useAppSettings, type AppSettings } from "../../lib/appShell";
@@ -35,7 +34,6 @@ function WindowGroup() {
 
 export function PreferencesPane() {
   const p = usePrefs();
-  const layers = useLayers();
   const [tracker, saveTracker] = useTrackerSettings();
   const now = useNow();
   const aviation = p.altitude === "ft" && p.distance === "nm" && p.speed === "kt" && p.vspeed === "fpm";
@@ -44,7 +42,7 @@ export function PreferencesPane() {
     <div className="space-y-6">
       <Group
         title="Units"
-        description={`Example: ${fmtAlt(37000)} · ${fmtSpeed(452)} · ${fmtDist(790)} · ${fmtWeight(3150)} · ${fmtVs(-142)}`}
+        description={`Example: ${fmtAlt(37000)}, ${fmtSpeed(452)}, ${fmtDist(790)}, ${fmtWeight(3150)}, ${fmtVs(-142)}`}
         action={
           <div className="flex gap-1 text-[12px]">
             <button onClick={() => setPrefs({ altitude: "ft", distance: "nm", speed: "kt", vspeed: "fpm", weight: "kg" })} className={`rounded-sm px-2.5 py-1 ${aviation ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}>
@@ -79,27 +77,12 @@ export function PreferencesPane() {
         </Row>
       </Group>
 
-      <Group title="Map and live flight">
-        <Row label="Follow my aircraft" hint="The camera follows your aircraft while a flight is in progress (chase cam). You can still switch it in the live panel.">
+      <Group title="Map and live flight" description="The style of the map and the traffic on it are in the menu on the map itself.">
+        <Row label="Follow my aircraft" hint="The camera follows your aircraft while a flight is in progress (chase cam). There is a button for it on the map too.">
           <Toggle checked={p.chaseCam} onChange={(v) => setPref("chaseCam", v)} label="Follow my aircraft" />
         </Row>
         <Row label="End a flight with one click" hint="Off: hold the End flight button for a moment, so a stray click can't end a long flight.">
           <Toggle checked={p.endWithClick} onChange={(v) => setPref("endWithClick", v)} label="End a flight with one click" />
-        </Row>
-        <Row label="Kronos Flight pilots" hint="Other pilots flying with Kronos Flight.">
-          <Toggle checked={layers.nimbus} onChange={(v) => setLayer("nimbus", v)} label="Show Kronos Flight pilots" />
-        </Row>
-        <Row label="VATSIM traffic">
-          <Toggle checked={layers.vatsim} onChange={(v) => setLayer("vatsim", v)} label="Show VATSIM traffic" />
-        </Row>
-        <Row label="IVAO traffic">
-          <Toggle checked={layers.ivao} onChange={(v) => setLayer("ivao", v)} label="Show IVAO traffic" />
-        </Row>
-        <Row label="Simulator AI traffic" hint="AI and multiplayer aircraft from your simulator, including SayIntentions.AI traffic.">
-          <Toggle checked={layers.ai} onChange={(v) => setLayer("ai", v)} label="Show simulator AI traffic" />
-        </Row>
-        <Row label="3D terrain">
-          <Toggle checked={layers.terrain3d} onChange={(v) => setLayer("terrain3d", v)} label="3D terrain" />
         </Row>
         <Row label="Wall under the 3D flight path" hint="How see-through the coloured wall from the ground up to your path is. 0%: only the line.">
           <div className="flex items-center gap-2">

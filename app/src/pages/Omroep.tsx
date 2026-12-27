@@ -60,18 +60,20 @@ import { Shared } from "./omroep/Shared";
 import { Studio } from "./omroep/Studio";
 import { TimeSounds } from "./omroep/TimeSounds";
 
+/** Four subjects. The sounds are made, found and kept in one place; everything you set up once is together. */
 const TABS = [
-  ["announcements", "Announcements"],
-  ["music", "Music"],
-  ["library", "Library"],
-  ["record", "Record"],
-  ["studio", "Studio"],
-  ["shared", "Shared"],
-  ["sound", "PA sound"],
-  ["joystick", "Joystick"],
-  ["log", "Log"],
+  ["Announcements", ["announcements"]],
+  ["Music", ["music"]],
+  ["Sounds", ["library", "record", "studio", "shared"]],
+  ["Setup", ["sound"]],
 ] as const;
-type Tab = (typeof TABS)[number][0];
+type Tab = (typeof TABS)[number][1][number];
+const SOUNDS: [Tab, string][] = [
+  ["library", "Your sounds"],
+  ["record", "Record"],
+  ["studio", "Edit"],
+  ["shared", "From other pilots"],
+];
 
 const iconBtn = "icon-pop grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted hover:bg-panel-3 hover:text-text disabled:opacity-30";
 
@@ -108,7 +110,7 @@ export function Omroep() {
   if (!hasTracker) {
     return (
       <PanelStack>
-        <Panel eyebrow="Cabin PA" title="Desktop only" width="w-[520px]">
+        <Panel title="Cabin" width="w-[520px]">
           <p className="px-1 pb-2 text-body text-muted">The cabin PA plays announcements from the simulator, so it works in the Kronos Flight desktop app.</p>
         </Panel>
       </PanelStack>
@@ -118,15 +120,14 @@ export function Omroep() {
   const c = st.config;
   const t = st.cabin.t;
   const subtitle = t
-    ? `${Math.round(t.altFt).toLocaleString("en-US")} ft · ${Math.round(t.gsKt)} kt · ${t.engines > 0 ? `${t.engines} engine${t.engines > 1 ? "s" : ""} running` : "engines off"}`
+    ? `${Math.round(t.altFt).toLocaleString("en-US")} ft, ${Math.round(t.gsKt)} kt, ${t.engines > 0 ? `${t.engines} engine${t.engines > 1 ? "s" : ""} running` : "engines off"}`
     : "Announcements start when the simulator is connected.";
 
   return (
     <PanelStack>
       <Panel
-        eyebrow="Cabin PA"
-        title={CABIN_PHASE_LABEL[st.cabin.key] ?? st.cabin.key}
-        subtitle={subtitle}
+        title="Cabin"
+        subtitle={t ? `${CABIN_PHASE_LABEL[st.cabin.key] ?? st.cabin.key}, ${subtitle}` : subtitle}
         width="w-[860px]"
         className="min-h-0"
         actions={
@@ -157,21 +158,20 @@ export function Omroep() {
             {st.notice.text}
           </div>
         )}
-        <div className="sticky top-0 z-10 -mx-4 mb-3 bg-panel px-4 pb-2">
-          <div className="flex gap-1 overflow-x-auto rounded-xl bg-panel-2 p-1 [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Cabin PA">
-            {TABS.map(([id, label]) => (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={tab === id}
-                onClick={() => setTab(id)}
-                className={`flex-1 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12.5px] ${tab === id ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
-              >
+        <div className="sticky top-0 z-10 -mx-5 mb-3 bg-panel px-5 pb-2">
+          <div className="flex" role="tablist" aria-label="Cabin">
+            {TABS.map(([label, of]) => (
+              <button key={label} role="tab" aria-selected={(of as readonly Tab[]).includes(tab)} onClick={() => setTab(of[0])} className="flex-1 whitespace-nowrap">
                 {label}
-                {id === "record" && st.recording && <span className="ml-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-bad align-middle" />}
+                {label === "Sounds" && st.recording && <span className="ml-1.5 inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-bad align-middle" />}
               </button>
             ))}
           </div>
+          {SOUNDS.some(([id]) => id === tab) && (
+            <div className="pt-3">
+              <Segmented label="Sounds" value={tab} onChange={setTab} options={SOUNDS} />
+            </div>
+          )}
         </div>
         {!c ? (
           <div className="mx-auto my-10 h-0.5 w-24 animate-pulse rounded-full bg-accent" />
@@ -183,9 +183,13 @@ export function Omroep() {
             {tab === "record" && <Record st={st} c={c} />}
             {tab === "studio" && <Studio c={c} />}
             {tab === "shared" && <Shared c={c} />}
-            {tab === "sound" && <Sound st={st} c={c} openEq={() => setEqOpen(true)} />}
-            {tab === "joystick" && <Joystick st={st} c={c} />}
-            {tab === "log" && <Log st={st} />}
+            {tab === "sound" && (
+              <>
+                <Sound st={st} c={c} openEq={() => setEqOpen(true)} />
+                <Joystick st={st} c={c} />
+                <Log st={st} />
+              </>
+            )}
           </div>
         )}
       </Panel>
@@ -236,7 +240,7 @@ function PhaseRow({ def, st, c, open, onToggle }: { def: PhaseDef; st: OmroepSta
             {playing ? <StatusPill tone="accent">Playing</StatusPill> : fired ? <StatusPill tone="muted">Done</StatusPill> : null}
           </div>
           <div className="mt-0.5 truncate text-[11.5px] text-muted">
-            {byTime(pc) ? `Morning, afternoon and evening${pc.delay ? ` · after ${pc.delay} s` : ""}` : names.length ? `${names.length > 1 ? `${names.length} sounds · ${modeLabel(pc.mode)}` : names[0]}${pc.delay ? ` · after ${pc.delay} s` : ""}` : "No sound yet"} · {def.trigger}
+            {byTime(pc) ? `Morning, afternoon and evening${pc.delay ? `, after ${pc.delay} s` : ""}` : names.length ? `${names.length > 1 ? `${names.length} sounds, ${modeLabel(pc.mode)}` : names[0]}${pc.delay ? `, after ${pc.delay} s` : ""}` : "No sound yet"}, {def.trigger}
           </div>
         </button>
         <button className={iconBtn} disabled={!phaseReady(pc)} onClick={() => triggerPhase(def.id, { manual: true })} aria-label={`Play ${def.name}`} title="Play now">
@@ -326,7 +330,7 @@ function Library({ c }: { c: OmroepConfig }) {
         </Button>
       </DropFiles>
       {c.sounds.length > 0 && (
-        <Group title={`Sounds · ${c.sounds.length}`}>
+        <Group title={`Sounds ${c.sounds.length}`}>
           {c.sounds.map((s) => {
             const u = used(s.id);
             return (
@@ -342,7 +346,7 @@ function Library({ c }: { c: OmroepConfig }) {
                   />
                   <div className="truncate px-1 text-[11.5px] text-muted">
                     <span className="tabular">{fmtDuration(s.duration)}</span>
-                    {u.length ? ` · ${u.join(", ")}` : " · not used yet"}
+                    {u.length ? `, ${u.join(", ")}` : ", not used yet"}
                   </div>
                 </div>
                 <button className={iconBtn} onClick={() => void playSound(s.id)} title="Play through the PA" aria-label={`Play ${s.name} through the PA`}>
@@ -447,7 +451,7 @@ function Record({ st, c }: { st: OmroepState; c: OmroepConfig }) {
       </section>
 
       {st.take && (
-        <Group title={`Last recording · ${st.take.duration.toFixed(1)} s`} description="Keep it in the library, and choose straight away when it plays.">
+        <Group title={`Last recording, ${st.take.duration.toFixed(1)} s`} description="Keep it in the library, and choose straight away when it plays.">
           <div className="flex flex-wrap items-center gap-2 py-3">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, like ‘Welcome aboard’" className={`${smallSelect} min-w-[200px] flex-1 py-2`} aria-label="Name of the recording" />
             <select value={phase} onChange={(e) => setPhase(e.target.value)} className={`${smallSelect} py-2`} aria-label="Play it at">
@@ -571,7 +575,7 @@ function Sound({ st, c, openEq }: { st: OmroepState; c: OmroepConfig; openEq: ()
           <PresetBar />
           <p className="text-[12px] text-muted">
             {presetName(fx, c.userPresets) ?? "Unknown preset"}
-            {preset ? ` · ${preset.types}` : ""}
+            {preset ? `, ${preset.types}` : ""}
           </p>
           <button onClick={openEq} className="group block w-full overflow-hidden rounded-xl bg-[#0d1017] text-left ring-1 ring-inset ring-white/5" aria-label="Tune the PA">
             <canvas ref={mini} className="block h-[110px] w-full" />

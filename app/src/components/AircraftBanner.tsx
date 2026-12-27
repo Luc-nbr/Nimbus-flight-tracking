@@ -49,7 +49,7 @@ export function useFlightBanner({
   return {
     src: photo.src,
     aspect: photo.width / photo.height,
-    credit: `Photo © ${photo.photographer} · Planespotters.net`,
+    credit: `Photo © ${photo.photographer}, Planespotters.net`,
     link: photo.link,
     kind: "photo",
     alt: `${registration ?? ""}${aircraft ? `, ${aircraft}` : ""}`,

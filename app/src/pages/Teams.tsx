@@ -38,7 +38,7 @@ export function Teams() {
 
   return (
     <PanelStack>
-      <Panel eyebrow="Community" title="Teams" subtitle="Fly together: team mates see each other's flights and compete on the team leaderboard." className="min-h-0">
+      <Panel place title="Teams" className="min-h-0">
         <div className="space-y-4">
           {isLoading ? (
             <Spinner />
@@ -52,10 +52,9 @@ export function Teams() {
                       <span className="block truncate text-body font-medium">{t.name}</span>
                       <span className="block truncate text-[12px] text-muted">
                         {t.members} {t.members === 1 ? "member" : "members"}
-                        {t.role === "owner" ? " · you own this team" : ""}
+                        {t.role === "owner" ? ", you own this team" : ""}
                       </span>
                     </span>
-                    <span className="text-muted">→</span>
                   </Link>
                 </li>
               ))}
@@ -136,7 +135,7 @@ export function TeamDetail() {
     <>
       {tab === "flights" && <RoutesLayer key={`team-${id}`} routes={routes} airports={airports} />}
       <PanelStack>
-        <Panel eyebrow="Team" title={team.name} subtitle={team.description ?? `${members.length} ${members.length === 1 ? "member" : "members"}`} className="min-h-0">
+        <Panel title={team.name} subtitle={team.description ?? `${members.length} ${members.length === 1 ? "member" : "members"}`} className="min-h-0">
           <div className="space-y-3">
             <div className="tile flex items-center justify-between gap-3 px-4 py-3">
               <div>

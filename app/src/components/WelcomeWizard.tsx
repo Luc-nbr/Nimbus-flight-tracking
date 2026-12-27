@@ -2,6 +2,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../lib/auth";
 import { finishWelcome, isNewStep, useWelcome } from "../lib/onboarding";
+import { useWhatsNew } from "../lib/whatsNew";
 import { setPref, setPrefs, usePrefs, type Prefs } from "../lib/prefs";
 import { useScenery } from "../lib/scenery";
 import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type ScreenshotFolder, type TrackerSettings } from "../lib/tracker";
@@ -35,6 +36,8 @@ const ALL: { id: StepId; title: string }[] = [
 export function WelcomeWizard() {
   const mode = useWelcome();
   const open = mode !== "closed";
+  // After an update to a big release: first what is new, then the questions about it.
+  const announcing = useWhatsNew();
   const steps = mode === "new" ? ALL.filter((s) => isNewStep(s.id)) : ALL;
   const { profile } = useAuth();
   const [i, setI] = useState(0);
@@ -48,7 +51,7 @@ export function WelcomeWizard() {
     if (open) setI(0);
   }, [open]);
   // Wait for the pilot name dialog of a new account first.
-  if (!open || !profile || profile.needs_setup) return null;
+  if (!open || announcing || !profile || profile.needs_setup) return null;
 
   const step = steps[Math.min(i, steps.length - 1)];
   const last = i >= steps.length - 1;

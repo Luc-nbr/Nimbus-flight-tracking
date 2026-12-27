@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { hasTracker } from "./tracker";
+import { hasTracker, useTrackerStatus } from "./tracker";
 
 /**
  * The announcement of a big release: shown once per PC after the update, and
- * again from Settings → About. New pilots get the welcome wizard instead.
+ * again from Settings, under App and data. New pilots get the welcome wizard instead.
  */
 const RELEASE = 3;
 const KEY = "kronos.whatsNew";
@@ -45,12 +45,15 @@ export function closeWhatsNew() {
   set(false);
 }
 
+/** On screen now: it waits until a flight is over. */
 export function useWhatsNew() {
-  return useSyncExternalStore(
+  const flying = Boolean(useTrackerStatus()?.flight);
+  const wanted = useSyncExternalStore(
     (f) => {
       subs.add(f);
       return () => subs.delete(f);
     },
     () => open,
   );
+  return wanted && !flying;
 }

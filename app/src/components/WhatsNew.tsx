@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useAuth } from "../lib/auth";
-import { useWelcome } from "../lib/onboarding";
-import { useTrackerStatus } from "../lib/tracker";
 import { closeWhatsNew, useWhatsNew } from "../lib/whatsNew";
 import { PLANE_PATH } from "./Logo";
 import { Button } from "./ui";
@@ -176,7 +174,7 @@ function ViewsScene() {
           <rect key={i} x={182 + (i % 2) * 50} y={100 + Math.floor(i / 2) * 31} width="44" height="24" rx="7" fill={i === 7 ? LIME : i % 3 === 0 ? LAVENDER : EDGE} />
         ))}
         <text x="230" y="260" textAnchor="middle" fill={QUIET} fontSize="14">
-          Advanced
+          Extended
         </text>
       </g>
     </Scene>
@@ -222,8 +220,8 @@ const NEW: { title: string; text: string; scene: () => ReactNode }[] = [
     scene: ShelvesScene,
   },
   {
-    title: "Simple or Advanced",
-    text: "Simple keeps only what you need. Advanced puts every function in view. Switch at any time in Settings, under Display.",
+    title: "Simple or Extended",
+    text: "Simple keeps only what you need. Extended puts every function in view. Switch at any time in Settings, under Display.",
     scene: ViewsScene,
   },
   {
@@ -233,13 +231,11 @@ const NEW: { title: string; text: string; scene: () => ReactNode }[] = [
   },
 ];
 
-/** The announcement of Kronos Flight 3: once after the update, never during a flight or over the welcome wizard. */
+/** The announcement of Kronos Flight 3: once after the update, never during a flight. The welcome wizard waits for it. */
 export function WhatsNew() {
   const open = useWhatsNew();
-  const settingUp = useWelcome() !== "closed";
   const { profile } = useAuth();
-  const flying = Boolean(useTrackerStatus()?.flight);
-  if (!open || settingUp || flying || !profile || profile.needs_setup) return null;
+  if (!open || !profile || profile.needs_setup) return null;
   return <Announcement onClose={closeWhatsNew} />;
 }
 
@@ -329,7 +325,7 @@ export function Announcement({ onClose }: { onClose: () => void }) {
           </div>
         </div>
         <footer className="flex items-center gap-2 border-t border-hair px-6 py-4 md:px-12">
-          <span className="text-[12px] text-muted">Later in Settings → About</span>
+          <span className="text-[12px] text-muted">Later in Settings, under App and data</span>
           <div className="ml-auto flex shrink-0 gap-2">
             {!last && (
               <Button variant="ghost" onClick={onClose}>

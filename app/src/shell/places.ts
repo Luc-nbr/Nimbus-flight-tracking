@@ -77,11 +77,13 @@ const ALL: Place[] = [
     screens: [
       { to: "/addons", label: "Add-ons" },
       { to: "/scenery", label: "Sceneries" },
+      { to: "/programs", label: "Programs" },
     ],
     pages: [
       { to: "/addons", label: "Aircraft and add-ons", hint: "Switch them on and off in MSFS" },
       { to: "/scenery", label: "Sceneries", hint: "Your airports, in gold on the map" },
       { to: "/addons?show=presets", label: "Presets", hint: "Sets of add-ons, on in one click" },
+      { to: "/programs", label: "Programs", hint: "Open them along with the simulator" },
     ],
     direct: [
       { to: "/addons?show=livery", label: "Liveries" },
@@ -150,6 +152,7 @@ export const SCREENS: { to: string; title: string; where: string; words: string 
     ? [
         { to: "/addons", title: "Add-ons", where: "Aircraft, liveries and tools in MSFS", words: "community folder linker presets" },
         { to: "/scenery", title: "Sceneries", where: "Add-ons", words: "airports gold" },
+        { to: "/programs", title: "Programs", where: "Add-ons", words: "start launch open along with simulator external apps tools exe autostart" },
         { to: "/cabin", title: "Cabin", where: "Announcements and boarding music", words: "pa omroep announcements music record studio joystick" },
       ]
     : []),

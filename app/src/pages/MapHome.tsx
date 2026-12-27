@@ -155,11 +155,11 @@ function SimbriefLink({ plan }: { plan: FlightPlan | null }) {
     }
   };
   const action = username ? (
-    <button onClick={() => void run()} disabled={state.busy} className="shrink-0 text-accent hover:underline disabled:opacity-50">
+    <button onClick={() => void run()} disabled={state.busy} className="press shrink-0 inline-flex h-10 items-center rounded-full bg-panel-3 px-4 text-[13px] font-medium text-text hover:bg-[var(--primary-hover)] disabled:opacity-50">
       {state.busy ? "Linking…" : plan ? "Use latest SimBrief plan" : "Link SimBrief plan"}
     </button>
   ) : (
-    <Link to="/settings/connections" className="shrink-0 text-accent hover:underline">
+    <Link to="/settings/connections" className="press shrink-0 inline-flex h-10 items-center rounded-full bg-panel-3 px-4 text-[13px] font-medium text-text hover:bg-[var(--primary-hover)]">
       Set up SimBrief
     </Link>
   );
@@ -173,7 +173,7 @@ function SimbriefLink({ plan }: { plan: FlightPlan | null }) {
   }
   return (
     <div className="tile px-3 py-2 text-[12px]">
-      <div className="flex items-baseline justify-between gap-2 text-muted">
+      <div className="flex items-center justify-between gap-2 text-muted">
         <span>
           Flight plan, <span className="code text-text">{plan.origin}</span> to <span className="code text-text">{plan.destination}</span>
           {plan.cruiseAltitudeFt ? <span className="tabular">, FL{Math.round(plan.cruiseAltitudeFt / 100)}</span> : null}
@@ -235,7 +235,7 @@ function EndFlightButton({ landed }: { landed: boolean }) {
         }}
         onKeyUp={cancel}
         aria-label={endWithClick ? label : `Hold to ${label.toLowerCase()}`}
-        className="press relative h-9 w-full select-none overflow-hidden rounded-md border border-bad/40 bg-bad/10 text-[12px] font-medium text-bad hover:bg-bad/15"
+        className="press relative h-12 w-full select-none overflow-hidden rounded-full border border-bad/40 bg-bad/10 text-[14px] font-medium text-bad hover:bg-bad/15"
       >
         <span
           aria-hidden

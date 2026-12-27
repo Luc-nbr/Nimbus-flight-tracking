@@ -641,26 +641,7 @@ pub fn start_simulator() -> anyhow::Result<()> {
 /// Whether MSFS 2024 runs. It does minutes before it accepts a connection.
 #[cfg(windows)]
 pub fn simulator_runs() -> bool {
-    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
-    // SAFETY: a snapshot of the processes, read entry by entry and closed again.
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot == INVALID_HANDLE_VALUE {
-            return false;
-        }
-        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
-        let mut found = false;
-        while more && !found {
-            let end = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(entry.szExeFile.len());
-            found = String::from_utf16_lossy(&entry.szExeFile[..end]).eq_ignore_ascii_case("FlightSimulator2024.exe");
-            more = Process32NextW(snapshot, &mut entry) != 0;
-        }
-        CloseHandle(snapshot);
-        found
-    }
+    crate::programs::processes().iter().any(|(_, name)| name.eq_ignore_ascii_case("FlightSimulator2024.exe"))
 }
 
 #[cfg(not(windows))]

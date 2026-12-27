@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import { scanScenery } from "./scenery";
-import { tracker } from "./tracker";
+import { hasTracker, tracker } from "./tracker";
 
 /** Mirrors nimbus_core::addons (camelCase over the bridge). */
 export interface Addon {
@@ -30,6 +30,8 @@ export interface AddonsState {
   communities: { path: string; sim: string | null }[];
   presets: Record<string, string[]>;
   always: string[];
+  /** Switched on by Start: off again when the simulator closes. */
+  forFlight: { path: string; community: string }[];
   /** The Community folder add-ons are switched on in. */
   community: string | null;
   /** The simulator only reads its add-ons when it starts. */
@@ -85,11 +87,15 @@ export const loadAddons = () => run("addons_state");
 export const switchAddons = (on: string[], off: string[]) => run("addons_switch", { on, off }, true);
 export const setCommunity = (path: string) => run("addons_community", { path });
 export const setAlways = (paths: string[], always: boolean) => run("addons_always", { paths, always });
+/** What Start switched on stays on. */
+export const keepForFlight = () => run("addons_keep");
 export const savePreset = (name: string) => run("addons_preset_save", { name });
 export const renamePreset = (from: string, to: string) => run("addons_preset_rename", { from, to });
 export const deletePreset = (name: string) => run("addons_preset_delete", { name });
 export const applyPreset = (name: string, mode: PresetMode) => run("addons_preset_apply", { name, mode }, true);
 export const removeBroken = (paths: string[]) => run("addons_remove_broken", { paths });
+// The simulator closed: the add-ons of the flight went off.
+if (hasTracker) void listen("addons-changed", () => (void loadAddons(), void scanScenery()));
 export const openAddon = (path: string) => invoke<void>("addons_open", { path });
 
 // ---------------------------------------------------------------------------

@@ -30,6 +30,15 @@ struct Settings {
     always: Vec<String>,
     /// The Community folder add-ons are switched on in, when there are more.
     community: Option<String>,
+    /// Switched on by Kronos Flight for a flight: off again when the simulator closes.
+    for_flight: Vec<ForFlight>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct ForFlight {
+    path: String,
+    /// The Community folder it was switched on in.
+    community: String,
 }
 
 /// What was read before, to show at once and while the simulator is off.
@@ -148,6 +157,90 @@ impl Addons {
         let failed = addons::switch(&now, &community, &on, &off);
         Ok(self.state(scenery, failed))
     }
+
+    /// The pilot decided about these: they stay as they are when the simulator closes.
+    fn keep(&self, decided: impl Fn(&str) -> bool) -> Result<(), String> {
+        if lock(&self.settings).for_flight.iter().any(|f| decided(&f.path)) {
+            self.change(|x| x.for_flight.retain(|f| !decided(&f.path)))?;
+        }
+        Ok(())
+    }
+
+    /// Switch on what a flight needs, and remember what was off before. How many that were.
+    fn switch_on_for_flight(&self, scenery: &Scenery, needs: &HashSet<String>) -> Result<(usize, Vec<Failure>), String> {
+        let mut count = 0;
+        let state = self.switch(scenery, |now, community, _| {
+            let on: Vec<String> = now.addons.iter().filter(|x| x.library && needs.contains(&x.path) && !x.on_in.iter().any(|c| c == community)).map(|x| x.path.clone()).collect();
+            count = on.len();
+            // Before they are on: then a crash cannot leave them on for good.
+            // Not saved is no reason to stop a flight for.
+            let _ = self.change(|x| {
+                for path in &on {
+                    let f = ForFlight { path: path.clone(), community: community.to_string() };
+                    if !x.for_flight.contains(&f) {
+                        x.for_flight.push(f);
+                    }
+                }
+            });
+            (on, Vec::new())
+        })?;
+        Ok((count, state.failed))
+    }
+
+    /// Switch off what was switched on for a flight, and nothing else. How many went off, and what did not.
+    fn switch_off_after_flight(&self, scenery: &Scenery) -> (usize, Vec<Failure>) {
+        let _one = lock(&self.busy);
+        let settings = lock(&self.settings).clone();
+        if settings.for_flight.is_empty() {
+            return (0, Vec::new());
+        }
+        let (off, failed, left) = off_after_flight(&Self::look(scenery), &settings);
+        // What did not work is tried again the next time.
+        let _ = self.change(|x| x.for_flight = left);
+        (off, failed)
+    }
+}
+
+/// How many went off, what did not and why, and what is left to do.
+fn off_after_flight(now: &Overview, settings: &Settings) -> (usize, Vec<Failure>, Vec<ForFlight>) {
+    let (mut off, mut failed, mut left) = (0, Vec::new(), Vec::new());
+    for f in &settings.for_flight {
+        let on = now.addons.iter().any(|a| a.library && a.path == f.path && a.on_in.contains(&f.community));
+        if !on || settings.always.contains(&f.path) {
+            continue;
+        }
+        let wrong = addons::switch(now, &f.community, &[], std::slice::from_ref(&f.path));
+        if wrong.is_empty() {
+            off += 1;
+        } else {
+            failed.extend(wrong);
+            left.push(f.clone());
+        }
+    }
+    (off, failed, left)
+}
+
+/// The simulator is closed and no flight waits for it: what was switched on for
+/// the flight goes off again. False when a flight is being prepared, which needs them.
+pub fn flight_is_over(app: &tauri::AppHandle) -> bool {
+    let addons = app.state::<Arc<Addons>>();
+    if lock(&addons.starting).is_some() {
+        return false;
+    }
+    undo_flight(app);
+    true
+}
+
+fn undo_flight(app: &tauri::AppHandle) {
+    let shell = app.state::<Arc<crate::shell::Shell>>();
+    let (off, failed) = app.state::<Arc<Addons>>().switch_off_after_flight(&app.state::<Arc<Scenery>>());
+    if off > 0 {
+        shell.log(&format!("The simulator closed: {off} add-on(s) of the flight switched off."));
+        let _ = app.emit("addons-changed", ());
+    }
+    for f in failed {
+        shell.log(&format!("{} could not be switched off: {}.", f.name, f.reason));
+    }
 }
 
 type Both<'a> = (State<'a, Arc<Addons>>, State<'a, Arc<Scenery>>);
@@ -164,7 +257,21 @@ pub async fn addons_state(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc
 
 #[tauri::command]
 pub async fn addons_switch(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, on: Vec<String>, off: Vec<String>) -> Result<AddonsState, String> {
-    background((addons, scenery), move |a, s| a.switch(s, |_, _, _| (on, off))).await
+    background((addons, scenery), move |a, s| {
+        a.keep(|p| on.iter().chain(&off).any(|x| x == p))?;
+        a.switch(s, |_, _, _| (on, off))
+    })
+    .await
+}
+
+/// What was switched on for a flight stays on when the simulator closes.
+#[tauri::command]
+pub async fn addons_keep(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>) -> Result<AddonsState, String> {
+    background((addons, scenery), |a, s| {
+        a.keep(|_| true)?;
+        Ok(a.state(s, Vec::new()))
+    })
+    .await
 }
 
 /// Which Community folder add-ons are switched on in.
@@ -243,6 +350,7 @@ pub async fn addons_preset_delete(addons: State<'_, Arc<Addons>>, scenery: State
 pub async fn addons_preset_apply(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, name: String, mode: PresetMode) -> Result<AddonsState, String> {
     background((addons, scenery), move |a, s| {
         let preset = lock(&a.settings).presets.get(&name).cloned().ok_or("This preset does not exist any more.")?;
+        a.keep(|p| mode == PresetMode::Only || preset.iter().any(|x| x == p))?;
         a.switch(s, |now, community, settings| addons::preset_change(now, community, &preset, &settings.always, mode))
     })
     .await
@@ -478,17 +586,14 @@ async fn start_flight(app: &tauri::AppHandle, addons: Arc<Addons>, scenery: Arc<
     }
     let (needs, a, s) = (r.needs.clone(), Arc::clone(&addons), Arc::clone(&scenery));
     let (missing, failed) = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
-        let needs: HashSet<String> = needs.into_iter().collect();
-        let mut on = Vec::new();
-        let state = a.switch(&s, |now, community, _| {
-            on = now.addons.iter().filter(|x| x.library && needs.contains(&x.path) && !x.on_in.iter().any(|c| c == community)).map(|x| x.path.clone()).collect();
-            (on.clone(), Vec::new())
-        })?;
-        Ok((on.len(), state.failed))
+        a.switch_on_for_flight(&s, &needs.into_iter().collect())
     })
     .await
     .map_err(|e| e.to_string())??;
     if let Some(f) = failed.first() {
+        if !running {
+            undo_flight(app);
+        }
         return Err(format!("{} could not be switched on: {}.", f.name, f.reason));
     }
     if running && missing > 0 {
@@ -496,7 +601,10 @@ async fn start_flight(app: &tauri::AppHandle, addons: Arc<Addons>, scenery: Arc<
     }
     if !running {
         step(Step::Simulator);
-        msfs::start_simulator().map_err(|e| e.to_string())?;
+        msfs::start_simulator().map_err(|e| {
+            undo_flight(app);
+            e.to_string()
+        })?;
     }
 
     let begin = Instant::now();
@@ -586,6 +694,48 @@ mod tests {
         assert_eq!(airport_code(" eham ").as_deref(), Some("EHAM"));
         assert_eq!(airport_code("..\\x"), None);
         assert_eq!(airport_code("a/b"), None);
+    }
+
+    /// In folders made for this test, never in those of a simulator on this PC.
+    #[test]
+    fn only_what_was_switched_on_for_the_flight_goes_off() {
+        use nimbus_core::scenery::{FolderKind, SceneryFolder};
+        let root = std::env::temp_dir().join(format!("kronos-for-flight-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Community")).unwrap();
+        for name in ["plane", "eham", "tool", "mine"] {
+            let dir = root.join("Library").join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("manifest.json"), "{}").unwrap();
+        }
+        let folder = |name: &str, kind| SceneryFolder { path: root.join(name).display().to_string(), kind, sim: None, custom: false, off: false, exists: true };
+        let see = || addons::overview(&[folder("Community", FolderKind::Community), folder("Library", FolderKind::Library)]);
+        let on = |o: &Overview| o.addons.iter().filter(|a| !a.on_in.is_empty()).map(|a| a.name.clone()).collect::<Vec<_>>();
+        let community = root.join("Community").display().to_string();
+        let now = see();
+        let path = |name: &str| now.addons.iter().find(|a| a.name == name).unwrap().path.clone();
+        assert_eq!(addons::switch(&now, &community, &["plane", "eham", "tool", "mine"].map(path), &[]), []);
+
+        // "mine" was on already; the pilot has "tool" always on since; "gone" left the library.
+        let for_flight = [path("plane"), path("eham"), path("tool"), "gone".into()].map(|path| ForFlight { path, community: community.clone() }).to_vec();
+        let settings = Settings { for_flight, always: vec![path("tool")], ..Default::default() };
+        assert_eq!(off_after_flight(&see(), &settings), (2, vec![], vec![]));
+        assert_eq!(on(&see()), ["mine", "tool"]);
+        assert!(root.join("Library/plane/manifest.json").is_file(), "only the link goes");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn what_the_pilot_decides_stays() {
+        let dir = std::env::temp_dir().join(format!("kronos-keep-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = Addons::load(&dir);
+        a.change(|x| x.for_flight = ["a", "b"].map(|p| ForFlight { path: p.into(), community: "c".into() }).to_vec()).unwrap();
+        a.keep(|p| p == "a").unwrap();
+        // Also after a restart of Kronos Flight.
+        let left: Vec<_> = lock(&Addons::load(&dir).settings).for_flight.iter().map(|f| f.path.clone()).collect();
+        assert_eq!(left, ["b"]);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

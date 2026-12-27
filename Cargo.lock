@@ -2391,7 +2391,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nimbus"
-version = "3.0.0"
+version = "3.0.1"
 dependencies = [
  "chrono",
  "nimbus-core",
@@ -2414,7 +2414,7 @@ dependencies = [
 
 [[package]]
 name = "nimbus-core"
-version = "3.0.0"
+version = "3.0.1"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2726,7 +2726,7 @@ dependencies = [
 
 [[package]]
 name = "omroep-core"
-version = "3.0.0"
+version = "3.0.1"
 dependencies = [
  "nimbus-core",
  "serde",

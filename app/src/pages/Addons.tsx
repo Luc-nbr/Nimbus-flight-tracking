@@ -5,7 +5,7 @@ import { countryName } from "../components/Flag";
 import { dropPictures, fleets, partsOf, switchFleet, usePicture, type Fleet, type Parts } from "../components/fly/fleet";
 import { Loading } from "../components/Loading";
 import { Button, Empty, Spinner, inputClass } from "../components/ui";
-import { addonTitle, applyPreset, deletePreset, flightChoices, isOn, loadAddons, openAddon, removeBroken, renamePreset, savePreset, setAlways, setCommunity, switchAddons, useAddons, type Addon, type AddonsState, type FlightChoices, type PresetMode } from "../lib/addons";
+import { addonTitle, applyPreset, deletePreset, flightChoices, isOn, keepForFlight, loadAddons, openAddon, removeBroken, renamePreset, savePreset, setAlways, setCommunity, switchAddons, useAddons, type Addon, type AddonsState, type FlightChoices, type PresetMode } from "../lib/addons";
 import { useExtended } from "../lib/prefs";
 import { useScenery } from "../lib/scenery";
 import { useAddressed } from "../lib/useAddressed";
@@ -265,6 +265,7 @@ export function AddonsPage() {
       </Page>
     );
 
+  const forFlight = addons.filter((a) => isOn(a, s) && !s.always.includes(a.path) && s.forFlight.some((f) => f.path === a.path));
   const noLayout = addons.filter((a) => a.noLayout);
   const wrong = double.length + (s.broken.length ? 1 : 0) + noLayout.length;
   const kinds = (kind: Addon["kind"]) => addons.filter((a) => a.kind === kind);
@@ -341,6 +342,20 @@ export function AddonsPage() {
         <div className="min-w-0">
           {error && <p role="alert" className="mb-4 rounded-lg bg-bad/10 px-4 py-2.5 text-[13px] text-bad">{error}</p>}
           {s.simRuns && <p className="mb-4 rounded-lg bg-warn/10 px-4 py-2.5 text-[13px] text-warn">The simulator is running. It only sees changes after a restart.</p>}
+          {forFlight.length > 0 && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-panel-2 px-4 py-3 text-[14px]">
+              <span className="min-w-0 flex-1 basis-[260px]">
+                {count(forFlight.length, "add-on")} for your flight
+                <span className="mt-0.5 block text-[13px] text-muted">
+                  {forFlight.slice(0, 3).map(addonTitle).join(", ")}
+                  {forFlight.length > 3 && ` and ${forFlight.length - 3} more`}. Off again when the simulator closes.
+                </span>
+              </span>
+              <Button variant="secondary" disabled={busy} onClick={() => void keepForFlight()}>
+                Keep on
+              </Button>
+            </div>
+          )}
           {s.failed.length > 0 && (
             <ul role="alert" className="mb-4 rounded-lg bg-bad/10 px-4 py-2.5 text-[13px] text-bad">
               {s.failed.map((f) => (

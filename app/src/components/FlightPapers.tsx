@@ -54,17 +54,17 @@ export function FlightPapers({ phase, compact = false }: { phase?: string | null
     <section>
       <div className="flex items-center justify-between gap-3">
         <h3 className="caps">Flight papers</h3>
-        <button onClick={() => setAll((a) => !a)} aria-expanded={all} className="text-[12px] text-muted hover:text-text">
+        <button onClick={() => setAll((a) => !a)} aria-expanded={all} className="press h-9 rounded-full bg-panel-3 px-4 text-[13px] font-medium hover:bg-[var(--primary-hover)]">
           {all ? "Show less" : "Show all"}
         </button>
       </div>
-      <ul className="mt-1 divide-y divide-hair">
+      <ul className="mt-2 divide-y divide-hair">
         {PACKS.filter((pack) => all || pack.id === (next ?? PACKS[0].id)).map((pack) => (
-          <li key={pack.id} className="flex items-center gap-3 py-2">
-            <span className={`w-[72px] shrink-0 text-[12px] ${pack.id === next ? "font-medium text-text" : "text-muted"}`}>{pack.label}</span>
-            <span className="flex min-w-0 flex-1 flex-wrap gap-x-3 gap-y-1">
+          <li key={pack.id} className="flex items-center gap-3 py-2.5">
+            <span className={`w-[72px] shrink-0 text-[13px] ${pack.id === next ? "font-medium text-text" : "text-muted"}`}>{pack.label}</span>
+            <span className="flex min-w-0 flex-1 flex-wrap gap-2">
               {pack.docs.map((d) => (
-                <button key={d.id} onClick={() => setPreview({ request: d.id, title: d.title })} title={`Look at the ${d.title.toLowerCase()}`} className="text-[13px] text-text underline decoration-hair-strong underline-offset-4 hover:decoration-current">
+                <button key={d.id} onClick={() => setPreview({ request: d.id, title: d.title })} title={`Look at the ${d.title.toLowerCase()}`} className="press h-10 rounded-xl bg-panel-3 px-3.5 text-[13px] font-medium hover:bg-[var(--primary-hover)]">
                   {d.short}
                 </button>
               ))}
@@ -73,9 +73,9 @@ export function FlightPapers({ phase, compact = false }: { phase?: string | null
               <button
                 onClick={() => void print(pack.id)}
                 disabled={busy !== null}
-                className="press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-panel-3 px-3 text-[12px] hover:bg-[var(--primary-hover)] disabled:opacity-40"
+                className="press inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-solid px-4 text-[13px] font-medium text-solid-ink hover:opacity-90 disabled:opacity-40"
               >
-                <PrinterIcon className="h-3 w-3" />
+                <PrinterIcon className="h-4 w-4" />
                 {busy === pack.id ? "Printing…" : "Print"}
               </button>
             )}
@@ -83,7 +83,10 @@ export function FlightPapers({ phase, compact = false }: { phase?: string | null
         ))}
       </ul>
       {all && !ready && (
-        <Link to="/settings/printer" className="text-[12px] text-muted underline decoration-hair-strong underline-offset-4 hover:text-text">
+        <Link to="/settings/printer" className="press action mt-2">
+          <span aria-hidden>
+            <PrinterIcon className="h-[18px] w-[18px]" />
+          </span>
           Print them on paper: set up a printer
         </Link>
       )}
@@ -137,11 +140,11 @@ function SlipPreview({ request, title, ready, onPrint, onClose }: { request: str
           <button
             onClick={onPrint}
             disabled={!ready || !data}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-accent px-3 text-[12px] text-accent-ink hover:bg-accent-strong disabled:opacity-40"
+            className="press inline-flex h-10 items-center gap-2 rounded-full bg-accent px-5 text-[13px] font-medium text-accent-ink hover:bg-accent-strong disabled:opacity-40"
           >
             <PrinterIcon /> Print
           </button>
-          <button onClick={onClose} className="h-8 rounded-md border border-edge px-3 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+          <button onClick={onClose} className="press h-10 rounded-full bg-panel-3 px-5 text-[13px] font-medium hover:bg-[var(--primary-hover)]">
             Close
           </button>
         </div>

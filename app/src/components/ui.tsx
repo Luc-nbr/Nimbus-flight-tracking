@@ -80,6 +80,16 @@ export function Button({
   );
 }
 
+/** Something else you can do here: an icon and words on a tile, two beside each other in an `actions` grid. */
+export function Action({ icon, children, onClick, danger = false, wide = false }: { icon: ReactNode; children: ReactNode; onClick: () => void; danger?: boolean; wide?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} className={`press action ${danger ? "is-danger" : ""} ${wide ? "is-wide" : ""}`}>
+      <span aria-hidden>{icon}</span>
+      {children}
+    </button>
+  );
+}
+
 export const inputClass =
   "w-full rounded-lg border border-transparent bg-panel-3 px-4 py-2.5 text-body text-text placeholder:text-muted/80 focus:border-solid focus:outline-none";
 

@@ -5,6 +5,7 @@
 mod addons;
 mod oauth;
 mod omroep;
+mod programs;
 mod scenery;
 mod shell;
 
@@ -459,6 +460,7 @@ pub fn run() {
 
             app.manage(scenery::Scenery::load(&data_dir));
             app.manage(addons::Addons::load(&data_dir));
+            programs::setup(app.handle(), &data_dir, tracker.watch_status());
             app.manage(AppState { tracker, settings_path, printing });
             Ok(())
         })
@@ -512,6 +514,7 @@ pub fn run() {
             addons::addons_switch,
             addons::addons_community,
             addons::addons_always,
+            addons::addons_keep,
             addons::addons_preset_save,
             addons::addons_preset_rename,
             addons::addons_preset_delete,
@@ -525,6 +528,11 @@ pub fn run() {
             addons::flight_needs,
             addons::flight_start,
             addons::flight_start_cancel,
+            programs::programs_state,
+            programs::programs_add,
+            programs::programs_change,
+            programs::programs_remove,
+            programs::programs_start,
             scenery::scenery_state,
             scenery::scenery_scan,
             scenery::scenery_save,

@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { legStates, simbriefUrl, useRoster } from "../lib/roster";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Flag } from "./Flag";
-import { Button } from "./ui";
+import { BackIcon, CloseIcon, LogbookIcon, PlaneSolid, RosterIcon, RouteIcon } from "./icons";
+import { Action, Button } from "./ui";
 import { useAuth } from "../lib/auth";
 import { useAirports, usePilotFlights, type Airport } from "../lib/queries";
 import { DOWNLOAD_URL, supabase } from "../lib/supabase";
@@ -230,7 +231,9 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
         {step === "hand" ? (
           <>
             <ManualPlan compact initialOrigin={connected && onGround ? (here?.ident ?? "") : ""} actionLabel="Use this plan" onPlan={() => {}} onUsed={() => setStep("idle")} />
-            <Quiet onClick={() => setStep("choose")}>Back</Quiet>
+            <div className="actions">
+              <Action wide icon={<BackIcon />} onClick={() => setStep("choose")}>Back</Action>
+            </div>
           </>
         ) : status?.unrecorded && connected && !preparing ? (
           <>
@@ -264,14 +267,14 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
                 </>
               )}
             </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-2">
-              {step === "choose" && plan && <Quiet onClick={() => setStep("idle")}>Keep {plan.origin} to {plan.destination}</Quiet>}
+            <div className="actions empty:hidden">
+              {step === "choose" && plan && <Action wide icon={<BackIcon />} onClick={() => setStep("idle")}>{`Keep ${plan.origin} to ${plan.destination}`}</Action>}
               {rosterHere && (
-                <Quiet onClick={() => openLink(simbriefUrl(rosterHere))}>
-                  Plan {rosterHere.dep} to {rosterHere.arr} from your roster on SimBrief ↗
-                </Quiet>
+                <Action wide icon={<RosterIcon />} onClick={() => openLink(simbriefUrl(rosterHere))}>
+                  {`Plan ${rosterHere.dep} to ${rosterHere.arr} from your roster on SimBrief ↗`}
+                </Action>
               )}
-              {!plan && flightOpen && <Quiet onClick={() => void start()}>Fly without a plan</Quiet>}
+              {!plan && flightOpen && <Action wide icon={<PlaneSolid width={20} height={20} />} onClick={() => void start()}>Fly without a plan</Action>}
             </div>
           </>
         ) : (
@@ -292,11 +295,11 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
             {!preparing && !waiting && connected && settings?.autoStart !== false && <p className="text-[12px] text-muted">Or start the engines: the flight then starts by itself.</p>}
             {plan && <FlightPapers compact />}
             {!preparing && (
-              <div className="flex flex-wrap gap-x-5 gap-y-2">
-                {!waiting && <Quiet onClick={() => setStep("choose")}>Use another plan</Quiet>}
-                {!waiting && !flightOpen && <Quiet onClick={() => navigate("/fly?free")}>Free flight instead</Quiet>}
-                {plan && !waiting && <Quiet onClick={() => navigate("/plan")}>Show the whole plan</Quiet>}
-                <Quiet onClick={() => void cancel()}>Cancel flight</Quiet>
+              <div className="actions">
+                {plan && !waiting && <Action icon={<LogbookIcon />} onClick={() => navigate("/plan")}>Show the whole plan</Action>}
+                {!waiting && <Action icon={<RouteIcon />} onClick={() => setStep("choose")}>Use another plan</Action>}
+                {!waiting && !flightOpen && <Action icon={<PlaneSolid width={20} height={20} />} onClick={() => navigate("/fly?free")}>Free flight instead</Action>}
+                <Action danger wide={waiting || flightOpen} icon={<CloseIcon />} onClick={() => void cancel()}>Cancel flight</Action>
               </div>
             )}
           </>
@@ -314,14 +317,6 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
 function Big({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
     <button onClick={onClick} disabled={disabled} className="press start-button">
-      {children}
-    </button>
-  );
-}
-
-function Quiet({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className="text-left text-[13px] text-muted underline decoration-hair-strong underline-offset-4 hover:text-text">
       {children}
     </button>
   );

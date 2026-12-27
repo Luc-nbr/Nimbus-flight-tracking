@@ -290,6 +290,52 @@ textarea,
   opacity: 0.6;
 }
 
+/* What else you can do in a small window: tiles as easy to hit as to read. */
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 12px 8px 8px;
+  border-radius: 16px;
+  background: var(--primary);
+  color: var(--foreground);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+}
+.action > span:first-child {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--card);
+}
+.action:hover {
+  background: var(--primary-hover);
+}
+.action.is-wide {
+  grid-column: 1 / -1;
+}
+.action.is-danger {
+  background: color-mix(in srgb, var(--destructive) 13%, transparent);
+  color: var(--destructive);
+}
+.action.is-danger:hover {
+  background: color-mix(in srgb, var(--destructive) 22%, transparent);
+}
+.action.is-danger > span:first-child {
+  background: color-mix(in srgb, var(--destructive) 18%, transparent);
+}
+
 /* A choice that reads as text. */
 .pick {
   field-sizing: content;

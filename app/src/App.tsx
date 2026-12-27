@@ -36,6 +36,7 @@ import { startScenery, useSceneryAirports } from "./lib/scenery";
 import { Omroep } from "./pages/Omroep";
 import { AddonsPage } from "./pages/Addons";
 import { Fly } from "./pages/Fly";
+import { ProgramsPage } from "./pages/Programs";
 import { SceneryPage } from "./pages/Scenery";
 import { memo, useEffect, useMemo, useState } from "react";
 import { change } from "./lib/motion";
@@ -102,6 +103,7 @@ const Screens = memo(function Screens() {
         <Route path="/cabin" element={<Omroep />} />
         <Route path="/scenery" element={<SceneryPage />} />
         <Route path="/addons" element={hasTracker ? <AddonsPage /> : <LiveMap />} />
+        <Route path="/programs" element={hasTracker ? <ProgramsPage /> : <LiveMap />} />
         <Route path="/fly" element={hasTracker ? <LiveFly /> : <LiveMap />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/settings/:section" element={<Settings />} />

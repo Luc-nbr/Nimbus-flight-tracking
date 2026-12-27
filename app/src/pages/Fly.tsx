@@ -411,6 +411,7 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
         {showAddons && (
           <section className="fly-addons scroll-thin" aria-label="Add-ons for this flight">
             <h3>{goOn.length ? "To switch on" : "Everything for this flight is on"}</h3>
+            {goOn.length > 0 && !restart && <p>They go off again when you close the simulator.</p>}
             {restart && <p>The simulator is running and only sees new add-ons after a restart. Close it, then press Start.</p>}
             <ul>
               {goOn.map((a) => (

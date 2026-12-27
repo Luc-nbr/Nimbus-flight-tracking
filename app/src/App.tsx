@@ -11,6 +11,7 @@ import { PasswordRecoveryDialog, PilotNameDialog } from "./components/Account";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { WelcomeWizard } from "./components/WelcomeWizard";
+import { WhatsNew } from "./components/WhatsNew";
 import { hasTracker, useTrackerStatus } from "./lib/tracker";
 import { MapProvider } from "./map/MapProvider";
 import { ThreeDController } from "./map/ThreeD";
@@ -143,6 +144,7 @@ function Shell() {
               {session && <PasswordRecoveryDialog />}
               {session && <PilotNameDialog />}
               {session && <WelcomeWizard />}
+              {session && <WhatsNew />}
               {hasTracker && <UpdateBanner />}
               {hasTracker && session && <GroundPlans sim={status?.sim === "msfs"} />}
               <ConfirmHost />

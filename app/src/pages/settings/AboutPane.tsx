@@ -11,6 +11,7 @@ import { COMPANION_URL, DOWNLOAD_URL, WEB_URL } from "../../lib/supabase";
 import { hasTracker, useTrackerStatus } from "../../lib/tracker";
 import { checkForUpdate, installUpdate, useUpdater } from "../../lib/updater";
 import { openWelcome } from "../../lib/onboarding";
+import { hasWhatsNew, openWhatsNew } from "../../lib/whatsNew";
 import { Group, Msg, Row, StatusPill, Toggle } from "./controls";
 
 const REPO = "luc-nbr/nimbus-flight-tracking";
@@ -186,6 +187,16 @@ export function AboutPane() {
           </Row>
         )}
       </Group>
+
+      {hasWhatsNew && (
+        <Group title="Kronos Flight 3">
+          <Row label="What's new in version 3" hint="The announcement you saw after the update, with every new feature.">
+            <Button variant="secondary" onClick={openWhatsNew}>
+              Show
+            </Button>
+          </Row>
+        </Group>
+      )}
 
       <Group title="Links">
         {link("Website", WEB_URL)}

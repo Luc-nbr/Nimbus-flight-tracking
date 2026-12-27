@@ -1,6 +1,6 @@
 // The pilot's aircraft, arranged: maker, aircraft, type, livery and version.
 import { useEffect, useState } from "react";
-import { flightImage, liveryFits, type Addon, type FlightChoices, type HangarAircraft } from "../../lib/addons";
+import { flightImage, flightNeeds, isOn, liveryFits, switchAddons, type Addon, type AddonsState, type FlightChoices, type HangarAircraft } from "../../lib/addons";
 
 /** One product: the pilot's own folder for it ("Fenix A320 Family"). */
 export interface Fleet {
@@ -32,6 +32,8 @@ export interface Version {
   image: string | null;
   /** "Pratt & Whitney, no winglets". */
   label: string;
+  /** The add-on this livery comes in; empty for the simulator's own aircraft. */
+  addon: string;
 }
 
 // Add-ons rarely say who built the real aircraft; its type does.
@@ -146,13 +148,13 @@ function paintsOf(c: FlightChoices, fleet: string, type: string, planes: HangarA
     const liveries = c.liveries.filter((l) => liveryFits(l, a));
     if (liveries.length) {
       const label = versionLabel(type, rest, a.variation, a.maker);
-      for (const l of liveries) add(l.name, l.tail, { aircraft: a.title, livery: l.folder, image: l.image, label });
+      for (const l of liveries) add(l.name, l.tail, { aircraft: a.title, livery: l.folder, image: l.image, label, addon: l.addon });
       continue;
     }
     // An older add-on: every livery is an aircraft of its own, and its variation is the livery's name.
     const model = new Set(pieces(a.model));
     const named = /\bhouse\b/i.test(a.variation) || pieces(a.variation).some((x) => !model.has(x) && x !== a.maker && x !== type);
-    add(named ? a.variation : "Standard", a.tail, { aircraft: a.title, livery: "", image: a.image, label: versionLabel(type, rest, "", a.maker) });
+    add(named ? a.variation : "Standard", a.tail, { aircraft: a.title, livery: "", image: a.image, label: versionLabel(type, rest, "", a.maker), addon: a.addon });
   }
   return [...by.values()].sort((a, b) => Number(b.airline) - Number(a.airline) || a.name.localeCompare(b.name) || a.detail.localeCompare(b.detail));
 }
@@ -189,6 +191,38 @@ export function fleets(c: FlightChoices, addons: Addon[]): Fleet[] {
   const number = (f: Fleet) => /\d+/.exec(f.name)?.[0] ?? f.name;
   const last = (f: Fleet) => Number(f.maker === OTHER);
   return all.sort((a, b) => last(a) - last(b) || a.maker.localeCompare(b.maker) || number(a).localeCompare(number(b), undefined, { numeric: true }) || a.name.localeCompare(b.name));
+}
+
+/** What an aircraft is made of in the Community folder. */
+export interface Parts {
+  aircraft: Addon[];
+  /** Add-ons with nothing but liveries for it. */
+  liveries: Addon[];
+  /** The simulator has it. */
+  on: boolean;
+  /** Kronos Flight can switch it: it is in the library. */
+  own: boolean;
+}
+export function partsOf(f: Fleet, c: FlightChoices, s: AddonsState): Parts {
+  const planes = f.types.flatMap((t) => t.planes);
+  const of = new Set(planes.map((p) => p.addon));
+  const painted = new Set(c.liveries.filter((l) => !of.has(l.addon) && planes.some((p) => liveryFits(l, p))).map((l) => l.addon));
+  const all = s.addons.filter((a) => of.has(a.path));
+  // An older livery is an aircraft of its own, but it does nothing without the real one.
+  const real = all.filter((a) => a.kind !== "livery");
+  const aircraft = real.length ? real : all;
+  const liveries = s.addons.filter((a) => painted.has(a.path) || (all.includes(a) && !aircraft.includes(a)));
+  return { aircraft, liveries, on: aircraft.some((a) => isOn(a, s)), own: aircraft.some((a) => a.library) };
+}
+
+/** Into the Community folder with everything it needs, or out of it with its liveries. */
+export async function switchFleet(f: Fleet, parts: Parts, on: boolean) {
+  const mine = [...parts.aircraft, ...parts.liveries].filter((a) => a.library).map((a) => a.path);
+  if (!on) return switchAddons([], mine);
+  // Its sounds or data may be an add-on of their own.
+  const titles = parts.aircraft.map((a) => f.types.flatMap((t) => t.planes).find((p) => p.addon === a.path)?.title);
+  const more = await Promise.all(titles.map((t) => (t ? flightNeeds(t, null).catch(() => []) : [])));
+  return switchAddons([...new Set([...mine, ...more.flat()])], []);
 }
 
 const DESIGNATORS: Record<string, string> = {

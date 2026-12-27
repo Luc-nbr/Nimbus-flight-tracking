@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { Flag, countryName } from "../components/Flag";
 import { airlineCode } from "../components/FlightBits";
 import { StatsGrid } from "../components/StatsGrid";
+import { Loading } from "../components/Loading";
 import { Empty, LandingRate } from "../components/ui";
 import { useAccent } from "../lib/accent";
 import { useAuth } from "../lib/auth";
@@ -13,8 +14,8 @@ import { airportRank } from "../lib/ranks";
 import { useAirports, usePilotFlights, usePilotStats } from "../lib/queries";
 import { tracker } from "../lib/tracker";
 import type { FlightWithPilot } from "../lib/types";
-import { RoutesLayer } from "../map/layers";
-import { Panel, PanelStack } from "../shell/Panel";
+import { Page } from "../shell/Page";
+import { useExtended } from "../lib/prefs";
 import { fmtAlt, fmtDist } from "../lib/units";
 
 const tooltip = chartTooltip;
@@ -102,7 +103,8 @@ const by = <T,>(list: T[], key: (x: T) => number | null | undefined, highest = t
 export function Stats() {
   const accent = useAccent();
   const { session } = useAuth();
-  const { data: flights = [] } = usePilotFlights(session?.user.id);
+  const { data: flights = [], isLoading } = usePilotFlights(session?.user.id);
+  const extended = useExtended();
   const { data: stats } = usePilotStats(session?.user.id);
   const done = useMemo(() => flights.filter((f) => f.status === "completed"), [flights]);
   const { data: airports } = useAirports(done.flatMap((f) => [f.departure_icao, f.arrival_icao]));
@@ -204,8 +206,6 @@ export function Stats() {
     return order.map((g) => [g, m.get(g) ?? 0] as [string, number]);
   }, [done]);
 
-  const routes = useMemo(() => done.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })), [done]);
-
   const exportCsv = async () => {
     const csv = [CSV_COLUMNS.join(","), ...flights.map((f) => CSV_COLUMNS.map((c) => cell(f[c])).join(","))].join("\n");
     const path = await tracker.saveTextFile(`nimbus-logbook-${new Date().toISOString().slice(0, 10)}.csv`, csv);
@@ -214,140 +214,145 @@ export function Stats() {
 
   return (
     <>
-      <RoutesLayer routes={routes} airports={airports} />
-      <PanelStack>
-        <Panel
-          place
-          title="Statistics"
-          width="w-[480px]"
-          className="min-h-0"
-          actions={
-            <button onClick={() => void exportCsv()} disabled={!flights.length} className="press h-8 rounded-full px-3 text-[12px] text-muted hover:bg-panel-3 hover:text-text disabled:opacity-40">
-              Export
-            </button>
-          }
-        >
-          {saved && <div className="mb-3 rounded-lg bg-good/10 px-3 py-2 text-[12px] text-good">Saved {saved}</div>}
-          {!done.length ? (
-            <Empty title="No completed flights yet">Your statistics appear after your first flight.</Empty>
-          ) : (
-            <div className="space-y-7">
-              <StatsGrid stats={stats} />
+      <Page
+        place
+        title="Statistics"
+        actions={
+          <button onClick={() => void exportCsv()} disabled={!flights.length} className="press h-8 rounded-full px-3 text-[12px] text-muted hover:bg-panel-3 hover:text-text disabled:opacity-40">
+            Export
+          </button>
+        }
+      >
+        {saved && <div className="mb-3 rounded-lg bg-good/10 px-3 py-2 text-[12px] text-good">Saved {saved}</div>}
+        {isLoading ? (
+          <Loading what="Adding up your flights" />
+        ) : !done.length ? (
+          <Empty title="No completed flights yet">Your statistics appear after your first flight.</Empty>
+        ) : (
+          <>
+          <div className="mb-10">
+            <StatsGrid stats={stats} />
+          </div>
+          <div className="page-flow">
 
-              <Section title="Hours per month">
-                <div className="-mx-1 h-44">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={months} margin={{ top: 4, right: 0, left: -24, bottom: 0 }}>
-                      <CartesianGrid stroke={palette.divider} vertical={false} />
-                      <XAxis dataKey="month" stroke={palette.muted} fontSize={11} tickLine={false} axisLine={false} />
-                      <YAxis stroke={palette.muted} fontSize={11} tickLine={false} axisLine={false} />
-                      <Tooltip {...tooltip} formatter={(v) => [`${v} h`, "Time in the air"]} />
-                      <Bar dataKey="hours" fill={accent} radius={[3, 3, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </Section>
+            <Section title="Hours per month">
+              <div className="-mx-1 h-44">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={months} margin={{ top: 4, right: 0, left: -24, bottom: 0 }}>
+                    <CartesianGrid stroke="var(--hair-strong)" vertical={false} />
+                    <XAxis dataKey="month" stroke={palette.muted} fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis stroke={palette.muted} fontSize={11} tickLine={false} axisLine={false} />
+                    <Tooltip {...tooltip} formatter={(v) => [`${v} h`, "Time in the air"]} />
+                    <Bar dataKey="hours" fill={accent} radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </Section>
 
-              <Section title="In perspective">
-                <ul className="divide-y divide-hair border-t border-hair">
-                  <Fun value={`${(fun.nm / EARTH_NM).toFixed(fun.nm / EARTH_NM < 1 ? 2 : 1)}×`} label="around the world at the equator" />
-                  <Fun value={`${(fun.nm / MOON_DISTANCE_NM).toFixed(3)}×`} label="the way to the moon" />
-                  <Fun value={`${(fun.minutes / 1440).toFixed(1)} d`} label="in the air, block to block" />
-                  <Fun value={`${fmtDist(fun.avgNm)}`} label={`average flight, ${formatDuration(fun.avgMin)}`} />
-                  <Fun value={fun.longest} label={`longest streak of days in a row with a flight${fun.current ? ` (now ${fun.current})` : ""}`} />
-                  <Fun value={countries.length} label={countries.length === 1 ? "country visited" : "countries visited"} />
+            <Section title="In perspective">
+              <ul className="divide-y divide-hair border-t border-hair">
+                <Fun value={`${(fun.nm / EARTH_NM).toFixed(fun.nm / EARTH_NM < 1 ? 2 : 1)}×`} label="around the world at the equator" />
+                <Fun value={`${(fun.nm / MOON_DISTANCE_NM).toFixed(3)}×`} label="the way to the moon" />
+                <Fun value={`${(fun.minutes / 1440).toFixed(1)} d`} label="in the air, block to block" />
+                <Fun value={`${fmtDist(fun.avgNm)}`} label={`average flight, ${formatDuration(fun.avgMin)}`} />
+                <Fun value={fun.longest} label={`longest streak of days in a row with a flight${fun.current ? ` (now ${fun.current})` : ""}`} />
+                <Fun value={countries.length} label={countries.length === 1 ? "country visited" : "countries visited"} />
+              </ul>
+            </Section>
+
+            <Section title="Records">
+              <div className="tile px-4 py-1">
+                <Record label="Longest flight" value={`${fmtDist(records.longest?.distance_nm)}`} flight={records.longest} />
+                <Record label="Longest block time" value={formatDuration(records.longestTime ? flightMinutes(records.longestTime) : null)} flight={records.longestTime} />
+                <Record label="Highest cruise" value={`${fmtAlt(records.highest?.max_altitude_ft)}`} flight={records.highest} />
+                <Record label="Softest landing" value={<LandingRate fpm={records.softest?.landing_rate_fpm} />} flight={records.softest} />
+                <Record label="Hardest landing" value={<LandingRate fpm={records.hardest?.landing_rate_fpm} />} flight={records.hardest} />
+              </div>
+            </Section>
+
+            {countries.length > 0 && (
+              <Section title="Countries" aside={`${countries.length} visited`}>
+                <ul className="tile flex flex-wrap gap-x-4 gap-y-2 py-3">
+                  {countries.map(([c, n]) => (
+                    <li key={c} className="flex items-center gap-1.5 text-[13px]" title={`${countryName(c)}: ${n} ${n === 1 ? "visit" : "visits"}`}>
+                      <Flag code={c} />
+                      {countryName(c)}
+                    </li>
+                  ))}
                 </ul>
               </Section>
+            )}
 
-              <Section title="Records">
-                <div className="tile px-4 py-1">
-                  <Record label="Longest flight" value={`${fmtDist(records.longest?.distance_nm)}`} flight={records.longest} />
-                  <Record label="Longest block time" value={formatDuration(records.longestTime ? flightMinutes(records.longestTime) : null)} flight={records.longestTime} />
-                  <Record label="Highest cruise" value={`${fmtAlt(records.highest?.max_altitude_ft)}`} flight={records.highest} />
-                  <Record label="Softest landing" value={<LandingRate fpm={records.softest?.landing_rate_fpm} />} flight={records.softest} />
-                  <Record label="Hardest landing" value={<LandingRate fpm={records.hardest?.landing_rate_fpm} />} flight={records.hardest} />
-                </div>
+            <Section title="Your airports" aside="rank per airport">
+              <ul className="tile px-4 py-1">
+                {airportCounts.map(([icao, n]) => {
+                  const a = airports?.get(icao);
+                  return (
+                    <li key={icao} className="[&+&]:border-t [&+&]:border-hair">
+                      <Link to={`/airports/${icao}`} className="flex items-center gap-3 py-2 hover:text-accent">
+                        <Flag code={a?.iso_country} />
+                        <span className="min-w-0 flex-1 truncate text-body">
+                          {a?.municipality || a?.name || icao} <span className="tabular text-[12px] text-muted">{a?.iata_code || icao}</span>
+                        </span>
+                        <span className="text-[12px] text-accent">{airportRank(n).name}</span>
+                        <span className="tabular w-8 text-right text-body text-muted">{n}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Section>
+
+            {extended && (
+            <>
+            <div className="grid grid-cols-2 gap-6">
+              <Section title="Time of day">
+                <Bars rows={when.byPart} />
               </Section>
-
-              {countries.length > 0 && (
-                <Section title="Countries" aside={`${countries.length} visited`}>
-                  <ul className="tile flex flex-wrap gap-x-4 gap-y-2 py-3">
-                    {countries.map(([c, n]) => (
-                      <li key={c} className="flex items-center gap-1.5 text-[13px]" title={`${countryName(c)}: ${n} ${n === 1 ? "visit" : "visits"}`}>
-                        <Flag code={c} />
-                        {countryName(c)}
-                      </li>
-                    ))}
-                  </ul>
-                </Section>
-              )}
-
-              <Section title="Your airports" aside="rank per airport">
-                <ul className="tile px-4 py-1">
-                  {airportCounts.map(([icao, n]) => {
-                    const a = airports?.get(icao);
-                    return (
-                      <li key={icao} className="[&+&]:border-t [&+&]:border-hair">
-                        <Link to={`/airports/${icao}`} className="flex items-center gap-3 py-2 hover:text-accent">
-                          <Flag code={a?.iso_country} />
-                          <span className="min-w-0 flex-1 truncate text-body">
-                            {a?.municipality || a?.name || icao} <span className="tabular text-[12px] text-muted">{a?.iata_code || icao}</span>
-                          </span>
-                          <span className="text-[12px] text-accent">{airportRank(n).name}</span>
-                          <span className="tabular w-8 text-right text-body text-muted">{n}</span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
+              <Section title="Day of week">
+                <Bars rows={when.byDay} />
               </Section>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Section title="Time of day">
-                  <Bars rows={when.byPart} />
-                </Section>
-                <Section title="Day of week">
-                  <Bars rows={when.byDay} />
-                </Section>
-              </div>
-
-              <Section title="Landings" aside="ft/min at touchdown">
-                <div className="tile h-36 px-2 pb-1 pt-3">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={landings} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                      <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="label" stroke={palette.muted} fontSize={10} />
-                      <YAxis stroke={palette.muted} fontSize={10} allowDecimals={false} />
-                      <Tooltip {...tooltip} formatter={(v) => [v, "Landings"]} />
-                      <Bar dataKey="count" fill={palette.text} radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="mt-2">
-                  <Bars rows={grades} />
-                </div>
-              </Section>
-
-              <div className="grid grid-cols-2 gap-3">
-                <Section title="Aircraft">
-                  <Bars rows={top(done.map((f) => f.aircraft_icao ?? f.aircraft_title))} />
-                </Section>
-                <Section title="Airlines">
-                  <Bars rows={top(done.map((f) => airlineCode(f.callsign, f.flight_number)))} />
-                </Section>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Section title="Routes">
-                  <Bars rows={top(done.map((f) => (f.departure_icao && f.arrival_icao ? `${f.departure_icao} to ${f.arrival_icao}` : null)))} />
-                </Section>
-                <Section title="Simulators">
-                  <Bars rows={top(done.map((f) => f.sim))} render={(k) => SIM_LABEL[k] ?? k} />
-                </Section>
-              </div>
             </div>
-          )}
-        </Panel>
-      </PanelStack>
+
+            <Section title="Landings" aside="ft/min at touchdown">
+              <div className="tile h-36 px-2 pb-1 pt-3">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={landings} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
+                    <CartesianGrid stroke="var(--hair-strong)" vertical={false} />
+                    <XAxis dataKey="label" stroke={palette.muted} fontSize={10} />
+                    <YAxis stroke={palette.muted} fontSize={10} allowDecimals={false} />
+                    <Tooltip {...tooltip} formatter={(v) => [v, "Landings"]} />
+                    <Bar dataKey="count" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="mt-2">
+                <Bars rows={grades} />
+              </div>
+            </Section>
+
+            <div className="grid grid-cols-2 gap-6">
+              <Section title="Aircraft">
+                <Bars rows={top(done.map((f) => f.aircraft_icao ?? f.aircraft_title))} />
+              </Section>
+              <Section title="Airlines">
+                <Bars rows={top(done.map((f) => airlineCode(f.callsign, f.flight_number)))} />
+              </Section>
+            </div>
+            <div className="grid grid-cols-2 gap-6">
+              <Section title="Routes">
+                <Bars rows={top(done.map((f) => (f.departure_icao && f.arrival_icao ? `${f.departure_icao} to ${f.arrival_icao}` : null)))} />
+              </Section>
+              <Section title="Simulators">
+                <Bars rows={top(done.map((f) => f.sim))} render={(k) => SIM_LABEL[k] ?? k} />
+              </Section>
+            </div>
+            </>
+            )}
+          </div>
+          </>
+        )}
+      </Page>
     </>
   );
 }

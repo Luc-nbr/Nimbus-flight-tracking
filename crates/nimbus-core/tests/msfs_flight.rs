@@ -42,8 +42,9 @@ fn facility(kind: u32, data: Vec<u8>) -> Vec<u8> {
 
 /// Plays the simulator for one connection. `cameras` are its answers after the
 /// flight was asked for; without any it closes the connection, as when it crashes.
-async fn simulator(mut s: TcpStream, cameras: Vec<i32>) -> Option<String> {
-    let mut loaded = None;
+/// `aircraft` is how many it says it has ready, for every time it loads.
+async fn simulator(mut s: TcpStream, cameras: Vec<i32>, aircraft: Vec<usize>) -> Vec<String> {
+    let mut loaded = Vec::new();
     let mut cameras = cameras.into_iter();
     let mut camera = 32;
     let mut fields = 0;
@@ -60,7 +61,7 @@ async fn simulator(mut s: TcpStream, cameras: Vec<i32>) -> Option<String> {
         let answer = match word(2) & 0xff {
             0x01 => message(2, &[0; 296]),
             0x0e => {
-                if loaded.is_some() {
+                if !loaded.is_empty() {
                     match cameras.next() {
                         Some(c) => camera = c,
                         None => return loaded,
@@ -99,8 +100,8 @@ async fn simulator(mut s: TcpStream, cameras: Vec<i32>) -> Option<String> {
                 continue;
             }
             0x3d => {
-                loaded = Some(String::from_utf8_lossy(&body).trim_end_matches('\0').to_string());
-                continue;
+                loaded.push(String::from_utf8_lossy(&body).trim_end_matches('\0').to_string());
+                message(6, &[words(&[0, 1, 0]), text("SimObjects\\aircraft.CFG", 260), words(&[0])].concat()).repeat(aircraft[loaded.len() - 1])
             }
             _ => continue,
         };
@@ -108,17 +109,17 @@ async fn simulator(mut s: TcpStream, cameras: Vec<i32>) -> Option<String> {
     }
 }
 
-async fn start(cameras: Vec<i32>) -> (Client, tokio::task::JoinHandle<Option<String>>) {
+async fn start(cameras: Vec<i32>, aircraft: Vec<usize>) -> (Client, tokio::task::JoinHandle<Vec<String>>) {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = l.local_addr().unwrap().port();
-    let sim = tokio::spawn(async move { simulator(l.accept().await.unwrap().0, cameras).await });
+    let sim = tokio::spawn(async move { simulator(l.accept().await.unwrap().0, cameras, aircraft).await });
     let opts = MsfsOptions { host: Some("127.0.0.1".into()), port: Some(port) };
     (Client::open(&opts, Duration::from_secs(5)).await.unwrap(), sim)
 }
 
 #[tokio::test]
 async fn prepares_a_flight_from_the_menu() {
-    let (mut c, sim) = start(vec![32, 31, 31, 2]).await;
+    let (mut c, sim) = start(vec![32, 31, 31, 2], vec![1]).await;
     assert_eq!(c.screen().await.unwrap(), SimScreen::Menu);
     let models = c.models().await.unwrap();
     assert_eq!(models.len(), 2);
@@ -131,21 +132,33 @@ async fn prepares_a_flight_from_the_menu() {
     assert_eq!((places.ground.runways[0].names.join(" "), places.ground.runways[0].x), ("18C 36C".to_string(), 0.0));
     assert_eq!(places.ground.taxiways, [[0.0, 0.0, 0.0, 500.0, 23.0], [0.0, 500.0, 100.0, -200.0, 10.0]]);
     assert_eq!(places.ground.names, [("A10".to_string(), 0.0, 250.0)]);
-    c.load(Path::new("C:\\x\\Kronos Flight.flt")).await.unwrap();
+    assert_eq!(c.load(Path::new("C:\\x\\Kronos Flight.flt")).await.unwrap(), 1);
     drop(c);
-    assert_eq!(sim.await.unwrap().as_deref(), Some("C:\\x\\Kronos Flight.flt"));
+    assert_eq!(sim.await.unwrap(), ["C:\\x\\Kronos Flight.flt"]);
+}
+
+/// Seen with a flight loaded over a menu that was still busy: the world came
+/// up, the simulator had two aircraft ready, and there was none on the stand.
+#[tokio::test]
+async fn a_stand_without_the_aircraft_is_loaded_again() {
+    for ready in [0, 2] {
+        let (mut c, sim) = start(vec![31, 2, 31, 2], vec![ready, 1]).await;
+        assert_eq!(c.load(Path::new("a.flt")).await.unwrap() as usize, ready);
+        drop(c);
+        assert_eq!(sim.await.unwrap(), ["a.flt", "a.flt"]);
+    }
 }
 
 #[tokio::test]
 async fn says_so_when_the_simulator_crashes_while_loading() {
-    let (mut c, _sim) = start(vec![31]).await;
+    let (mut c, _sim) = start(vec![31], vec![1]).await;
     let e = c.load(Path::new("C:\\x\\Kronos Flight.flt")).await.unwrap_err();
     assert_eq!(e.to_string(), "The simulator stopped while it was loading the flight.");
 }
 
 #[tokio::test]
 async fn an_unknown_airport_is_an_error() {
-    let (mut c, _sim) = start(vec![]).await;
+    let (mut c, _sim) = start(vec![], vec![]).await;
     assert_eq!(c.places("XXXX").await.unwrap_err().to_string(), "The simulator does not know XXXX.");
     // Longer than SimConnect takes, or not writable in its letters.
     assert!(c.load(Path::new(&"x".repeat(300))).await.is_err());

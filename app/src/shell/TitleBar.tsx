@@ -1,5 +1,5 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { PlaneSolid, SearchIcon, SettingsIcon } from "../components/icons";
 import { Logo } from "../components/Logo";
@@ -10,7 +10,10 @@ import { getPrefs } from "../lib/prefs";
 import { estimateArrival, remainingAlongPath } from "../lib/schedule";
 import { supabase } from "../lib/supabase";
 import { hasTracker, type TrackerStatus } from "../lib/tracker";
-import { PLACES, SCREENS, placeOf } from "./places";
+import { change } from "../lib/motion";
+import { setPref, useExtended } from "../lib/prefs";
+import { Segmented } from "../pages/settings/controls";
+import { PLACES, SCREENS, SETTINGS, placeOf, type MenuItem } from "./places";
 
 type Result = { to: string; title: string; sub: string };
 
@@ -184,6 +187,12 @@ function Now({ status }: { status: TrackerStatus | null }) {
   );
 }
 
+const Down = () => (
+  <svg width="9" height="6" viewBox="0 0 9 6" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+    <path d="m1 1 3.5 3.5L8 1" />
+  </svg>
+);
+
 function WindowButtons() {
   if (!hasTracker) return null;
   const w = getCurrentWindow();
@@ -203,15 +212,113 @@ function WindowButtons() {
   );
 }
 
+const GEAR = "Settings";
+
+/** What is behind a word in the title bar: its pages, and in the extended view what you can go straight to. */
+function Menu({ of, extended, onClose }: { of: string; extended: boolean; onClose: () => void }) {
+  const place = PLACES.find((p) => p.label === of);
+  const { profile } = useAuth();
+  const item = (m: MenuItem, small = false) => (
+    <li key={m.to}>
+      <Link to={m.to} onClick={onClose} className={small ? "is-small" : undefined}>
+        <span>{m.label}</span>
+        {m.hint && <span>{m.hint}</span>}
+      </Link>
+    </li>
+  );
+  const direct = extended ? (place?.direct ?? []) : [];
+  return (
+    <div className="bar-menu-in" key={of}>
+      {of === GEAR && (
+        <div className="bar-view">
+          <Segmented
+            label="View"
+            value={extended ? "extended" : "simple"}
+            onChange={(v) => change("view", () => setPref("view", v))}
+            options={[
+              ["simple", "Simple view"],
+              ["extended", "Extended view"],
+            ]}
+          />
+          <p>{extended ? "Every function in sight." : "Only what you need for a flight."}</p>
+        </div>
+      )}
+      <div className="flex">
+        <ul>{(place?.pages ?? SETTINGS).map((m) => item(m))}</ul>
+        {direct.length > 0 && (
+          <div className="bar-direct">
+            <h3>Go straight to</h3>
+            <ul>
+              {direct.map((m) => item(m, true))}
+              {of === "Community" && profile && item({ to: `/pilots/${profile.username}`, label: "Your own page" }, true)}
+            </ul>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
  * The only bar of the app: where you can go, in words, and what is going on.
  * The place you are at is marked as on an airport: a lit plate on a dark sign.
+ * Every word opens a menu; with one open, the others follow the pointer.
  */
 export function TitleBar({ status }: { status: TrackerStatus | null }) {
   const { profile, session } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search: query } = useLocation();
   const [search, setSearch] = useState(false);
   const here = placeOf(pathname);
+  const extended = useExtended();
+  const [menu, setMenu] = useState<string | null>(null);
+  const bar = useRef<HTMLElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const words = [...PLACES.map((p) => p.label), GEAR];
+  const word = (of: string) => bar.current?.querySelector<HTMLElement>(`[data-menu="${of}"]`);
+  // Under its word, and never off the window.
+  useLayoutEffect(() => {
+    const [w, el] = [menu && word(menu), sheet.current];
+    if (!w || !el) return;
+    const at = w.getBoundingClientRect().left;
+    el.style.left = `${Math.max(8, Math.min(at - 6, window.innerWidth - el.offsetWidth - 8))}px`;
+  }, [menu, extended]);
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: MouseEvent) => !sheet.current?.contains(e.target as Node) && !(e.target as Element).closest?.("[data-menu]") && setMenu(null);
+    // Also when nothing in the bar has the focus.
+    const escape = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && setMenu(null);
+    window.addEventListener("mousedown", away);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("mousedown", away);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [menu]);
+  // Another screen, however it was opened: the menu has done its work.
+  useEffect(() => setMenu(null), [pathname, query]);
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.target instanceof HTMLElement && e.target.getAttribute("role") === "radio") return;
+    const at = document.activeElement as HTMLElement;
+    const of = at?.dataset.menu ?? menu;
+    if (!of) return;
+    const links = () => [...(sheet.current?.querySelectorAll<HTMLElement>("a") ?? [])];
+    if (e.key === "Escape") (word(of)?.focus(), setMenu(null));
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!menu) setMenu(of);
+      requestAnimationFrame(() => {
+        const list = links();
+        const i = list.indexOf(at);
+        list[(i + (e.key === "ArrowDown" ? 1 : i < 0 ? 0 : -1) + list.length) % list.length]?.focus();
+      });
+    } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      const next = words[(words.indexOf(of) + (e.key === "ArrowRight" ? 1 : -1) + words.length) % words.length]!;
+      word(next)?.focus();
+      if (menu) setMenu(next);
+    } else return;
+    e.preventDefault();
+  };
+  /** A word of the bar: press it for its menu. */
+  const opens = (of: string) => ({ "data-menu": of, "aria-expanded": menu === of, "aria-controls": "bar-menu", onClick: () => setMenu(menu === of ? null : of), onPointerEnter: () => void (menu && setMenu(of)) });
   useEffect(() => {
     if (!session) return;
     const key = (e: KeyboardEvent) => {
@@ -225,16 +332,17 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
   }, [session]);
   const settings = pathname.startsWith("/settings");
   return (
-    <header data-tauri-drag-region className="frame app-bar">
+    <header ref={bar} data-tauri-drag-region className="frame app-bar" onKeyDown={keys}>
       <Link to="/" aria-label="Kronos Flight" title="Kronos Flight" className="press grid h-full w-14 shrink-0 place-items-center">
         <Logo className="h-7 w-7" />
       </Link>
       {session && (
         <nav className="bar-places" aria-label="Main">
           {PLACES.map((p) => (
-            <Link key={p.label} to={p.screens[0].to} aria-current={p === here ? "page" : undefined}>
+            <button key={p.label} {...opens(p.label)} aria-current={p === here ? "page" : undefined}>
               {p.label}
-            </Link>
+              <Down />
+            </button>
           ))}
         </nav>
       )}
@@ -252,9 +360,9 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
             <button className="bar-button" onClick={() => setSearch(true)} aria-label="Search" title="Search (Ctrl+K)" aria-expanded={search}>
               <SearchIcon width={18} height={18} />
             </button>
-            <Link to="/settings" className="bar-button" aria-label="Settings" title="Settings" aria-current={settings ? "page" : undefined}>
+            <button {...opens(GEAR)} className="bar-button" aria-label="Settings" title="Settings and view" aria-current={settings ? "page" : undefined}>
               <SettingsIcon width={18} height={18} />
-            </Link>
+            </button>
             {profile && (
               <Link to={`/pilots/${profile.username}`} className="ml-1 max-w-[14ch] truncate rounded-lg px-2 py-1 text-[13px] text-muted hover:text-text max-md:hidden" title="Your profile">
                 {profile.display_name || profile.username}
@@ -264,6 +372,11 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
         </div>
       )}
       <WindowButtons />
+      {menu && (
+        <div ref={sheet} id="bar-menu" className="bar-menu" role="region" aria-label={menu}>
+          <Menu of={menu} extended={extended} onClose={() => setMenu(null)} />
+        </div>
+      )}
       {search && <Search onClose={() => setSearch(false)} />}
     </header>
   );

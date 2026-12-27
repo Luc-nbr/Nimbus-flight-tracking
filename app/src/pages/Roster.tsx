@@ -11,7 +11,7 @@ import { DEFAULT_PARAMS, airlinesAt, generateRoster, legStates, parseAirlines, r
 import { hasTracker } from "../lib/tracker";
 import { fmtClock, fmtDist } from "../lib/units";
 import { RoutesLayer } from "../map/layers";
-import { Panel, PanelStack } from "../shell/Panel";
+import { Page } from "../shell/Page";
 import { Segmented } from "./settings/controls";
 
 const open = (url: string) => (hasTracker ? void openUrl(url) : void window.open(url, "_blank"));
@@ -303,76 +303,73 @@ export function RosterPage() {
       {routes.length > 0 && (airports?.size ?? 0) > 1 && (
         <RoutesLayer key={roster?.createdAt} routes={routes} airports={airports} fit highlight={next ? { from: next.dep, to: next.arr } : null} />
       )}
-      <PanelStack>
-        <Panel
-          place
-          title={roster ? `${roster.params.base}, ${legs.length} flights` : "Your flight roster"}
-          subtitle={roster ? `${formatDuration(totalMin)} block, ${flown} of ${legs.length} flown` : "Generate a schedule of real routes from your base."}
-          width="w-[460px]"
-          className="min-h-0"
-        >
-          <div className="mb-4 flex" role="tablist">
-            {(
-              [
-                ["roster", "Roster"],
-                ["generate", roster ? "New roster" : "Generate"],
-              ] as const
-            ).map(([t, label]) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                disabled={t === "roster" && !roster}
-                className="flex-1 disabled:opacity-40"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+      <Page
+        beside
+        place
+        title={roster ? `${roster.params.base}, ${legs.length} flights` : "Your flight roster"}
+        subtitle={roster ? `${formatDuration(totalMin)} block, ${flown} of ${legs.length} flown` : "Generate a schedule of real routes from your base."}
+      >
+        <div className="mb-4 flex" role="tablist">
+          {(
+            [
+              ["roster", "Roster"],
+              ["generate", roster ? "New roster" : "Generate"],
+            ] as const
+          ).map(([t, label]) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              disabled={t === "roster" && !roster}
+              className="flex-1 disabled:opacity-40"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
-          {tab === "generate" || !roster ? (
-            <Generator key={roster?.createdAt ?? "new"} initial={initial} onDone={() => setTab("roster")} />
-          ) : legs.length === 0 ? (
-            <Empty title="Empty roster">Generate a new one.</Empty>
-          ) : (
-            <div className="space-y-3">
-              {roster.notes.length > 0 && (
-                <ul className="space-y-1 rounded-lg bg-panel-2 px-3 py-2 text-[11px] text-muted">
-                  {roster.notes.map((n) => (
-                    <li key={n}>{n}</li>
+        {tab === "generate" || !roster ? (
+          <Generator key={roster?.createdAt ?? "new"} initial={initial} onDone={() => setTab("roster")} />
+        ) : legs.length === 0 ? (
+          <Empty title="Empty roster">Generate a new one.</Empty>
+        ) : (
+          <div className="space-y-3">
+            {roster.notes.length > 0 && (
+              <ul className="space-y-1 rounded-lg bg-panel-2 px-3 py-2 text-[11px] text-muted">
+                {roster.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+            )}
+            {days.map(([day, dayLegs], i) => (
+              <section key={day}>
+                <div className="mb-1 flex items-baseline justify-between">
+                  <span className="text-body font-medium">
+                    Day {i + 1} <span className="font-normal text-muted">{dayLabel(dayLegs[0].depAt)}</span>
+                  </span>
+                  <span className="tabular text-[11px] text-muted">
+                    {dayLegs.length} {dayLegs.length === 1 ? "flight" : "flights"}, {formatDuration(dayLegs.reduce((s, l) => s + l.minutes, 0))}
+                  </span>
+                </div>
+                <ul className="tile divide-y divide-line overflow-hidden">
+                  {dayLegs.map((l) => (
+                    <LegRow key={l.id} l={l} state={state.get(l.id) ?? "todo"} next={next?.id === l.id} airports={airports} />
                   ))}
                 </ul>
-              )}
-              {days.map(([day, dayLegs], i) => (
-                <section key={day}>
-                  <div className="mb-1 flex items-baseline justify-between">
-                    <span className="text-body font-medium">
-                      Day {i + 1} <span className="font-normal text-muted">{dayLabel(dayLegs[0].depAt)}</span>
-                    </span>
-                    <span className="tabular text-[11px] text-muted">
-                      {dayLegs.length} {dayLegs.length === 1 ? "flight" : "flights"}, {formatDuration(dayLegs.reduce((s, l) => s + l.minutes, 0))}
-                    </span>
-                  </div>
-                  <ul className="tile divide-y divide-line overflow-hidden">
-                    {dayLegs.map((l) => (
-                      <LegRow key={l.id} l={l} state={state.get(l.id) ?? "todo"} next={next?.id === l.id} airports={airports} />
-                    ))}
-                  </ul>
-                </section>
-              ))}
-              <div className="flex justify-between px-1 pb-1 text-[12px]">
-                <button onClick={() => setTab("generate")} className="text-accent hover:underline">
-                  Generate again
-                </button>
-                <button onClick={() => setRoster(null)} className="text-muted hover:text-bad">
-                  Clear roster
-                </button>
-              </div>
+              </section>
+            ))}
+            <div className="flex justify-between px-1 pb-1 text-[12px]">
+              <button onClick={() => setTab("generate")} className="text-accent hover:underline">
+                Generate again
+              </button>
+              <button onClick={() => setRoster(null)} className="text-muted hover:text-bad">
+                Clear roster
+              </button>
             </div>
-          )}
-        </Panel>
-      </PanelStack>
+          </div>
+        )}
+      </Page>
     </>
   );
 }

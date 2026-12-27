@@ -155,6 +155,21 @@ fn saved_after(dir: &Dir, t: i64) {
 }
 
 #[test]
+fn a_free_flight_stays_out_of_the_logbook_until_it_is_started() {
+    let (sim, dir) = (FakeSim::start((52.0, 5.0, 0.0, 0.0, true)), Dir::new());
+    let app = App::open(sim.settings(), &dir.0);
+    app.rt.block_on(app.tracker.hold_recording(true));
+    app.wait("the simulator sends data", |s| s.sample.is_some());
+    // Airborne: by itself this would have started a flight long ago.
+    *sim.place.lock().unwrap() = CRUISE;
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(app.tracker.status().flight.is_none());
+    app.rt.block_on(app.tracker.start_flight()).unwrap();
+    app.wait("the flight starts", flying);
+    app.crash();
+}
+
+#[test]
 fn a_crash_does_not_end_the_flight() {
     let (sim, dir) = (FakeSim::start(CRUISE), Dir::new());
     let app = App::open(sim.settings(), &dir.0);

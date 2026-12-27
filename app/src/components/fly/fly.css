@@ -193,8 +193,38 @@
   padding: 24px 12px 24px 28px;
   overflow-y: auto;
 }
-.fly-fleet button {
+/* Every aircraft has its switch for the Community folder next to it. */
+.fly-fleet li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fly-fleet,
+.fly-types,
+.fly-top {
+  --primary: rgb(28 37 54 / 0.75);
+  --solid: var(--scene-ink);
+  --on-solid: #263144;
+  --hair-strong: rgb(224 231 242 / 0.6);
+}
+.fly-fleet li > small {
+  width: 44px;
+  flex: none;
+  text-align: center;
+  font-size: 13px;
+  color: var(--scene-quiet);
+}
+.fly-fleet .fly-count {
+  margin: 0 0 16px;
+}
+.fly-fleet .is-on > button:first-child {
+  font-weight: 600;
+  color: var(--scene-ink);
+}
+.fly-fleet button:not([role="switch"]) {
   display: block;
+  flex: 1;
+  min-width: 0;
   width: 100%;
   padding: 5px 0;
   text-align: left;
@@ -303,20 +333,40 @@
   align-items: center;
   gap: 10px;
 }
-.fly-types > div {
+.fly-types > div:not(.fly-parts) {
   display: flex;
   border-radius: 8px;
   background: var(--panel);
   padding: 4px;
 }
-.fly-types button {
+.fly-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  min-height: 44px;
+  padding: 6px 16px;
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 14px;
+}
+.fly-parts > span {
+  color: var(--scene-quiet);
+}
+.fly-parts > label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+.fly-types button:not([role="switch"]) {
   padding: 7px 14px;
   border-radius: 5px;
   font-size: 15px;
   font-weight: 500;
   color: var(--scene-quiet);
 }
-.fly-types button:hover {
+.fly-types button:not([role="switch"]):hover {
   color: var(--scene-ink);
 }
 .fly-types button[aria-pressed="true"] {
@@ -350,11 +400,19 @@
   background: rgb(38 49 68 / 0.78);
   color: var(--scene-ink);
 }
-.fly-own {
+.fly-top {
   position: absolute;
   z-index: 2;
   top: 20px;
   right: 80px;
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+.fly-own {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   height: 44px;
   padding: 0 16px;
   border-radius: 8px;
@@ -452,7 +510,22 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.fly-paint > span:last-child {
+.fly-paint {
+  position: relative;
+}
+.fly-paint > em {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: #263144;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--scene-quiet);
+}
+.fly-paint > span:nth-child(3) {
   min-height: 17px;
   font-size: 12px;
   font-weight: 400;
@@ -554,6 +627,24 @@
   color: var(--scene-ink);
   padding: 9px 12px;
   font-size: 14px;
+}
+
+.fly-airport .fly-source {
+  order: 1;
+  flex: none;
+  margin: 0;
+  padding: 10px 0 16px;
+  max-width: 330px;
+  font-size: 12px;
+}
+.fly-source button,
+.fly-again {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fly-again {
+  margin-left: 6px;
+  color: var(--scene-ink);
 }
 
 /* The table of gates: a row for each pier, its numbers next to it. */
@@ -1021,6 +1112,10 @@ button.fly-box:hover {
   background: #e3e7ee;
   color: #4d5462;
 }
+/* The simple view has no box for the add-ons. */
+.fly-strip.is-choice:not(:has(> :nth-child(7))) {
+  grid-template-columns: 1.3fr 1.3fr 1.1fr 0.9fr 1fr 220px;
+}
 .fly-strip.is-steps {
   grid-template-columns: repeat(4, 1fr) 250px;
 }
@@ -1084,6 +1179,9 @@ button.fly-box:hover {
   }
   .fly-strip {
     grid-template-columns: 1.15fr 1.15fr 1fr 0.9fr 1fr 0.9fr 160px;
+  }
+  .fly-strip.is-choice:not(:has(> :nth-child(7))) {
+    grid-template-columns: 1.15fr 1.15fr 1fr 0.9fr 1fr 160px;
   }
   .fly-strip.is-steps {
     grid-template-columns: repeat(4, 1fr) 190px;

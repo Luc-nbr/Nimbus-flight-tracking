@@ -17,6 +17,20 @@ export function AppearancePane() {
 
   return (
     <div className="space-y-6">
+      <Group title="View" description="Simple has only what you need for a flight. Extended has every function in sight.">
+        <Row label="How much to show">
+          <Segmented
+            label="View"
+            value={p.view}
+            onChange={(v) => setPref("view", v)}
+            options={[
+              ["simple", "Simple"],
+              ["extended", "Extended"],
+            ]}
+          />
+        </Row>
+      </Group>
+
       <Group title="Theme" description="Light or dark surfaces. With “System” Kronos Flight follows your computer's setting.">
         <Row label="Appearance">
           <Segmented
@@ -73,7 +87,7 @@ export function AppearancePane() {
         </div>
       </Group>
 
-      <Group title="Second accent" description="Planned routes on the map, links and outline buttons, and coloured text in the light theme.">
+      <Group advanced title="Second accent" description="Planned routes on the map, links and outline buttons, and coloured text in the light theme.">
         <div className="flex flex-wrap items-center gap-2 py-3">
           {ACCENT2_PRESETS.map((c) => (
             <button
@@ -99,7 +113,7 @@ export function AppearancePane() {
         </div>
       </Group>
 
-      <Group title="Your aircraft" description="The colour of your own aircraft on the map and in the 3D view.">
+      <Group advanced title="Your aircraft" description="The colour of your own aircraft on the map and in the 3D view.">
         <div className="flex flex-wrap items-center gap-2 py-3">
           {PLANE_PRESETS.map((c) => (
             <button
@@ -124,6 +138,7 @@ export function AppearancePane() {
       </Group>
 
       <Group
+        advanced
         title="Flight path colours"
         description="The colour of your flown path at each altitude: the live line behind your aircraft, recorded flights and the 3D view. Colours blend between the altitudes you set."
       >

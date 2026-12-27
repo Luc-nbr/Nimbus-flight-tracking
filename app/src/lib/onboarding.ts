@@ -8,8 +8,8 @@ import { hasTracker } from "./tracker";
  */
 const KEY = "kronos.onboarded";
 /** The steps that came later, and since which version. */
-const SINCE: Record<string, number> = { scenery: 2, motion: 3 };
-const VERSION = 3;
+const SINCE: Record<string, number> = { scenery: 2, motion: 3, view: 4 };
+const VERSION = 4;
 
 /** Closed, every step, or only what is new since the pilot did the wizard. */
 export type WelcomeMode = "closed" | "full" | "new";

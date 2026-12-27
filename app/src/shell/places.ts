@@ -1,14 +1,27 @@
 import { hasTracker } from "../lib/tracker";
 
+/** Something in a menu of the title bar: a page, or straight to one thing on it. */
+export interface MenuItem {
+  to: string;
+  label: string;
+  hint?: string;
+  /** Only in the extended view. */
+  extended?: boolean;
+}
+
 /**
  * Where everything is: five places, each with at most a few screens. The title
- * bar names the places, the heading of a screen names the others beside it
- * (Panel `place`), and the search finds all of them, settings too.
+ * bar has a menu for every place, the heading of a screen names the others
+ * beside it (`place` of Page and Panel), and the search finds all of them,
+ * settings too.
  */
 export interface Place {
   label: string;
   /** Its screens; the first one opens. */
   screens: { to: string; label: string }[];
+  /** Its pages in the menu, and what you can go straight to in the extended view. */
+  pages: MenuItem[];
+  direct: MenuItem[];
   /** Other addresses that belong here. */
   also?: RegExp;
   desktop?: boolean;
@@ -27,6 +40,18 @@ const ALL: Place[] = [
           { to: "/plan", label: "Plan" },
           { to: "/roster", label: "Roster" },
         ],
+    pages: [
+      { to: "/", label: "Your flight", hint: hasTracker ? "Start a flight, or follow the one you are in" : "Follow your flight on the map" },
+      ...(hasTracker ? [{ to: "/fly?free", label: "Free flight", hint: "Aircraft and gate, no flight plan" }] : []),
+      { to: "/plan", label: "Plan a flight", hint: "With SimBrief or by hand" },
+      { to: "/roster", label: "Roster", hint: "A schedule of real routes from your base" },
+    ],
+    direct: [
+      ...(hasTracker ? [{ to: "/?plan", label: "Fetch my SimBrief plan" }] : []),
+      { to: "/plan?by=hand", label: "Plan by hand" },
+      { to: "/settings/simulator", label: "Simulator connection" },
+      { to: "/settings/printer", label: "Print flight papers" },
+    ],
     also: /^\/(plan|fly)$/,
   },
   {
@@ -34,6 +59,16 @@ const ALL: Place[] = [
     screens: [
       { to: "/flights", label: "Logbook" },
       { to: "/stats", label: "Statistics" },
+    ],
+    pages: [
+      { to: "/flights", label: "Flights", hint: "Every flight you recorded" },
+      { to: "/stats", label: "Statistics", hint: "Hours, records, airports and landings" },
+    ],
+    direct: [
+      { to: "/flights?sort=landing", label: "Best landings" },
+      { to: "/flights?sort=distance", label: "Longest flights" },
+      { to: "/flights?show=aborted", label: "Aborted flights" },
+      { to: "/settings/data", label: "Import from Volanta" },
     ],
     also: /^\/flights\//,
   },
@@ -43,14 +78,48 @@ const ALL: Place[] = [
       { to: "/addons", label: "Add-ons" },
       { to: "/scenery", label: "Sceneries" },
     ],
+    pages: [
+      { to: "/addons", label: "Aircraft and add-ons", hint: "Switch them on and off in MSFS" },
+      { to: "/scenery", label: "Sceneries", hint: "Your airports, in gold on the map" },
+      { to: "/addons?show=presets", label: "Presets", hint: "Sets of add-ons, on in one click" },
+    ],
+    direct: [
+      { to: "/addons?show=livery", label: "Liveries" },
+      { to: "/addons?show=check", label: "What needs a look" },
+      { to: "/settings/scenery", label: "Add-on folders" },
+    ],
     desktop: true,
   },
-  { label: "Cabin", screens: [{ to: "/cabin", label: "Cabin" }], desktop: true },
+  {
+    label: "Cabin",
+    screens: [{ to: "/cabin", label: "Cabin" }],
+    pages: [
+      { to: "/cabin", label: "Announcements", hint: "They play by themselves during your flight" },
+      { to: "/cabin?tab=music", label: "Boarding music", hint: "Through the speakers of the cabin" },
+      { to: "/cabin?tab=library", label: "Your sounds", hint: "Add, name and try them" },
+    ],
+    direct: [
+      { to: "/cabin?tab=record", label: "Record an announcement" },
+      { to: "/cabin?tab=studio", label: "Cut and mix audio" },
+      { to: "/cabin?tab=shared", label: "Sounds from other pilots" },
+      { to: "/cabin?tab=sound", label: "Speakers, joystick, sound" },
+    ],
+    desktop: true,
+  },
   {
     label: "Community",
     screens: [
       { to: "/community", label: "Community" },
       { to: "/teams", label: "Teams" },
+    ],
+    pages: [
+      { to: "/community", label: "Flights of others", hint: "Pilots you know, or everyone" },
+      { to: "/community?tab=landings", label: "Best landings", hint: "The softest of the last 30 days" },
+      { to: "/teams", label: "Teams", hint: "Fly together, with a leaderboard" },
+    ],
+    direct: [
+      { to: "/community?tab=friends", label: "Friends" },
+      { to: "/community?tab=pilots", label: "Find a pilot" },
     ],
     also: /^\/(teams|pilots)\//,
   },
@@ -58,11 +127,21 @@ const ALL: Place[] = [
 
 export const PLACES = ALL.filter((p) => hasTracker || !p.desktop);
 
+/** The menu behind the gear. */
+export const SETTINGS: MenuItem[] = [
+  { to: "/settings/account", label: "Account", hint: "Profile and SimBrief" },
+  { to: "/settings/appearance", label: "Display", hint: "Colours, motion, units" },
+  { to: "/settings/simulator", label: "Simulator", hint: "Connection and folders" },
+  { to: "/settings/printer", label: "Printer", hint: "Papers and Stream Deck" },
+  { to: "/settings/about", label: "App and data", hint: "Updates and import" },
+];
+
 export const placeOf = (path: string) => PLACES.find((p) => p.screens.some((s) => s.to === path) || p.also?.test(path));
 
 /** Every screen by name, with the words a pilot may look for. */
 export const SCREENS: { to: string; title: string; where: string; words: string }[] = [
   { to: "/", title: "Fly", where: "Your next or current flight", words: "home map start active live satellite vatsim ivao traffic layers" },
+  ...(hasTracker ? [{ to: "/fly?free", title: "Free flight", where: "Aircraft and gate, no flight plan", words: "launcher start msfs without plan" }] : []),
   { to: "/plan", title: "Plan a flight", where: "Fly", words: "simbrief route manual dispatch" },
   { to: "/roster", title: "Roster", where: "Fly", words: "schedule career" },
   { to: "/flights", title: "Logbook", where: "Your flights", words: "history flights" },
@@ -79,7 +158,7 @@ export const SCREENS: { to: string; title: string; where: string; words: string 
   { to: "/settings/account", title: "Account", where: "Settings", words: "profile email password name" },
   { to: "/settings/connections", title: "SimBrief and networks", where: "Settings", words: "vatsim ivao navigraph connections" },
   { to: "/settings/preferences", title: "Units and time", where: "Settings", words: "feet metres utc local privacy tray windows preferences" },
-  { to: "/settings/appearance", title: "Appearance", where: "Settings", words: "theme dark light colour accent animations motion" },
+  { to: "/settings/appearance", title: "Appearance", where: "Settings", words: "theme dark light colour accent animations motion simple extended view mode" },
   { to: "/settings/simulator", title: "Simulator", where: "Settings", words: "msfs x-plane connection screenshots start" },
   { to: "/settings/scenery", title: "Add-on folders", where: "Settings", words: "scenery folders library website" },
   { to: "/settings/printer", title: "Printer and Stream Deck", where: "Settings", words: "papers print" },

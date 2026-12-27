@@ -9,7 +9,7 @@ export interface Place {
 }
 
 // The colours of the apron scene (styles.css, .fly): a canvas cannot read them cheaply on every frame.
-const C = { field: "#35425a", road: "#445370", taxi: "#5d6e8c", lead: "#7285a5", runway: "#1c2434", white: "#f4f6fa", stand: "#c3cee2", name: "#a9b7cf", chosen: "#d9f064", ink: "#161616" };
+const C = { field: "#35425a", apron: "#3e4c67", terminal: "#8291ab", road: "#445370", taxi: "#5d6e8c", lead: "#7285a5", runway: "#1c2434", white: "#f4f6fa", stand: "#c3cee2", name: "#a9b7cf", chosen: "#d9f064", ink: "#161616" };
 
 interface End {
   name: string;
@@ -65,6 +65,16 @@ export function GroundPlan({ ground, stands, value, point, look, onChange, onPoi
     for (const [x1, y1, x2, y2] of ground.taxiways) (lines.moveTo(x1, y1), lines.lineTo(x2, y2));
     const roads = new Path2D();
     for (const [x1, y1, x2, y2] of ground.roads) (roads.moveTo(x1, y1), roads.lineTo(x2, y2));
+
+    const shapes = (list: [number, number][][] | undefined) => {
+      const p = new Path2D();
+      for (const edge of list ?? []) {
+        edge.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
+        p.closePath();
+      }
+      return p;
+    };
+    const [aprons, terminals] = [shapes(ground.aprons), shapes(ground.terminals)];
 
     let [w, h] = [0, 0];
     const xs = [...stands.map((s) => s.x), ...ends.map((e) => e.x)];
@@ -128,6 +138,8 @@ export function GroundPlan({ ground, stands, value, point, look, onChange, onPoi
       ctx.setTransform(dpr * s, 0, 0, -dpr * s, dpr * (w / 2 - x * s), dpr * (h / 2 + y * s));
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
+      ctx.fillStyle = C.apron;
+      ctx.fill(aprons, "evenodd");
       ctx.strokeStyle = C.road;
       ctx.lineWidth = Math.max(6, 0.7 / s);
       ctx.stroke(roads);
@@ -141,6 +153,8 @@ export function GroundPlan({ ground, stands, value, point, look, onChange, onPoi
         ctx.lineWidth = Math.max(0.6, 1 / s);
         ctx.stroke(lines);
       }
+      ctx.fillStyle = C.terminal;
+      ctx.fill(terminals);
       ctx.lineCap = "butt";
       for (const r of ground.runways) {
         ctx.save();

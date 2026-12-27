@@ -4,7 +4,8 @@ import { GoldMark, SceneryRow, ScenerySummary } from "../components/Scenery";
 import { Empty, inputClass } from "../components/ui";
 import { sceneryTitle, useScenery, type AirportScenery } from "../lib/scenery";
 import { GoldAirportsLayer } from "../map/AirportsLayer";
-import { Panel, PanelStack } from "../shell/Panel";
+import { Loading } from "../components/Loading";
+import { Page } from "../shell/Page";
 
 type Filter = "all" | "active" | "library";
 const FILTERS: [Filter, string][] = [
@@ -48,69 +49,67 @@ export function SceneryPage() {
   return (
     <>
       <GoldAirportsLayer always />
-      <PanelStack>
-        <Panel
-          place
-          title="Sceneries"
-          width="w-[430px]"
-          className="min-h-0"
-          actions={
-            <Link to="/settings/scenery" className="rounded-full bg-panel-2 px-3 py-1.5 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
-              Folders
-            </Link>
-          }
-        >
-          <ScenerySummary />
-          {(s.airports.size > 0 || s.other.length > 0) && (
-            <div className="mt-3 space-y-2">
-              <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Airport, city, country or maker" aria-label="Search your sceneries" className={inputClass} />
-              <div role="tablist" aria-label="Which sceneries" className="flex gap-1 bg-panel-2 p-1">
-                {FILTERS.map(([id, label]) => (
-                  <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className="flex-1 px-2 py-1 text-muted hover:text-text">
-                    {label}
-                  </button>
-                ))}
-              </div>
+      <Page
+        beside
+        place
+        title="Sceneries"
+        actions={
+          <Link to="/settings/scenery" className="rounded-full bg-panel-2 px-3 py-1.5 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+            Folders
+          </Link>
+        }
+      >
+        <ScenerySummary />
+        {(s.airports.size > 0 || s.other.length > 0) && (
+          <div className="mt-3 space-y-2">
+            <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Airport, city, country or maker" aria-label="Search your sceneries" className={inputClass} />
+            <div role="tablist" aria-label="Which sceneries" className="flex gap-1 bg-panel-2 p-1">
+              {FILTERS.map(([id, label]) => (
+                <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className="flex-1 whitespace-nowrap px-2 py-1 text-muted hover:text-text">
+                  {label}
+                </button>
+              ))}
             </div>
-          )}
-          {countries.map(([country, list]) => (
-            <section key={country} className="mt-4">
-              <h3 className="label mb-1.5">{country}</h3>
-              <ul className="space-y-2">
-                {list.map((a) => (
-                  <li key={a.airport.ident} className="tile px-3.5 py-2.5">
-                    <Link to={`/airports/${a.airport.ident}`} className="flex items-center gap-2.5 hover:text-accent">
-                      <GoldMark active={a.active} />
-                      <span className="min-w-0 flex-1 truncate text-body font-medium">{a.airport.municipality || a.airport.name}</span>
-                      <span className="tabular text-[12px] text-muted">{[a.airport.ident, a.airport.iata_code].filter(Boolean).join(" / ")}</span>
-                    </Link>
-                    <ul className="mt-1 divide-y divide-hair">
-                      {a.sceneries.map((p) => (
-                        <SceneryRow key={p.path} p={p} />
-                      ))}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          {other.length > 0 && (
-            <section className="mt-4">
-              <h3 className="label mb-1.5">Other sceneries, without an airport</h3>
-              <ul className="tile divide-y divide-hair px-3.5">
-                {other.map((p) => (
-                  <SceneryRow key={p.path} p={p} />
-                ))}
-              </ul>
-            </section>
-          )}
-          {s.ready && !s.scanning && !countries.length && !other.length && (
-            <Empty title={q || filter !== "all" ? "Nothing matches" : "No sceneries found"}>
-              {q || filter !== "all" ? "Try another word, or show all your sceneries." : "Choose the folders Kronos Flight looks in under Folders."}
-            </Empty>
-          )}
-        </Panel>
-      </PanelStack>
+          </div>
+        )}
+        {countries.map(([country, list]) => (
+          <section key={country} className="mt-4">
+            <h3 className="label mb-1.5">{country}</h3>
+            <ul className="space-y-2">
+              {list.map((a) => (
+                <li key={a.airport.ident} className="tile px-3.5 py-2.5">
+                  <Link to={`/airports/${a.airport.ident}`} className="flex items-center gap-2.5 hover:text-accent">
+                    <GoldMark active={a.active} />
+                    <span className="min-w-0 flex-1 truncate text-body font-medium">{a.airport.municipality || a.airport.name}</span>
+                    <span className="tabular text-[12px] text-muted">{[a.airport.ident, a.airport.iata_code].filter(Boolean).join(" / ")}</span>
+                  </Link>
+                  <ul className="mt-1 divide-y divide-hair">
+                    {a.sceneries.map((p) => (
+                      <SceneryRow key={p.path} p={p} />
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        {other.length > 0 && (
+          <section className="mt-4">
+            <h3 className="label mb-1.5">Other sceneries, without an airport</h3>
+            <ul className="tile divide-y divide-hair px-3.5">
+              {other.map((p) => (
+                <SceneryRow key={p.path} p={p} />
+              ))}
+            </ul>
+          </section>
+        )}
+        {(!s.ready || s.scanning) && !countries.length && !other.length && <Loading what="Looking for your sceneries" />}
+        {s.ready && !s.scanning && !countries.length && !other.length && (
+          <Empty title={q || filter !== "all" ? "Nothing matches" : "No sceneries found"}>
+            {q || filter !== "all" ? "Try another word, or show all your sceneries." : "Choose the folders Kronos Flight looks in under Folders."}
+          </Empty>
+        )}
+      </Page>
     </>
   );
 }

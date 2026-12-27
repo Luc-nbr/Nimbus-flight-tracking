@@ -13,10 +13,11 @@ import { Logo } from "./Logo";
 import { SceneryFolders, ScenerySite, ScenerySummary } from "./Scenery";
 import { Button, inputClass } from "./ui";
 
-type StepId = "welcome" | "sim" | "scenery" | "simbrief" | "screenshots" | "units" | "look" | "motion" | "done";
+type StepId = "welcome" | "view" | "sim" | "scenery" | "simbrief" | "screenshots" | "units" | "look" | "motion" | "done";
 
 const ALL: { id: StepId; title: string }[] = [
   { id: "welcome", title: "Welcome" },
+  { id: "view", title: "View" },
   ...(hasTracker ? [{ id: "sim" as const, title: "Simulator" }, { id: "scenery" as const, title: "Sceneries" }] : []),
   { id: "simbrief", title: "SimBrief" },
   ...(hasTracker ? [{ id: "screenshots" as const, title: "Screenshots" }] : []),
@@ -27,7 +28,7 @@ const ALL: { id: StepId; title: string }[] = [
 ];
 
 /**
- * First-run setup: simulator, sceneries, SimBrief, screenshot folders, units,
+ * First-run setup: how much to see, simulator, sceneries, SimBrief, screenshot folders, units,
  * time, theme and animations (only the new step for pilots who did it before). Every step
  * saves straight away and can be skipped; everything is also in Settings.
  */
@@ -88,6 +89,7 @@ export function WelcomeWizard() {
 
         <div key={step.id} className={`scroll-thin min-h-[360px] flex-1 overflow-y-auto px-6 pb-2 pt-5 ${dir === "next" ? "step-next" : "step-back"}`}>
           {step.id === "welcome" && <Welcome name={profile.display_name || profile.username} />}
+          {step.id === "view" && <ViewStep />}
           {step.id === "sim" && <SimStep />}
           {step.id === "scenery" && <SceneryStep />}
           {step.id === "simbrief" && <SimBriefStep setBeforeNext={setBeforeNext} />}
@@ -100,7 +102,7 @@ export function WelcomeWizard() {
 
         <footer className="flex items-center gap-2 border-t border-hair px-6 py-4">
           <span className="text-[12px] text-muted">
-            {steps.length === 1 ? `Later in Settings, under ${step.id === "motion" ? "Display" : "Simulator"}` : `${i + 1} of ${steps.length}, ${step.title}`}
+            {steps.length === 1 ? `Later in Settings, under ${step.id === "scenery" ? "Simulator" : "Display"}` : `${i + 1} of ${steps.length}, ${step.title}`}
           </span>
           <div className="ml-auto flex gap-2">
             {i > 0 && (!last || mode === "new") && (
@@ -169,6 +171,33 @@ function Welcome({ name }: { name: string }) {
       </p>
       <p className="mt-3 text-[12px] text-muted">Every step is optional and can be changed later in Settings.</p>
     </div>
+  );
+}
+
+/** The title bar and a page, as much on it as the view has. */
+const Sketch = ({ rows, bar }: { rows: number[]; bar: number }) => (
+  <svg viewBox="0 0 88 56" width="88" height="56" className="shrink-0" aria-hidden>
+    <rect width="88" height="56" rx="6" fill="var(--hair)" />
+    <rect width="88" height="9" rx="3" fill="var(--foreground)" opacity="0.8" />
+    {Array.from({ length: bar }, (_, i) => (
+      <rect key={i} x={7 + i * 13} y="3.5" width="9" height="2" rx="1" fill="var(--card)" />
+    ))}
+    {rows.flatMap((n, y) =>
+      Array.from({ length: n }, (_, i) => <rect key={`${y} ${i}`} x={7 + (i * 74) / n} y={15 + (y * 38) / rows.length} width={74 / n - 4} height={38 / rows.length - 4} rx="1.5" fill={y === 0 && i === 0 ? "var(--accent)" : "var(--foreground)"} opacity={y === 0 && i === 0 ? 1 : 0.22} />),
+    )}
+  </svg>
+);
+
+function ViewStep() {
+  const { view } = usePrefs();
+  return (
+    <>
+      <Heading title="How much do you want to see?">You can switch at any time, behind the gear at the top.</Heading>
+      <div className="space-y-2" role="radiogroup" aria-label="View">
+        <Choice selected={view === "simple"} onClick={() => setPref("view", "simple")} title="Simple" hint="Only what you need for a flight, as easy as it gets. Kronos Flight chooses the details for you." aside={<Sketch bar={3} rows={[1, 2]} />} />
+        <Choice selected={view === "extended"} onClick={() => setPref("view", "extended")} title="Extended" hint="Every function in sight: a logbook you can sort by column, more statistics, direct links in the menus and all settings." aside={<Sketch bar={5} rows={[3, 4, 4, 4]} />} />
+      </div>
+    </>
   );
 }
 
@@ -455,6 +484,7 @@ function Done() {
     ...(hasTracker && s ? ([["Screenshots", s.screenshotDetection ? "Offered after flights" : "Off"]] as [string, string][]) : []),
     ["Units", `${fmtAlt(37000)}, ${fmtSpeed(452)}, ${fmtDist(790)}`],
     ["Times", p.time === "utc" ? "UTC (Zulu)" : "Local time"],
+    ["View", p.view === "simple" ? "Simple" : "Extended"],
     ["Theme", { dark: "Dark", light: "Light", system: "Follows Windows" }[p.theme]],
     ["Animations", p.reduceMotion ? "Off" : "On"],
   ];

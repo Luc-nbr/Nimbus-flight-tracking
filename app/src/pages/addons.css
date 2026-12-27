@@ -1,0 +1,176 @@
+/* The add-ons: what there is at the left, what is in it beside that. */
+.addons {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 20px clamp(28px, 4vw, 72px);
+  align-items: start;
+}
+.addons > nav {
+  position: sticky;
+  top: 16px;
+}
+.addons > nav a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-inline: -14px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  color: var(--muted-foreground);
+}
+.addons > nav a:hover {
+  color: var(--foreground);
+}
+.addons > nav a[aria-current] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+.addons > nav a span:last-child {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.addons > nav a.is-warn span:last-child {
+  color: var(--warn, var(--destructive));
+}
+.addons > nav a.is-warn[aria-current] span:last-child {
+  color: inherit;
+}
+.addons-find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-bottom: 22px;
+}
+.addons-find input {
+  flex: 1 1 220px;
+  max-width: 380px;
+}
+.addons h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.addons h3 span {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted-foreground);
+}
+.addons section + section {
+  margin-top: 36px;
+}
+.addon-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  column-gap: 52px;
+}
+.addon-rows > li {
+  border-top: 1px solid var(--hair);
+}
+
+/* The fleet, each aircraft on its own piece of ground. An aircraft MSFS does not have stands in the dark. */
+.hangar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
+  gap: 26px 44px;
+}
+.hangar-plane {
+  min-width: 0;
+}
+.hangar-pic {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: 2.5;
+  border-bottom: 2px solid var(--foreground);
+  text-align: left;
+  transition: opacity 240ms ease, filter 240ms ease;
+}
+.hangar-pic img {
+  position: absolute;
+  bottom: 0;
+  max-width: none;
+}
+.hangar-pic img.is-photo {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hangar-pic > span {
+  position: absolute;
+  bottom: 8px;
+  left: 0;
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  opacity: 0.18;
+}
+.hangar-plane.is-off .hangar-pic {
+  border-color: var(--hair-strong);
+}
+.hangar-plane.is-off .hangar-pic > * {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+.hangar-plane.is-off .hangar-pic:hover > * {
+  opacity: 0.85;
+}
+.hangar-about {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+}
+.hangar-about button:first-child {
+  min-width: 0;
+  text-align: left;
+}
+.hangar-about b {
+  display: block;
+  overflow: hidden;
+  font-size: 15.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hangar-about small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+/* What it is made of, under its row. */
+.hangar-parts {
+  grid-column: 1 / -1;
+  padding: 18px 22px 10px;
+  border-radius: 14px;
+  background: var(--muted);
+}
+@media (width < 60rem) {
+  .addons {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .addons > nav {
+    position: static;
+    overflow-x: auto;
+  }
+  .addons > nav ul {
+    display: flex;
+    gap: 4px;
+  }
+  .addons > nav a {
+    margin: 0;
+    white-space: nowrap;
+  }
+}

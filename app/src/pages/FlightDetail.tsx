@@ -10,8 +10,10 @@ import { scheduleStatus, toMs } from "../lib/schedule";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { AirlineMark, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
-import { BackIcon, FollowIcon, ShareIcon, UserIcon } from "../components/icons";
-import { Button, Empty, LandingRate, Spinner, inputClass } from "../components/ui";
+import { FollowIcon, ShareIcon, UserIcon } from "../components/icons";
+import { Loading } from "../components/Loading";
+import { useExtended } from "../lib/prefs";
+import { Button, Empty, LandingRate, inputClass } from "../components/ui";
 import { askConfirm, showText } from "../components/ConfirmDialog";
 import { useAuth } from "../lib/auth";
 import {
@@ -33,7 +35,7 @@ import type { FlightEvent, FlightWithPilot, Position } from "../lib/types";
 import { MediaGallery } from "../components/MediaGallery";
 import { useFlightMedia } from "../lib/media";
 import { MediaLayer, TrackLayer } from "../map/layers";
-import { Panel, PanelStack } from "../shell/Panel";
+import { Page } from "../shell/Page";
 import { altValue, fmtAlt, fmtDist, fmtSpeed, fmtVs, fmtWeight, speedValue } from "../lib/units";
 
 const EVENT_LABEL: Record<string, string> = {
@@ -105,7 +107,7 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
   const markers = events.filter((e) => ["takeoff", "touchdown", "go_around", "bounce"].includes(e.type));
 
   return (
-    <div className="pointer-events-auto absolute bottom-4 left-[412px] right-14 z-10 max-md:hidden rounded-2xl border border-edge bg-panel p-3">
+    <div className="pointer-events-auto absolute bottom-4 left-[calc(var(--beside)+16px)] right-14 z-10 max-md:hidden rounded-2xl border border-edge bg-panel p-3">
       <div className="flex flex-wrap items-center gap-3">
         <Button
           onClick={() => {
@@ -243,6 +245,8 @@ export function FlightDetail() {
   const [openMedia, setOpenMedia] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [tabPick, setTabPick] = useState<FlightTab>("overview");
+  const extended = useExtended();
+  const navigate = useNavigate();
   const { data: media = [] } = useFlightMedia(id);
   // A photo opened from the map shows on the Photos tab; another flight starts on Overview.
   useEffect(() => {
@@ -260,20 +264,16 @@ export function FlightDetail() {
 
   if (isLoading) {
     return (
-      <PanelStack>
-        <Panel title="Flight">
-          <Spinner />
-        </Panel>
-      </PanelStack>
+      <Page beside title="Flight">
+        <Loading what="Getting the flight" />
+      </Page>
     );
   }
   if (error || !flight) {
     return (
-      <PanelStack>
-        <Panel title="Flight not found">
-          <Empty title="This flight does not exist or is private." />
-        </Panel>
-      </PanelStack>
+      <Page beside title="Flight not found">
+        <Empty title="This flight does not exist or is private." />
+      </Page>
     );
   }
 
@@ -334,6 +334,8 @@ export function FlightDetail() {
   ).filter(Boolean) as [FlightTab, string][];
   const tab: FlightTab = tabs.some(([t]) => t === tabPick) ? tabPick : "overview";
   const setTab = setTabPick;
+  // The extended view shows every part below the other.
+  const on = (t: FlightTab) => extended || tab === t;
 
   const hhmm = (iso: string | null | undefined) => (iso ? formatTimeUtc(iso).slice(0, 5) : "--:--");
   const eta = remainingMin != null ? new Date(Date.now() + remainingMin * 60_000).toISOString() : null;
@@ -349,218 +351,209 @@ export function FlightDetail() {
     <>
       <TrackLayer positions={positions} planned={f.planned_path} cursor={cursor} chase={chase} own={mine} />
       <MediaLayer media={media} onOpen={setOpenMedia} />
-      <PanelStack>
-        <Panel
-          title={
-            <span className="flex items-center gap-2.5">
-              <AirlineMark code={airlineCode(f.callsign, f.flight_number)} size={26} />
-              <span className="truncate">{number}</span>
-            </span>
-          }
-          titleClassName="text-highlight"
-          hero={banner ? <BannerHero banner={banner} onOpen={() => setOpenMedia(f.banner_media_id ?? null)} /> : undefined}
-          subtitle={[registration, f.aircraft_icao || f.aircraft_title, f.pilot ? pilotName(f.pilot) : null].filter(Boolean).join(", ")}
-          actions={
-            <Link to={mine ? "/flights" : "/"} className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-panel-3 hover:text-text" title="Back">
-              <BackIcon width={16} height={16} />
-            </Link>
-          }
-          className="min-h-0"
-        >
-          <div className="space-y-4">
-            {/* Route: both airports, the line between them, flown and remaining */}
-            <div className="pt-1">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className={`code route-from text-[40px] ${f.departure_icao ? "text-text" : "text-muted"}`}>{shortCode(f.departure_icao, airports) ?? "····"}</span>
-                <span className={`code route-to text-[40px] ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
+      <Page
+        beside
+        title={
+          <span className="flex items-center gap-2.5">
+            <AirlineMark code={airlineCode(f.callsign, f.flight_number)} size={26} />
+            <span className="truncate">{number}</span>
+          </span>
+        }
+        titleClassName="text-highlight"
+        hero={banner ? <BannerHero banner={banner} onOpen={() => setOpenMedia(f.banner_media_id ?? null)} /> : undefined}
+        subtitle={[registration, f.aircraft_icao || f.aircraft_title, f.pilot ? pilotName(f.pilot) : null].filter(Boolean).join(", ")}
+        onClose={() => navigate(mine ? "/flights" : "/")}
+      >
+        <div className="space-y-4">
+          {/* Route: both airports, the line between them, flown and remaining */}
+          <div className="pt-1">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className={`code route-from text-[40px] ${f.departure_icao ? "text-text" : "text-muted"}`}>{shortCode(f.departure_icao, airports) ?? "····"}</span>
+              <span className={`code route-to text-[40px] ${arrIdent ? "text-text" : "text-muted"}`}>{shortCode(arrIdent, airports) ?? "····"}</span>
+            </div>
+            <div className="mt-1.5 flex justify-between gap-3 text-[12px] text-muted">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Flag code={countryOf(f.departure_icao, airports)} />
+                <span className="truncate">{cityOf(f.departure_icao, airports) || f.departure_icao}</span>
+              </span>
+              <span className="flex min-w-0 items-center justify-end gap-1.5">
+                <span className="truncate">{cityOf(arrIdent, airports) || arrIdent}</span>
+                <Flag code={countryOf(arrIdent, airports)} />
+              </span>
+            </div>
+            <div>
+              <div className="mt-3">
+              <FlightStatusBar
+                phase={f.phase}
+                status={f.status}
+                schedule={schedule}
+                progress={flightProgress(f)}
+                flownNm={f.distance_nm}
+                totalNm={f.planned_distance_nm ?? (f.status === "completed" ? f.distance_nm : null)}
+                tocNm={f.planned_toc_nm}
+                todNm={f.planned_tod_nm}
+                cruiseFt={f.planned_cruise_ft ?? (f.status === "active" ? null : f.max_altitude_ft)}
+                groundSpeedKt={f.ground_speed_kt}
+              />
               </div>
-              <div className="mt-1.5 flex justify-between gap-3 text-[12px] text-muted">
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <Flag code={countryOf(f.departure_icao, airports)} />
-                  <span className="truncate">{cityOf(f.departure_icao, airports) || f.departure_icao}</span>
-                </span>
-                <span className="flex min-w-0 items-center justify-end gap-1.5">
-                  <span className="truncate">{cityOf(arrIdent, airports) || arrIdent}</span>
-                  <Flag code={countryOf(arrIdent, airports)} />
-                </span>
-              </div>
-              <div>
-                <div className="mt-3">
-                <FlightStatusBar
-                  phase={f.phase}
-                  status={f.status}
-                  schedule={schedule}
-                  progress={flightProgress(f)}
-                  flownNm={f.distance_nm}
-                  totalNm={f.planned_distance_nm ?? (f.status === "completed" ? f.distance_nm : null)}
-                  tocNm={f.planned_toc_nm}
-                  todNm={f.planned_tod_nm}
-                  cruiseFt={f.planned_cruise_ft ?? (f.status === "active" ? null : f.max_altitude_ft)}
-                  groundSpeedKt={f.ground_speed_kt}
-                />
-                </div>
-              </div>
-              <div className="tabular mt-3 flex justify-between gap-3 border-t border-hair pt-3 text-[13px] text-muted">
+            </div>
+            <div className="tabular mt-3 flex justify-between gap-3 border-t border-hair pt-3 text-[13px] text-muted">
+              <span>
+                {fmtDist(f.distance_nm)}, {formatDuration(flightMinutes(f))}
+              </span>
+              {live && remainingNm != null ? (
                 <span>
-                  {fmtDist(f.distance_nm)}, {formatDuration(flightMinutes(f))}
+                  {fmtDist(remainingNm)}{remainingMin != null ? `, ${formatDuration(remainingMin)}` : ""} to go
                 </span>
-                {live && remainingNm != null ? (
-                  <span>
-                    {fmtDist(remainingNm)}{remainingMin != null ? `, ${formatDuration(remainingMin)}` : ""} to go
-                  </span>
-                ) : null}
-              </div>
+              ) : null}
             </div>
+          </div>
 
-            {/* Actions */}
-            <div className="cells grid-cols-3 text-body">
-              <button
-                onClick={() => setChase((c) => !c)}
-                disabled={positions.length < 2}
-                aria-pressed={chase}
-                className={`flex items-center justify-center gap-2 py-2.5 hover:text-text disabled:opacity-40 ${chase ? "text-accent" : "text-muted"}`}
-              >
-                <FollowIcon width={17} height={17} />
-                Follow
-              </button>
-              <button onClick={() => void share()} className="flex items-center justify-center gap-2 py-2.5 text-muted hover:text-text">
-                <ShareIcon width={17} height={17} />
-                {copied ? "Copied" : "Share"}
-              </button>
-              {f.pilot ? (
-                <Link to={`/pilots/${f.pilot.username}`} className="flex items-center justify-center gap-2 py-2.5 text-muted hover:text-text" title={pilotName(f.pilot)}>
-                  <UserIcon width={17} height={17} />
-                  Pilot
-                </Link>
-              ) : (
-                <span className="flex items-center justify-center gap-2 py-2.5 text-muted/50">
-                  <UserIcon width={17} height={17} />
-                  Pilot
-                </span>
-              )}
-            </div>
+          {/* Actions */}
+          <div className="cells grid-cols-3 text-body">
+            <button
+              onClick={() => setChase((c) => !c)}
+              disabled={positions.length < 2}
+              aria-pressed={chase}
+              className={`flex items-center justify-center gap-2 py-2.5 hover:text-text disabled:opacity-40 ${chase ? "text-accent" : "text-muted"}`}
+            >
+              <FollowIcon width={17} height={17} />
+              Follow
+            </button>
+            <button onClick={() => void share()} className="flex items-center justify-center gap-2 py-2.5 text-muted hover:text-text">
+              <ShareIcon width={17} height={17} />
+              {copied ? "Copied" : "Share"}
+            </button>
+            {f.pilot ? (
+              <Link to={`/pilots/${f.pilot.username}`} className="flex items-center justify-center gap-2 py-2.5 text-muted hover:text-text" title={pilotName(f.pilot)}>
+                <UserIcon width={17} height={17} />
+                Pilot
+              </Link>
+            ) : (
+              <span className="flex items-center justify-center gap-2 py-2.5 text-muted/50">
+                <UserIcon width={17} height={17} />
+                Pilot
+              </span>
+            )}
+          </div>
 
+          {!extended && (
             <div className="flex overflow-x-auto [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Flight">
               {tabs.map(([t, label]) => (
-                <button
-                  key={t}
-                  role="tab"
-                  aria-selected={tab === t}
-                  onClick={() => setTab(t)}
-                  className="flex-1 whitespace-nowrap"
-                >
+                <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className="flex-1 whitespace-nowrap">
                   {label}
                 </button>
               ))}
             </div>
+          )}
 
-            {tab === "overview" && (
-            <>
-            {/* Times */}
-            <div className="cells grid-cols-2">
-              <div className="text-body">
-                <div className="label pb-0.5">Departure</div>
-                {line("Scheduled", hhmm(f.scheduled_out_at))}
-                {line("Off block", hhmm(f.block_off_at))}
-              </div>
-              <div className="text-body">
-                <div className="label pb-0.5">Arrival</div>
-                {line("Scheduled", hhmm(f.scheduled_in_at))}
-                {arrivalTime ? line("On block", hhmm(arrivalTime)) : line("Estimated", hhmm(eta))}
-              </div>
+          {on("overview") && (
+          <>
+          {/* Times */}
+          <div className="cells grid-cols-2">
+            <div className="text-body">
+              <div className="label pb-0.5">Departure</div>
+              {line("Scheduled", hhmm(f.scheduled_out_at))}
+              {line("Off block", hhmm(f.block_off_at))}
             </div>
-
-            {/* Details */}
-            <div>
-              <div className="mb-2 text-body font-medium">Details</div>
-              <div className="tile px-4 py-1 text-body">
-                {line("Aircraft", f.aircraft_title || f.aircraft_icao || "Unknown", false)}
-                {f.registration && line("Registration", f.registration)}
-                {line("Simulator", SIM_LABEL[f.sim] ?? f.sim, false)}
-                {live ? (
-                  <>
-                    {line("Ground speed", `${fmtSpeed(f.ground_speed_kt)}`)}
-                    {line("Altitude", `${fmtAlt(f.altitude_ft)}`)}
-                  </>
-                ) : (
-                  <>
-                    {line("Air time", formatDuration(minutesBetween(f.takeoff_at, f.landing_at)))}
-                    {line("Max altitude", `${fmtAlt(f.max_altitude_ft)}`)}
-                  </>
-                )}
-                {f.fuel_used_kg !== null && line("Fuel used", `${fmtWeight(f.fuel_used_kg)}`)}
-              </div>
+            <div className="text-body">
+              <div className="label pb-0.5">Arrival</div>
+              {line("Scheduled", hhmm(f.scheduled_in_at))}
+              {arrivalTime ? line("On block", hhmm(arrivalTime)) : line("Estimated", hhmm(eta))}
             </div>
-            </>
-            )}
-
-            {tab === "landing" && hasLanding && (
-              <div>
-                <div className="mb-2 flex items-baseline justify-between text-body">
-                  <span className="font-medium">Landing</span>
-                  <span className="text-muted">{r.label}</span>
-                </div>
-                <div className="cells grid-cols-3">
-                  {[
-                    ["Rate", <LandingRate key="r" fpm={f.landing_rate_fpm} />],
-                    ["G-force", `${f.landing_g ?? "-"} G`],
-                    ["Speed", `${fmtSpeed(f.landing_speed_kt)}`],
-                    ["Pitch", `${f.landing_pitch_deg ?? "-"}°`],
-                    ["Bank", `${f.landing_bank_deg ?? "-"}°`],
-                    ["Bounces", f.bounces],
-                  ].map(([label, value]) => (
-                    <div key={label as string}>
-                      <div className="label">{label}</div>
-                      <div className="tabular mt-0.5 text-body">{value}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {tab === "route" && !f.planned_route && timeline.length === 0 && <Empty title="No filed route or events for this flight." />}
-
-            {tab === "route" && f.planned_route && (
-              <div>
-                <div className="mb-2 flex items-baseline justify-between text-body">
-                  <span className="font-medium">Filed route</span>
-                  <span className="tabular text-[12px] text-muted">{fmtDist(f.planned_distance_nm)}</span>
-                </div>
-                <div className="tile selectable px-4 py-3 font-mono text-[12px] leading-relaxed text-text">{f.planned_route}</div>
-              </div>
-            )}
-
-            {tab === "route" && timeline.length > 0 && (
-              <div>
-                <div className="mb-2 text-body font-medium">Timeline</div>
-                <ol className="tile px-4 py-1 text-body">
-                  {timeline.map((e) => (
-                    <li key={e.id} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-hair">
-                      <span className="flex items-center gap-2.5">
-                        <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-                        {EVENT_LABEL[e.type]}
-                        {e.type === "touchdown" && <LandingRate fpm={e.data.verticalSpeedFpm as number} />}
-                        {e.data?.estimated === true && (
-                          <span className="text-[12px] text-muted" title="Not tracked at that moment: worked out from the position before and after">
-                            estimated
-                          </span>
-                        )}
-                      </span>
-                      <span className="tabular text-muted">{formatTimeUtc(e.occurred_at)}</span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-
-            {/* Kept mounted so a photo opened from the map still shows. */}
-            <div hidden={tab !== "photos"}>
-              <MediaGallery flightId={f.id} userId={f.user_id} isOwner={mine} positions={positions} openId={openMedia} onOpen={setOpenMedia} bannerId={f.banner_media_id ?? null} />
-            </div>
-            {tab === "notes" && mine && <OwnerTools flight={f} />}
           </div>
-        </Panel>
-      </PanelStack>
+
+          {/* Details */}
+          <div>
+            <div className="mb-2 text-body font-medium">Details</div>
+            <div className="tile px-4 py-1 text-body">
+              {line("Aircraft", f.aircraft_title || f.aircraft_icao || "Unknown", false)}
+              {f.registration && line("Registration", f.registration)}
+              {line("Simulator", SIM_LABEL[f.sim] ?? f.sim, false)}
+              {live ? (
+                <>
+                  {line("Ground speed", `${fmtSpeed(f.ground_speed_kt)}`)}
+                  {line("Altitude", `${fmtAlt(f.altitude_ft)}`)}
+                </>
+              ) : (
+                <>
+                  {line("Air time", formatDuration(minutesBetween(f.takeoff_at, f.landing_at)))}
+                  {line("Max altitude", `${fmtAlt(f.max_altitude_ft)}`)}
+                </>
+              )}
+              {f.fuel_used_kg !== null && line("Fuel used", `${fmtWeight(f.fuel_used_kg)}`)}
+            </div>
+          </div>
+          </>
+          )}
+
+          {on("landing") && hasLanding && (
+            <div>
+              <div className="mb-2 flex items-baseline justify-between text-body">
+                <span className="font-medium">Landing</span>
+                <span className="text-muted">{r.label}</span>
+              </div>
+              <div className="cells grid-cols-3">
+                {[
+                  ["Rate", <LandingRate key="r" fpm={f.landing_rate_fpm} />],
+                  ["G-force", `${f.landing_g ?? "-"} G`],
+                  ["Speed", `${fmtSpeed(f.landing_speed_kt)}`],
+                  ["Pitch", `${f.landing_pitch_deg ?? "-"}°`],
+                  ["Bank", `${f.landing_bank_deg ?? "-"}°`],
+                  ["Bounces", f.bounces],
+                ].map(([label, value]) => (
+                  <div key={label as string}>
+                    <div className="label">{label}</div>
+                    <div className="tabular mt-0.5 text-body">{value}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!extended && tab === "route" && !f.planned_route && timeline.length === 0 && <Empty title="No filed route or events for this flight." />}
+
+          {on("route") && f.planned_route && (
+            <div>
+              <div className="mb-2 flex items-baseline justify-between text-body">
+                <span className="font-medium">Filed route</span>
+                <span className="tabular text-[12px] text-muted">{fmtDist(f.planned_distance_nm)}</span>
+              </div>
+              <div className="tile selectable px-4 py-3 font-mono text-[12px] leading-relaxed text-text">{f.planned_route}</div>
+            </div>
+          )}
+
+          {on("route") && timeline.length > 0 && (
+            <div>
+              <div className="mb-2 text-body font-medium">Timeline</div>
+              <ol className="tile px-4 py-1 text-body">
+                {timeline.map((e) => (
+                  <li key={e.id} className="flex items-center justify-between gap-2 py-2 [&+&]:border-t [&+&]:border-hair">
+                    <span className="flex items-center gap-2.5">
+                      <span className="h-1.5 w-1.5 rounded-full bg-accent" />
+                      {EVENT_LABEL[e.type]}
+                      {e.type === "touchdown" && <LandingRate fpm={e.data.verticalSpeedFpm as number} />}
+                      {e.data?.estimated === true && (
+                        <span className="text-[12px] text-muted" title="Not tracked at that moment: worked out from the position before and after">
+                          estimated
+                        </span>
+                      )}
+                    </span>
+                    <span className="tabular text-muted">{formatTimeUtc(e.occurred_at)}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+
+          {/* Kept mounted so a photo opened from the map still shows. */}
+          <div hidden={!on("photos")}>
+            {extended && <div className="mb-2 text-body font-medium">Photos</div>}
+            <MediaGallery flightId={f.id} userId={f.user_id} isOwner={mine} positions={positions} openId={openMedia} onOpen={setOpenMedia} bannerId={f.banner_media_id ?? null} />
+          </div>
+          {on("notes") && mine && <OwnerTools flight={f} />}
+        </div>
+      </Page>
       {positions.length > 1 && cursor !== null && <ProfileChart positions={positions} events={events} cursor={cursor} setCursor={setCursor} chase={chase} setChase={setChase} />}
     </>
   );

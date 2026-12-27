@@ -148,6 +148,8 @@ pub struct TrackerStatus {
     /// The pilot pressed Start before the simulator sent data: the flight
     /// starts as soon as it does.
     pub start_waiting: bool,
+    /// The pilot wants this flight kept out of the logbook.
+    pub unrecorded: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -165,6 +167,7 @@ enum Command {
     ImportPlan(FlightPlan, oneshot::Sender<PlanImport>),
     StartFlight(oneshot::Sender<Result<(), String>>),
     CancelStart,
+    HoldRecording(bool),
     EndFlight(oneshot::Sender<Result<(), String>>),
     Shutdown(oneshot::Sender<bool>),
 }
@@ -230,6 +233,7 @@ impl Tracker {
             say_intentions: None,
             armed_plan: None,
             start_waiting: None,
+            unrecorded: false,
             saved_flight,
         };
         tokio::spawn(runtime.run(cmd_rx));
@@ -288,6 +292,12 @@ impl Tracker {
         let _ = self.cmd.send(Command::CancelStart).await;
     }
 
+    /// Do not record what is flown from here: no flight starts by itself until the
+    /// pilot starts one or the simulator closes.
+    pub async fn hold_recording(&self, on: bool) {
+        let _ = self.cmd.send(Command::HoldRecording(on)).await;
+    }
+
     /// Start a flight now (the pilot pressed Start), at the aircraft's current
     /// position; with no simulator (data) yet, as soon as it sends data.
     pub async fn start_flight(&self) -> Result<(), String> {
@@ -341,6 +351,8 @@ struct Runtime {
     /// Start pressed before the simulator sent data: when (Unix ms), so the
     /// flight starts once the aircraft is known (or after a few seconds of data).
     start_waiting: Option<i64>,
+    /// Flying without the logbook, see [`Tracker::hold_recording`].
+    unrecorded: bool,
     /// The flight in progress on disk, for when the app closes or crashes.
     saved_flight: Option<SavedFlightFile>,
 }
@@ -420,6 +432,7 @@ impl Runtime {
                             || s.msfs_port != self.settings.msfs_port;
                         s.apply(&mut self.recorder);
                         self.settings = s;
+                        self.hold_recording(self.unrecorded);
                         if sims_changed && self.active_sim != Some(SimName::Replay) {
                             self.disconnect_active(now_ms(), "Simulator settings changed").await;
                             self.spawn_sims(&sim_tx);
@@ -460,7 +473,16 @@ impl Runtime {
                             self.publish().await;
                         }
                     }
+                    Command::HoldRecording(on) => {
+                        self.hold_recording(on);
+                        if on {
+                            self.start_waiting = None;
+                            self.log("This flight is not recorded.");
+                        }
+                        self.publish().await;
+                    }
                     Command::StartFlight(reply) => {
+                        self.hold_recording(false);
                         let r = if self.recorder.is_tracking() {
                             Err("A flight is already running.".to_string())
                         } else if self.active_sim.is_none() {
@@ -529,9 +551,15 @@ impl Runtime {
         }
     }
 
+    fn hold_recording(&mut self, on: bool) {
+        self.unrecorded = on;
+        self.recorder.set_auto_start(self.settings.auto_start && !on);
+    }
+
     async fn disconnect_active(&mut self, time: i64, reason: &str) {
         if self.active_sim.take().is_some() {
             self.log(format!("Disconnected: {reason}"));
+            self.hold_recording(false);
         }
         self.ai_traffic.clear();
         self.ai_traffic_at = None;
@@ -933,6 +961,7 @@ impl Runtime {
             armed_plan: self.armed_plan.clone(),
             say_intentions: self.say_intentions.clone(),
             start_waiting: self.start_waiting.is_some(),
+            unrecorded: self.unrecorded,
         };
         let _ = self.status.send(status);
     }

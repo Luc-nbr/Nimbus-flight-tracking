@@ -1,17 +1,17 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { FlightCard } from "../components/FlightCard";
 import { StatsGrid } from "../components/StatsGrid";
-import { Button, Empty, Spinner } from "../components/ui";
+import { Loading } from "../components/Loading";
+import { Button, Empty } from "../components/ui";
 import { askConfirm } from "../components/ConfirmDialog";
 import { useAuth } from "../lib/auth";
 import { formatDate } from "../lib/format";
 import { useAirports, useFollowCounts, useFollowing, usePilotFlights, usePilotStats, useProfileByName } from "../lib/queries";
 import { supabase } from "../lib/supabase";
-import { RoutesLayer } from "../map/layers";
 import { friendState, useFriendships, useSocialActions } from "../lib/social";
-import { Panel, PanelStack } from "../shell/Panel";
+import { Page } from "../shell/Page";
 import { openLink } from "../lib/links";
 
 /** Add friend / Requested / Accept / Friends, depending on where the two pilots stand. */
@@ -62,26 +62,18 @@ export function Pilot() {
   const { data: counts } = useFollowCounts(pilot?.id);
   const { data: following } = useFollowing(session?.user.id);
   const { data: airports } = useAirports(flights.flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
-  const routes = useMemo(
-    () => flights.filter((f) => f.status === "completed" && f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
-    [flights],
-  );
 
   if (isLoading)
     return (
-      <PanelStack>
-        <Panel title="Pilot">
-          <Spinner />
-        </Panel>
-      </PanelStack>
+      <Page title="Pilot">
+        <Loading what="Looking up the pilot" />
+      </Page>
     );
   if (!pilot)
     return (
-      <PanelStack>
-        <Panel title="Pilot not found">
-          <Empty title="This pilot does not exist or has a private profile." />
-        </Panel>
-      </PanelStack>
+      <Page title="Pilot not found">
+        <Empty title="This pilot does not exist or has a private profile." />
+      </Page>
     );
 
   const me = session?.user.id === pilot.id;
@@ -96,46 +88,45 @@ export function Pilot() {
 
   return (
     <>
-      <RoutesLayer key={pilot.id} routes={routes} airports={airports} />
-      <PanelStack>
-        <Panel title={pilot.display_name || pilot.username} subtitle={`@${pilot.username}, flying since ${formatDate(pilot.created_at)}`} className="min-h-0">
-          <div className="space-y-4 p-4">
-            {pilot.bio && <p className="selectable text-body leading-relaxed">{pilot.bio}</p>}
-            {(pilot.vatsim_cid || pilot.ivao_vid) && (
-              <div className="flex flex-wrap gap-2">
-                {pilot.vatsim_cid && <NetworkBadge name="VATSIM" id={pilot.vatsim_cid} url={`https://stats.vatsim.net/stats/${pilot.vatsim_cid}`} color="#38bdf8" />}
-                {pilot.ivao_vid && <NetworkBadge name="IVAO" id={pilot.ivao_vid} url={`https://www.ivao.aero/Member.aspx?Id=${pilot.ivao_vid}`} color="#a78bfa" />}
-              </div>
-            )}
-            <div className="flex items-center justify-between text-micro text-muted">
-              <span>
-                <b className="text-text">{counts?.followers ?? 0}</b> {counts?.followers === 1 ? "follower" : "followers"}, <b className="text-text">{counts?.following ?? 0}</b> following
-                {pilot.home_airport && `, based at ${pilot.home_airport}`}
-              </span>
-              {me ? (
-                <Link to="/settings/account" className="text-accent hover:underline">
-                  Edit profile
-                </Link>
-              ) : (
-                <span className="flex gap-2">
-                  <FriendButton other={pilot.id} />
-                  <Button variant="secondary" onClick={() => void toggleFollow()}>
-                    {isFollowing ? "Following" : "Follow"}
-                  </Button>
-                </span>
-              )}
+      <Page title={pilot.display_name || pilot.username} subtitle={`@${pilot.username}, flying since ${formatDate(pilot.created_at)}`}>
+        <div className="page-split">
+        <div className="space-y-5">
+          {pilot.bio && <p className="selectable text-body leading-relaxed">{pilot.bio}</p>}
+          {(pilot.vatsim_cid || pilot.ivao_vid) && (
+            <div className="flex flex-wrap gap-2">
+              {pilot.vatsim_cid && <NetworkBadge name="VATSIM" id={pilot.vatsim_cid} url={`https://stats.vatsim.net/stats/${pilot.vatsim_cid}`} color="#38bdf8" />}
+              {pilot.ivao_vid && <NetworkBadge name="IVAO" id={pilot.ivao_vid} url={`https://www.ivao.aero/Member.aspx?Id=${pilot.ivao_vid}`} color="#a78bfa" />}
             </div>
-            <StatsGrid stats={stats} />
+          )}
+          <div className="flex items-center justify-between text-micro text-muted">
+            <span>
+              <b className="text-text">{counts?.followers ?? 0}</b> {counts?.followers === 1 ? "follower" : "followers"}, <b className="text-text">{counts?.following ?? 0}</b> following
+              {pilot.home_airport && `, based at ${pilot.home_airport}`}
+            </span>
+            {me ? (
+              <Link to="/settings/account" className="text-accent hover:underline">
+                Edit profile
+              </Link>
+            ) : (
+              <span className="flex gap-2">
+                <FriendButton other={pilot.id} />
+                <Button variant="secondary" onClick={() => void toggleFollow()}>
+                  {isFollowing ? "Following" : "Follow"}
+                </Button>
+              </span>
+            )}
           </div>
-          <div className="space-y-2 px-3 pb-3">
-            <div className="px-1 text-body text-text">Recent flights</div>
-            {flights.length === 0 && <Empty title="No public flights yet" />}
-            {flights.slice(0, 30).map((f) => (
-              <FlightCard key={f.id} flight={f} airports={airports} />
-            ))}
-          </div>
-        </Panel>
-      </PanelStack>
+          <StatsGrid stats={stats} />
+        </div>
+        <div>
+          <h3 className="mb-2 text-lead font-medium">Recent flights</h3>
+          {flights.length === 0 && <Empty title="No public flights yet" />}
+          {flights.slice(0, 30).map((f) => (
+            <FlightCard key={f.id} flight={f} airports={airports} />
+          ))}
+        </div>
+        </div>
+      </Page>
     </>
   );
 }

@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { legStates, simbriefUrl, useRoster } from "../lib/roster";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { Flag } from "./Flag";
 import { Button } from "./ui";
 import { useAuth } from "../lib/auth";
@@ -137,6 +137,16 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
     }
   };
 
+  // From the menu in the title bar: get the plan at once.
+  const [params, setParams] = useSearchParams();
+  const asked = params.has("plan") && Boolean(profile);
+  useEffect(() => {
+    if (!asked) return;
+    setParams({}, { replace: true });
+    void attachSimbrief();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+
   // In the menu of MSFS there is no airport nearby: then no flight is open.
   const preparing = usePreparing();
   const flightOpen = connected && (status?.sim !== "msfs" || !onGround || Boolean(here));
@@ -222,6 +232,14 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
             <ManualPlan compact initialOrigin={connected && onGround ? (here?.ident ?? "") : ""} actionLabel="Use this plan" onPlan={() => {}} onUsed={() => setStep("idle")} />
             <Quiet onClick={() => setStep("choose")}>Back</Quiet>
           </>
+        ) : status?.unrecorded && connected && !preparing ? (
+          <>
+            <div>
+              <h3 className="display text-[22px] leading-tight">Free flight</h3>
+              <p className="mt-1.5 text-body leading-relaxed text-muted">This flight is not in your logbook. You can still have it recorded from here.</p>
+            </div>
+            <Big onClick={() => void start()}>Record this flight</Big>
+          </>
         ) : choosing && !waiting && !preparing ? (
           <>
             <div>
@@ -237,6 +255,14 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
               <Button variant="secondary" className="!h-12 w-full" onClick={() => setStep("hand")}>
                 Plan it by hand
               </Button>
+              {!flightOpen && (
+                <>
+                  <Button variant="secondary" className="!h-12 w-full" onClick={() => navigate("/fly?free")}>
+                    Free flight
+                  </Button>
+                  <p className="pt-1 text-[12px] leading-relaxed text-muted">Free flight needs no plan: choose an aircraft and a gate, and MSFS opens with them.</p>
+                </>
+              )}
             </div>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               {step === "choose" && plan && <Quiet onClick={() => setStep("idle")}>Keep {plan.origin} to {plan.destination}</Quiet>}
@@ -245,7 +271,7 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
                   Plan {rosterHere.dep} to {rosterHere.arr} from your roster on SimBrief ↗
                 </Quiet>
               )}
-              {!plan && <Quiet onClick={() => void start()}>Fly without a plan</Quiet>}
+              {!plan && flightOpen && <Quiet onClick={() => void start()}>Fly without a plan</Quiet>}
             </div>
           </>
         ) : (
@@ -268,6 +294,7 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
             {!preparing && (
               <div className="flex flex-wrap gap-x-5 gap-y-2">
                 {!waiting && <Quiet onClick={() => setStep("choose")}>Use another plan</Quiet>}
+                {!waiting && !flightOpen && <Quiet onClick={() => navigate("/fly?free")}>Free flight instead</Quiet>}
                 {plan && !waiting && <Quiet onClick={() => navigate("/plan")}>Show the whole plan</Quiet>}
                 <Quiet onClick={() => void cancel()}>Cancel flight</Quiet>
               </div>

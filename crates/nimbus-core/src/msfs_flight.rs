@@ -392,6 +392,10 @@ pub enum SimScreen {
     Flight,
 }
 
+fn quiet(in_menu: Duration, since_aircraft: Option<Duration>) -> bool {
+    since_aircraft.map_or(in_menu >= QUIET_MENU, |t| t >= AFTER_MENU_AIRCRAFT)
+}
+
 fn screen(camera: i32) -> SimScreen {
     match camera {
         // 11 and up are menus, the hangar and loading screens; below are the views of a flight.
@@ -408,16 +412,28 @@ pub struct Client {
     send_id: u32,
     /// The simulator was told what to say about an airport: only once, a second time is an error.
     asked_places: bool,
+    /// When the simulator last had an aircraft ready, model and all.
+    aircraft_at: Option<Instant>,
+    /// How many times it had one ready.
+    aircraft_count: u32,
 }
 
 const REQ_CAMERA: u32 = 1;
 const REQ_MODELS: u32 = 2;
 const REQ_PLACES: u32 = 3;
+const EVENT_AIRCRAFT: u32 = 1;
+
+/// The simulator shows an aircraft of its own in the main menu, and loads it
+/// after the menu itself. A flight that comes in between gets the airport
+/// without an aircraft, so the menu must be quiet first: this long after that
+/// aircraft, or this long in all when it was there before we looked.
+const AFTER_MENU_AIRCRAFT: Duration = Duration::from_secs(5);
+const QUIET_MENU: Duration = Duration::from_secs(15);
 
 impl Client {
     /// Connect. While the simulator starts it accepts the connection long before it answers.
     pub async fn open(opts: &MsfsOptions, patience: Duration) -> anyhow::Result<Self> {
-        let mut c = Self { stream: connect(opts).await?, send_id: 0, asked_places: false };
+        let mut c = Self { stream: connect(opts).await?, send_id: 0, asked_places: false, aircraft_at: None, aircraft_count: 0 };
         c.stream.write_all(&p::open_sunrise("Kronos Flight Start", 0)).await?;
         c.send_id = 1;
         timeout(patience, async {
@@ -427,6 +443,7 @@ impl Client {
         .await
         .map_err(|_| anyhow::anyhow!("The simulator does not answer."))??;
         c.send(|id| p::add_to_data_definition(REQ_CAMERA, "CAMERA STATE", Some("number"), DataType::Int32, id)).await?;
+        c.send(|id| p::subscribe_to_system_event(EVENT_AIRCRAFT, "AircraftLoaded", id)).await?;
         Ok(c)
     }
 
@@ -449,7 +466,17 @@ impl Client {
         let mut body = vec![0u8; len - 12];
         self.stream.read_exact(&mut body).await?;
         anyhow::ensure!(id != 3, "The simulator was closed.");
+        // An event with a file name: the group, then the event.
+        if id == 6 && Reader::new(body.get(4..).unwrap_or_default()).u32() == EVENT_AIRCRAFT {
+            self.aircraft_at = Some(Instant::now());
+            self.aircraft_count += 1;
+        }
         Ok((id, body))
+    }
+
+    /// Whether the main menu, which has been there for this long, is done loading.
+    pub fn menu_is_quiet(&self, in_menu: Duration) -> bool {
+        quiet(in_menu, self.aircraft_at.map(|t| t.elapsed()))
     }
 
     /// The menu, a loading screen or a flight.
@@ -546,8 +573,21 @@ impl Client {
         Ok(out)
     }
 
-    /// Load a flight file and wait until the aircraft is there.
-    pub async fn load(&mut self, file: &Path) -> anyhow::Result<()> {
+    /// Load a flight file and wait until the aircraft is there. One aircraft
+    /// gets ready with it. None, or two (it was still busy with its own), and
+    /// the stand is empty: once more puts that right. Tells how many got ready
+    /// the first time.
+    pub async fn load(&mut self, file: &Path) -> anyhow::Result<u32> {
+        let before = self.aircraft_count;
+        self.load_once(file).await?;
+        let ready = self.aircraft_count - before;
+        if ready != 1 {
+            self.load_once(file).await?;
+        }
+        Ok(ready)
+    }
+
+    async fn load_once(&mut self, file: &Path) -> anyhow::Result<()> {
         let path = file.to_string_lossy().into_owned();
         // SimConnect takes 260 bytes of Latin-1.
         anyhow::ensure!(path.chars().count() < 260 && path.chars().all(|c| u32::from(c) < 256), "The simulator cannot open a file in this folder: {path}");
@@ -637,6 +677,13 @@ mod tests {
         assert_eq!(dms(1.335_397_25, 'N', 'S'), "N1° 20' 7.4301\"");
         assert_eq!(dms(-103.983_670_67, 'E', 'W'), "W103° 59' 1.2144\"");
         assert_eq!(dms(51.999_999_999_9, 'N', 'S'), "N52° 0' 0.0000\"");
+    }
+
+    #[test]
+    fn a_flight_waits_for_the_aircraft_of_the_menu() {
+        let s = Duration::from_secs;
+        assert!(!quiet(s(3), None) && quiet(s(15), None));
+        assert!(!quiet(s(8), Some(s(2))) && quiet(s(11), Some(s(5))));
     }
 
     #[test]

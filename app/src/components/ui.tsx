@@ -102,8 +102,9 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
   );
 }
 
+/** A short wait inside a screen: the lights that run towards a runway (shell.css). A whole screen has Loading. */
 export function Spinner() {
-  return <div className="mx-auto my-10 h-0.5 w-24 animate-pulse rounded-full bg-accent" />;
+  return <div className="light-run" role="status" aria-label="Loading" />;
 }
 
 /** Quiet section heading above a group of tiles. */

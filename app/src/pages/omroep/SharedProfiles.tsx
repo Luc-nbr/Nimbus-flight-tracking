@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { askConfirm } from "../../components/ConfirmDialog";
-import { Button } from "../../components/ui";
+import { Button, Spinner } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import { timeAgo } from "../../lib/format";
 import { DEFAULT_PROFILE, FAMILIES, FAMILY_GROUPS, completeness, profileFor, typeLabel } from "../../lib/omroep/profiles";
@@ -87,7 +87,7 @@ function ShareForm({ c, userId, onDone }: { c: OmroepConfig; userId: string; onD
 function Inside({ s }: { s: SharedProfile }) {
   const q = useQuery({ queryKey: ["shared-profile", s.id], queryFn: () => profileSounds(s), staleTime: 600_000 });
   const [playing, listen] = usePreview();
-  if (q.isLoading) return <div className="my-3 h-0.5 w-24 animate-pulse rounded-full bg-accent" />;
+  if (q.isLoading) return <Spinner />;
   if (q.error) return <p className="mt-2 text-[12px] text-bad">{errText(q.error)}</p>;
   return (
     <ul className="fade-enter mt-2 grid gap-x-4 rounded-xl bg-panel-2 p-2 sm:grid-cols-2">
@@ -212,7 +212,7 @@ export function SharedProfiles({ c }: { c: OmroepConfig }) {
       </div>
 
       {list.isLoading ? (
-        <div className="mx-auto my-8 h-0.5 w-24 animate-pulse rounded-full bg-accent" />
+        <Spinner />
       ) : list.error ? (
         <p className="rounded-xl bg-bad/10 px-3 py-2 text-[12.5px] text-bad">Shared profiles are not available: {errText(list.error)}</p>
       ) : !list.data?.length ? (

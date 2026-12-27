@@ -136,6 +136,8 @@ export interface Stand {
   y: number;
   heading: number;
   radiusM: number;
+  latitude: number;
+  longitude: number;
 }
 /** The airport from above, in the same metres. */
 export interface Ground {
@@ -144,6 +146,9 @@ export interface Ground {
   taxiways: [number, number, number, number, number][];
   roads: [number, number, number, number][];
   names: [string, number, number][];
+  /** Only from the open map (lib/stands): the edges of the aprons and the terminals. */
+  aprons?: [number, number][][];
+  terminals?: [number, number][][];
 }
 export interface Places {
   stands: Stand[];
@@ -162,7 +167,8 @@ export interface FlightRequest {
   livery: string;
   tail: string;
   airport: string;
-  start: { runway: boolean; name: string } | null;
+  /** `near`: where the stand is, when its name comes from another map than the simulator's. */
+  start: { runway: boolean; name: string; near?: [number, number] } | null;
   needs: string[];
   conditions: Conditions;
 }
@@ -232,7 +238,8 @@ export const usePreparing = () =>
 export const clearPreparing = () => setPreparing(null);
 export const cancelPreparing = () => invoke<void>("flight_start_cancel");
 
-export async function prepareFlight({ conditions: { weather, at }, ...rest }: FlightRequest) {
+/** `record`: the flight goes into the logbook. Otherwise Kronos Flight only gets it ready. */
+export async function prepareFlight({ conditions: { weather, at }, ...rest }: FlightRequest, record = true) {
   const { airport } = rest;
   const [year, month, day] = (at?.date ?? "").split("-").map(Number);
   const flight = { ...rest, conditions: { weather, when: at ? { year, month, day, hours: Math.floor(at.minutes / 60), minutes: at.minutes % 60 } : null } };
@@ -240,12 +247,15 @@ export async function prepareFlight({ conditions: { weather, at }, ...rest }: Fl
   setPreparing({ step: "addons", airport, since });
   let stop: (() => void) | undefined;
   try {
+    await tracker.holdRecording(!record);
     stop = await listen<StartStep>("msfs-start", (e) => setPreparing({ step: e.payload, airport, since }));
     const ready = await invoke<{ place: string; missing: string | null } | null>("flight_start", { flight });
     setPreparing(ready ? { step: "ready", airport, since, ...ready } : null);
     // Only now: in the menu of the simulator there is no flight to record yet. It may have started by itself.
-    if (ready) await tracker.startFlight().catch(() => {});
+    if (ready && record) await tracker.startFlight().catch(() => {});
+    if (!ready) await tracker.holdRecording(false);
   } catch (e) {
+    void tracker.holdRecording(false).catch(() => {});
     setPreparing({ step: "failed", airport, since, error: String(e) });
   } finally {
     stop?.();

@@ -10,7 +10,7 @@ import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type PlanImport
 import { PlanRouteLayer, RoutesLayer } from "../map/layers";
 import { FlightPapers } from "../components/FlightPapers";
 import { NotActiveNotice, PlannedFlight } from "../components/PlannedFlight";
-import { Panel, PanelStack } from "../shell/Panel";
+import { Page } from "../shell/Page";
 import { fmtDist } from "../lib/units";
 import { ManualPlan } from "./ManualPlan";
 import { Segmented } from "./settings/controls";
@@ -84,82 +84,80 @@ export function Plan() {
       <PlanRouteLayer plan={shown} />
       {/* The airports; the route itself is the plan's (every waypoint), not a straight arc. */}
       {shown && <RoutesLayer routes={[{ from: shown.origin, to: shown.destination }]} airports={airports} highlight={{ from: shown.origin, to: shown.destination }} arcs={false} />}
-      <PanelStack>
-        <Panel place={!hasTracker} title="Plan a flight">
-          <div className="px-4 pt-3">
-            <Segmented
-              label="How to plan"
-              value={byHand ? "hand" : "simbrief"}
-              onChange={(v) => setParams(v === "hand" ? { by: "hand" } : {}, { replace: true })}
-              options={[
-                ["simbrief", "SimBrief"],
-                ["hand", "By hand"],
-              ]}
-            />
-          </div>
-          {byHand ? (
-            <ManualPlan onPlan={setHandPlan} />
-          ) : (
-          <div className="space-y-4 p-4">
-            <Field label="SimBrief username" hint="Your SimBrief (Navigraph) username, saved to your profile.">
-              <div className="flex gap-2">
-                <input value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} placeholder="e.g. skyhawk_luc" />
-                <Button variant="secondary" onClick={() => void saveUser()} disabled={!username.trim()}>
-                  Load
-                </Button>
+      <Page beside place={!hasTracker} title="Plan a flight">
+        <div className="pb-3">
+          <Segmented
+            label="How to plan"
+            value={byHand ? "hand" : "simbrief"}
+            onChange={(v) => setParams(v === "hand" ? { by: "hand" } : {}, { replace: true })}
+            options={[
+              ["simbrief", "SimBrief"],
+              ["hand", "By hand"],
+            ]}
+          />
+        </div>
+        {byHand ? (
+          <ManualPlan onPlan={setHandPlan} />
+        ) : (
+        <div className="space-y-5 py-2">
+          <Field label="SimBrief username" hint="Your SimBrief (Navigraph) username, saved to your profile.">
+            <div className="flex gap-2">
+              <input value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} placeholder="e.g. skyhawk_luc" />
+              <Button variant="secondary" onClick={() => void saveUser()} disabled={!username.trim()}>
+                Load
+              </Button>
+            </div>
+          </Field>
+          <Button className="w-full" onClick={openNew}>
+            Create a new plan on SimBrief
+          </Button>
+
+          {state === "loading" && <Spinner />}
+          {state === "none" && <Empty title="No flight plan found">Generate a plan on SimBrief, then press Load.</Empty>}
+          {state === "error" && <Empty title="Could not reach SimBrief">Check your internet connection and try again.</Empty>}
+
+          {plan && state === "idle" && (
+            <div className="space-y-3">
+              <PlannedFlight
+                plan={plan}
+                airports={airports}
+                notice={hasTracker && !flying ? <NotActiveNotice origin={plan.origin} connected={Boolean(status?.sim)} /> : null}
+              />
+              <div className="cells grid-cols-3">
+                <Stat label="Cruise" value={plan.cruiseAltitudeFt ? `FL${Math.round(plan.cruiseAltitudeFt / 100)}` : "-"} />
+                <Stat label="Top of climb" value={plan.tocNm != null ? `${fmtDist(plan.tocNm)}` : "-"} />
+                <Stat label="Top of descent" value={plan.todNm != null ? `${fmtDist(plan.todNm)}` : "-"} />
               </div>
-            </Field>
-            <Button className="w-full" onClick={openNew}>
-              Create a new plan on SimBrief
-            </Button>
-
-            {state === "loading" && <Spinner />}
-            {state === "none" && <Empty title="No flight plan found">Generate a plan on SimBrief, then press Load.</Empty>}
-            {state === "error" && <Empty title="Could not reach SimBrief">Check your internet connection and try again.</Empty>}
-
-            {plan && state === "idle" && (
-              <div className="space-y-3">
-                <PlannedFlight
-                  plan={plan}
-                  airports={airports}
-                  notice={hasTracker && !flying ? <NotActiveNotice origin={plan.origin} connected={Boolean(status?.sim)} /> : null}
-                />
-                <div className="cells grid-cols-3">
-                  <Stat label="Cruise" value={plan.cruiseAltitudeFt ? `FL${Math.round(plan.cruiseAltitudeFt / 100)}` : "-"} />
-                  <Stat label="Top of climb" value={plan.tocNm != null ? `${fmtDist(plan.tocNm)}` : "-"} />
-                  <Stat label="Top of descent" value={plan.todNm != null ? `${fmtDist(plan.todNm)}` : "-"} />
+              <FlightPapers phase={status?.flight?.summary?.phase} />
+              {hasTracker ? (
+                <div className="space-y-2">
+                  <Button className="w-full" disabled={imported.busy} onClick={() => void importPlan()}>
+                    {imported.busy ? "Importing…" : flying ? "Attach to current flight" : "Use for my next flight"}
+                  </Button>
+                  {imported.error && (
+                    <p className="text-micro text-bad" role="alert">
+                      {imported.error}
+                    </p>
+                  )}
+                  {imported.result === "attached" && <p className="text-micro text-good">Attached to the flight in progress.</p>}
+                  {!flying && armed && imported.result !== "attached" && (
+                    <p className="text-micro text-muted">
+                      <span className="text-good">Ready</span>: {armed.origin} to {armed.destination} is used for your next flight. Load your aircraft
+                      at {armed.origin} and start the engines.
+                    </p>
+                  )}
                 </div>
-                <FlightPapers phase={status?.flight?.summary?.phase} />
-                {hasTracker ? (
-                  <div className="space-y-2">
-                    <Button className="w-full" disabled={imported.busy} onClick={() => void importPlan()}>
-                      {imported.busy ? "Importing…" : flying ? "Attach to current flight" : "Use for my next flight"}
-                    </Button>
-                    {imported.error && (
-                      <p className="text-micro text-bad" role="alert">
-                        {imported.error}
-                      </p>
-                    )}
-                    {imported.result === "attached" && <p className="text-micro text-good">Attached to the flight in progress.</p>}
-                    {!flying && armed && imported.result !== "attached" && (
-                      <p className="text-micro text-muted">
-                        <span className="text-good">Ready</span>: {armed.origin} to {armed.destination} is used for your next flight. Load your aircraft
-                        at {armed.origin} and start the engines.
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-micro text-muted">
-                    Load your aircraft at {plan.origin} and start the engines: the flight starts automatically and this plan is
-                    attached (callsign, registration, route and schedule for early/late).
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
+              ) : (
+                <p className="text-micro text-muted">
+                  Load your aircraft at {plan.origin} and start the engines: the flight starts automatically and this plan is
+                  attached (callsign, registration, route and schedule for early/late).
+                </p>
+              )}
+            </div>
           )}
-        </Panel>
-      </PanelStack>
+        </div>
+        )}
+      </Page>
     </>
   );
 }

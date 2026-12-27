@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button } from "../components/ui";
+import { Button, Spinner } from "../components/ui";
+import { useAddressed } from "../lib/useAddressed";
+import { useExtended } from "../lib/prefs";
 import { CHIMES } from "../lib/omroep/engine";
 import { CABIN_PHASE_LABEL, PHASES, PHASE_GROUPS, byTime, phaseReady, phaseSounds, type PhaseDef, type PlayMode } from "../lib/omroep/phases";
 import { PRESETS } from "../lib/omroep/presets";
@@ -68,6 +70,7 @@ const TABS = [
   ["Setup", ["sound"]],
 ] as const;
 type Tab = (typeof TABS)[number][1][number];
+const ALL_TABS = TABS.flatMap(([, of]) => of as readonly Tab[]);
 const SOUNDS: [Tab, string][] = [
   ["library", "Your sounds"],
   ["record", "Record"],
@@ -80,7 +83,8 @@ const iconBtn = "icon-pop grid h-8 w-8 shrink-0 place-items-center rounded-full 
 /** Cabin PA: announcements that play by themselves on simulator events, recorded or uploaded, through a tuned aircraft PA. */
 export function Omroep() {
   const st = useOmroep();
-  const [tab, setTab] = useState<Tab>("announcements");
+  const [tab, setTab] = useAddressed<Tab>("tab", ALL_TABS);
+  const extended = useExtended();
   const [eqOpen, setEqOpen] = useState(false);
 
   // Keys on this page: R record, P replay, V hold for live PA, M music, Esc stop.
@@ -174,7 +178,7 @@ export function Omroep() {
           )}
         </div>
         {!c ? (
-          <div className="mx-auto my-10 h-0.5 w-24 animate-pulse rounded-full bg-accent" />
+          <Spinner />
         ) : (
           <div className="space-y-5 pb-2">
             {tab === "announcements" && <Announcements st={st} c={c} goLibrary={() => setTab("library")} goShared={() => setTab("shared")} />}
@@ -186,8 +190,14 @@ export function Omroep() {
             {tab === "sound" && (
               <>
                 <Sound st={st} c={c} openEq={() => setEqOpen(true)} />
-                <Joystick st={st} c={c} />
-                <Log st={st} />
+                {extended ? (
+                  <>
+                    <Joystick st={st} c={c} />
+                    <Log st={st} />
+                  </>
+                ) : (
+                  <p className="text-[13px] text-muted">Joystick buttons and the log of the PA are in the extended view, behind the gear at the top.</p>
+                )}
               </>
             )}
           </div>

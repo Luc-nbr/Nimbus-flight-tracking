@@ -37,7 +37,9 @@ const label = (f: LiveFlight) => f.callsign || f.flight_number || f.pilot?.usern
  */
 function fitPadding(map: MapLibreMap, desktop: { top: number; bottom: number; left: number; right: number }) {
   const el = map.getContainer();
-  if (el.clientWidth >= 768) return desktop;
+  // Beside a page the map is what is left of the window.
+  const page = document.querySelector<HTMLElement>(".page.is-beside");
+  if (el.clientWidth >= 768) return page ? { ...desktop, left: page.offsetWidth + 50 } : desktop;
   return { top: 24, left: 24, right: 24, bottom: Math.round(el.clientHeight * 0.7) + 16 };
 }
 
@@ -845,7 +847,9 @@ export function AirportFocus({ airport, onClose }: { airport: Airport | null | u
       const view = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };
       beforeAirport = () => map.flyTo({ ...view, duration: 1200 });
     }
-    map.flyTo({ center: [airport.longitude, airport.latitude], zoom: 10, duration: 1500 });
+    // In the middle of the part of the map that is in sight.
+    const page = map.getContainer().clientWidth >= 768 ? (document.querySelector<HTMLElement>(".page.is-beside")?.offsetWidth ?? 0) : 0;
+    map.flyTo({ center: [airport.longitude, airport.latitude], zoom: 10, duration: 1500, offset: [page / 2, 0] });
     // Built with DOM nodes (not HTML strings): airport names are external data.
     const box = document.createElement("div");
     const title = document.createElement("div");

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { FlightCard } from "../components/FlightCard";
 import { Empty, LandingRate, Spinner, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
+import { useAddressed } from "../lib/useAddressed";
 import { pilotName } from "../lib/format";
 import { LIST_COLUMNS, PILOT, useAirports, useFollowing } from "../lib/queries";
 import { supabase } from "../lib/supabase";
@@ -12,9 +13,8 @@ import { Leaderboard } from "../components/Leaderboard";
 import { Button } from "../components/ui";
 import { askConfirm } from "../components/ConfirmDialog";
 import { otherPilot, useFriendships, useSocialActions, type Friendship } from "../lib/social";
-import { RoutesLayer } from "../map/layers";
 import { Segmented } from "./settings/controls";
-import { Panel, PanelStack } from "../shell/Panel";
+import { Page } from "../shell/Page";
 
 type Tab = "feed" | "friends" | "recent" | "landings" | "pilots";
 /** Four subjects; the flights are of the pilots you know, or of everyone. */
@@ -166,7 +166,7 @@ function PilotSearch() {
 export function Community() {
   const { session } = useAuth();
   const me = session?.user.id;
-  const [tab, setTab] = useState<Tab>("feed");
+  const [tab, setTab] = useAddressed<Tab>("tab", ["feed", "friends", "recent", "landings", "pilots"]);
   const { data: followed } = useFollowing(me);
   const { data: friendships } = useFriendships(me);
   const pending = useFriendships(me).data?.filter((f) => f.status === "pending" && f.addressee_id === me).length ?? 0;
@@ -178,69 +178,60 @@ export function Community() {
   }, [followed, friendships, me]);
   const { data: flights, isLoading } = useFlightList(tab, following, me);
   const { data: airports } = useAirports((flights ?? []).flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
-  const routes = useMemo(
-    () => (flights ?? []).filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
-    [flights],
-  );
 
   return (
     <>
-      {tab !== "pilots" && tab !== "friends" && <RoutesLayer key={tab} routes={routes} airports={airports} />}
-      <PanelStack>
-        <Panel place title="Community" className="min-h-0">
-          <div className="sticky top-0 z-10 -mx-5 bg-panel px-5 pb-3">
-            <div role="tablist" aria-label="Community" className="flex">
-              {TABS.map(([label, of]) => (
-                <button key={label} role="tab" aria-selected={of.includes(tab)} onClick={() => setTab(of[0])} className="flex-1 whitespace-nowrap">
-                  {label}
-                  {of[0] === "friends" && pending > 0 && ` ${pending}`}
-                </button>
-              ))}
-            </div>
+      <Page place title="Community">
+        <div className="page-bar flex flex-wrap items-center gap-4">
+          <div role="tablist" aria-label="Community" className="flex">
+            {TABS.map(([label, of]) => (
+              <button key={label} role="tab" aria-selected={of.includes(tab)} onClick={() => setTab(of[0])} className="flex-1 whitespace-nowrap">
+                {label}
+                {of[0] === "friends" && pending > 0 && ` ${pending}`}
+              </button>
+            ))}
           </div>
-          {(tab === "feed" || tab === "recent") && (
-            <div className="pb-2">
-              <Segmented label="Whose flights" value={tab} onChange={setTab} options={[["feed", "Pilots I know"], ["recent", "Everyone"]]} />
-            </div>
-          )}
-          {tab === "friends" && me ? (
-            <div className="pt-3">
-              <Friends me={me} />
-            </div>
-          ) : tab === "pilots" ? (
+          {(tab === "feed" || tab === "recent") && <Segmented label="Whose flights" value={tab} onChange={setTab} options={[["feed", "Pilots I know"], ["recent", "Everyone"]]} />}
+        </div>
+        {tab === "friends" && me ? (
+          <div className="max-w-[760px] pt-3">
+            <Friends me={me} />
+          </div>
+        ) : tab === "pilots" ? (
+          <div className="max-w-[760px]">
             <PilotSearch />
-          ) : isLoading ? (
-            <Spinner />
-          ) : !flights?.length ? (
-            <Empty title={tab === "feed" ? "Your feed is empty" : "Nothing here yet"}>
-              {tab === "feed" && "Add friends or follow pilots from their profile to see their flights here."}
-            </Empty>
-          ) : tab === "landings" ? (
-            <ol className="divide-y divide-hair">
-              {flights.map((f, i) => (
-                <li key={f.id}>
-                  <Link to={`/flights/${f.id}`} className="ledger justify-between">
-                    <span className="min-w-0">
-                      <span className="tabular mr-2 inline-block w-5 text-muted">{i + 1}</span>
-                      <span className="text-body">{pilotName(f.pilot)}</span>
-                      <span className="block truncate pl-7 text-[12px] text-muted">
-                        {f.departure_icao} to {f.arrival_icao}, {f.aircraft_icao ?? "?"}
-                      </span>
+          </div>
+        ) : isLoading ? (
+          <Spinner />
+        ) : !flights?.length ? (
+          <Empty title={tab === "feed" ? "Your feed is empty" : "Nothing here yet"}>
+            {tab === "feed" && "Add friends or follow pilots from their profile to see their flights here."}
+          </Empty>
+        ) : tab === "landings" ? (
+          <ol className="page-columns">
+            {flights.map((f, i) => (
+              <li key={f.id}>
+                <Link to={`/flights/${f.id}`} className="ledger justify-between">
+                  <span className="min-w-0">
+                    <span className="tabular mr-2 inline-block w-5 text-muted">{i + 1}</span>
+                    <span className="text-body">{pilotName(f.pilot)}</span>
+                    <span className="block truncate pl-7 text-[12px] text-muted">
+                      {f.departure_icao} to {f.arrival_icao}, {f.aircraft_icao ?? "?"}
                     </span>
-                    <LandingRate fpm={f.landing_rate_fpm} />
-                  </Link>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <div>
-              {flights.map((f) => (
-                <FlightCard key={f.id} flight={f} airports={airports} showPilot />
-              ))}
-            </div>
-          )}
-        </Panel>
-      </PanelStack>
+                  </span>
+                  <LandingRate fpm={f.landing_rate_fpm} />
+                </Link>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <div className="page-columns">
+            {flights.map((f) => (
+              <FlightCard key={f.id} flight={f} airports={airports} showPilot />
+            ))}
+          </div>
+        )}
+      </Page>
     </>
   );
 }

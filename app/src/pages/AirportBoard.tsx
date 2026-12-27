@@ -20,7 +20,7 @@ import { useNetworkTraffic } from "../lib/networks";
 import { useAirports, useLiveTraffic, type Airport } from "../lib/queries";
 import { AirportFocus, RoutesLayer, leaveAirport } from "../map/layers";
 import { ActiveRunwaysLayer } from "../map/ActiveRunways";
-import { Panel, PanelStack } from "../shell/Panel";
+import { Page } from "../shell/Page";
 import { fmtDist } from "../lib/units";
 import { likelyType, routeTypes, toIcaoType, type RouteType } from "../lib/aircraftTypes";
 
@@ -75,7 +75,7 @@ function useScrollIntoView(on: boolean) {
     if (!on || !el) return;
     const box = el.closest(".overflow-y-auto")?.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    if (!box || r.top < box.top + 48 || r.bottom > box.bottom) el.scrollIntoView({ block: "start" });
+    if (!box || r.top < box.top + 62 || r.bottom > box.bottom) el.scrollIntoView({ block: "start" });
   }, [on]);
   return ref;
 }
@@ -779,194 +779,187 @@ export function AirportBoard() {
           allRoutes.length > 0 &&
           (airports?.size ?? 0) > 1 && <RoutesLayer key={`${code}-routes-${airline}`} routes={routes} airports={airports} fit highlight={highlight} onRouteClick={selectRoute} />
         : tab !== "online" && <RoutesLayer key={`${code}-${tab}`} routes={routes} airports={airports} fit={false} highlight={highlight} onRouteClick={selectRoute} />}
-      <PanelStack>
-        <Panel
-          title={airport?.name ?? code}
-          subtitle={[code, airport?.iata_code, airport?.municipality, airport?.iso_country].filter(Boolean).join(", ")}
-          width="w-[440px]"
-          className="min-h-0"
-          onClose={close}
-        >
-          <AtisCard icao={code} />
-          <div className="sticky top-0 z-10 flex border-b border-line bg-panel/95" role="tablist">
+      <Page
+        beside
+        title={airport?.name ?? code}
+        subtitle={[code, airport?.iata_code, airport?.municipality, airport?.iso_country].filter(Boolean).join(", ")}
+        onClose={close}
+      >
+        <AtisCard icao={code} />
+        <div className="page-bar">
+          <div className="flex" role="tablist" aria-label="Airport">
             {sections.map(([t, label]) => (
+              <button key={t} role="tab" aria-selected={section === t} onClick={() => setSection(t)} className="flex-1 whitespace-nowrap">
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {section === "scheduled" && (
+          <div className="flex gap-1 px-1 pt-3" role="tablist" aria-label="Schedule view">
+            {subs.map(([t, label]) => (
               <button
                 key={t}
                 role="tab"
-                aria-selected={section === t}
-                onClick={() => setSection(t)}
-                className={`flex-1 cursor-pointer whitespace-nowrap border-b-2 px-2 py-2.5 text-body ${section === t ? "border-accent text-text" : "border-transparent text-muted hover:text-text"}`}
+                aria-selected={sub === t}
+                onClick={() => setSub(t)}
+                className={`rounded-sm px-3 py-1 text-[12px] ${sub === t ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
               >
                 {label}
               </button>
             ))}
           </div>
-          {section === "scheduled" && (
-            <div className="flex gap-1 px-1 pt-3" role="tablist" aria-label="Schedule view">
-              {subs.map(([t, label]) => (
-                <button
-                  key={t}
-                  role="tab"
-                  aria-selected={sub === t}
-                  onClick={() => setSub(t)}
-                  className={`rounded-sm px-3 py-1 text-[12px] ${sub === t ? "bg-panel-3 text-text" : "text-muted hover:text-text"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+        )}
 
-          {section === "overview" ? (
-            <AirportOverview code={code} airport={airport} myCount={myCount} me={session?.user.id} rank={<RankCard count={myCount} code={airport?.iata_code || code} />} />
-          ) : tab === "mine" ? (
-            <div className="space-y-2 pt-3">
-              <RankCard count={myCount} code={airport?.iata_code || code} />
-              {mine.isLoading ? (
-                <Spinner />
-              ) : myFlights.length === 0 ? (
-                <Empty title="No flights here yet">Your first flight from or to {code} makes you a Newcomer here.</Empty>
-              ) : (
-                myFlights.map((f) => <FlightCard key={f.id} flight={f} airports={airports} />)
-              )}
-            </div>
-          ) : tab === "routes" ? (
-            routesQuery.isLoading ? (
+        {section === "overview" ? (
+          <AirportOverview code={code} airport={airport} myCount={myCount} me={session?.user.id} rank={<RankCard count={myCount} code={airport?.iata_code || code} />} />
+        ) : tab === "mine" ? (
+          <div className="space-y-2 pt-3">
+            <RankCard count={myCount} code={airport?.iata_code || code} />
+            {mine.isLoading ? (
               <Spinner />
-            ) : routesQuery.error ? (
-              <Empty title="Routes unavailable">{(routesQuery.error as Error).message}</Empty>
-            ) : allRoutes.length === 0 ? (
-              <Empty title="No scheduled routes">No passenger airline routes are listed for {code}.</Empty>
+            ) : myFlights.length === 0 ? (
+              <Empty title="No flights here yet">Your first flight from or to {code} makes you a Newcomer here.</Empty>
             ) : (
-              <>
-                {filterBar(
-                  <select
-                    value={airline}
-                    onChange={(e) => setAirline(e.target.value)}
-                    className="h-8 max-w-[130px] rounded-sm border border-line bg-panel-2 px-2 text-micro"
-                    title="Airline"
-                  >
-                    <option value="">All airlines</option>
-                    {carriers.map((c) => (
-                      <option key={c.iata || c.name} value={c.iata || c.name}>
-                        {c.name || c.iata} ({c.routes})
-                      </option>
-                    ))}
-                  </select>,
-                )}
-                {shownRoutes.length === 0 ? (
-                  <Empty title="No matching routes">Try another destination, airline or filter.</Empty>
-                ) : (
-                  <>
-                    {(nFilters > 0 || query || airline) && (
-                      <p className="px-4 pt-2 text-micro text-muted">
-                        {shownRoutes.length} of {allRoutes.length} routes
-                      </p>
-                    )}
-                    <ul>
-                      {shownRoutes.map((r) => {
-                        const dest = r.dest_icao ?? r.dest_iata;
-                        const on = selected === dest;
-                        return (
-                          <RouteRow
-                            key={r.dest_iata}
-                            r={r}
-                            dest={r.dest_icao ? airports?.get(r.dest_icao) : undefined}
-                            aircraft={idx.aircraftFor(r.dest_icao, r.dest_iata)}
-                            selected={on}
-                            onSelect={() => toggle(dest)}
-                            details={on ? detailsFor(dest) : undefined}
-                          />
-                        );
-                      })}
-                    </ul>
-                  </>
-                )}
-              </>
-            )
-          ) : tab === "online" ? (
-            <ul>
-              {online.n.map((f) => (
-                <li key={f.id} className="border-b border-line px-4 py-2">
-                  <Link to={`/flights/${f.id}`} className="flex justify-between text-body hover:text-accent">
-                    <span className="display">{f.callsign || f.flight_number || f.pilot?.username}</span>
-                    <span className="tabular text-micro text-muted">Kronos Flight, {f.departure_icao} › {f.planned_arrival_icao ?? "…"}</span>
-                  </Link>
-                </li>
-              ))}
-              {online.v.map((p) => (
-                <li key={p.id} className="flex justify-between border-b border-line px-4 py-2 text-body">
-                  <span className="display">{p.callsign}</span>
-                  <span className="tabular text-micro text-muted">
-                    VATSIM, {p.departure} › {p.arrival}, {p.aircraft ?? "?"}
-                  </span>
-                </li>
-              ))}
-              {!online.n.length && !online.v.length && <Empty title="Nobody online here">No Kronos Flight or VATSIM flights to or from {code} right now.</Empty>}
-            </ul>
-          ) : isLoading ? (
+              myFlights.map((f) => <FlightCard key={f.id} flight={f} airports={airports} />)
+            )}
+          </div>
+        ) : tab === "routes" ? (
+          routesQuery.isLoading ? (
             <Spinner />
-          ) : error ? (
-            <Empty title="Board unavailable">{(error as Error).message}</Empty>
-          ) : rawList.length === 0 ? (
-            <Empty title="No flights listed">
-              {board && !board.sources.aerodatabox.configured && !board.sources.airlabs?.configured && tab !== "yesterday"
-                ? "Live schedules need an AirLabs or AeroDataBox key on the server (see README)."
-                : tab === "yesterday"
-                  ? "No flights recorded here yesterday."
-                  : board && !board.sources.aerodatabox.ok && !board.sources.airlabs?.ok && (board.sources.aerodatabox.error || board.sources.airlabs?.error)
-                    ? `No live schedule right now. ${board.sources.aerodatabox.error ?? board.sources.airlabs?.error}.`
-                    : "Nothing scheduled in the coming hours."}
-            </Empty>
+          ) : routesQuery.error ? (
+            <Empty title="Routes unavailable">{(routesQuery.error as Error).message}</Empty>
+          ) : allRoutes.length === 0 ? (
+            <Empty title="No scheduled routes">No passenger airline routes are listed for {code}.</Empty>
           ) : (
             <>
-              {filterBar()}
-              {list.length === 0 ? (
-                <Empty title="No matching flights">Try another search or filter.</Empty>
+              {filterBar(
+                <select
+                  value={airline}
+                  onChange={(e) => setAirline(e.target.value)}
+                  className="h-8 max-w-[130px] rounded-sm border border-line bg-panel-2 px-2 text-micro"
+                  title="Airline"
+                >
+                  <option value="">All airlines</option>
+                  {carriers.map((c) => (
+                    <option key={c.iata || c.name} value={c.iata || c.name}>
+                      {c.name || c.iata} ({c.routes})
+                    </option>
+                  ))}
+                </select>,
+              )}
+              {shownRoutes.length === 0 ? (
+                <Empty title="No matching routes">Try another destination, airline or filter.</Empty>
               ) : (
-                <ul>
-                  {list.map((f, i) => {
-                    const dest = boardDest(f);
-                    return (
-                      <BoardRow
-                        key={`${f.callsign ?? f.number}-${f.scheduled ?? f.actual}-${i}`}
-                        f={f}
-                        direction={tab === "arrivals" ? "arrivals" : "departures"}
-                        onSelect={dest ? () => toggle(dest) : undefined}
-                        selected={Boolean(dest) && dest === selected}
-                        details={i === firstSelected && dest ? detailsFor(dest, f) : undefined}
-                      />
-                    );
-                  })}
-                </ul>
+                <>
+                  {(nFilters > 0 || query || airline) && (
+                    <p className="px-4 pt-2 text-micro text-muted">
+                      {shownRoutes.length} of {allRoutes.length} routes
+                    </p>
+                  )}
+                  <ul>
+                    {shownRoutes.map((r) => {
+                      const dest = r.dest_icao ?? r.dest_iata;
+                      const on = selected === dest;
+                      return (
+                        <RouteRow
+                          key={r.dest_iata}
+                          r={r}
+                          dest={r.dest_icao ? airports?.get(r.dest_icao) : undefined}
+                          aircraft={idx.aircraftFor(r.dest_icao, r.dest_iata)}
+                          selected={on}
+                          onSelect={() => toggle(dest)}
+                          details={on ? detailsFor(dest) : undefined}
+                        />
+                      );
+                    })}
+                  </ul>
+                </>
               )}
             </>
-          )}
-
-          {section === "scheduled" && <div className="space-y-1 border-t border-line p-4">
-            {tab === "routes" ? (
-              <p className="text-micro text-muted">
-                Scheduled passenger routes with flight times, refreshed weekly
-                {allRoutes[0] ? ` (last ${timeAgo(allRoutes[0].updated_at)})` : ""}. Sources: airline-route-data; flight numbers from Virtual Radar Server's Standing Data. Real-world data; your sim may differ.
-              </p>
+          )
+        ) : tab === "online" ? (
+          <ul>
+            {online.n.map((f) => (
+              <li key={f.id} className="border-b border-line px-4 py-2">
+                <Link to={`/flights/${f.id}`} className="flex justify-between text-body hover:text-accent">
+                  <span className="display">{f.callsign || f.flight_number || f.pilot?.username}</span>
+                  <span className="tabular text-micro text-muted">Kronos Flight, {f.departure_icao} › {f.planned_arrival_icao ?? "…"}</span>
+                </Link>
+              </li>
+            ))}
+            {online.v.map((p) => (
+              <li key={p.id} className="flex justify-between border-b border-line px-4 py-2 text-body">
+                <span className="display">{p.callsign}</span>
+                <span className="tabular text-micro text-muted">
+                  VATSIM, {p.departure} › {p.arrival}, {p.aircraft ?? "?"}
+                </span>
+              </li>
+            ))}
+            {!online.n.length && !online.v.length && <Empty title="Nobody online here">No Kronos Flight or VATSIM flights to or from {code} right now.</Empty>}
+          </ul>
+        ) : isLoading ? (
+          <Spinner />
+        ) : error ? (
+          <Empty title="Board unavailable">{(error as Error).message}</Empty>
+        ) : rawList.length === 0 ? (
+          <Empty title="No flights listed">
+            {board && !board.sources.aerodatabox.configured && !board.sources.airlabs?.configured && tab !== "yesterday"
+              ? "Live schedules need an AirLabs or AeroDataBox key on the server (see README)."
+              : tab === "yesterday"
+                ? "No flights recorded here yesterday."
+                : board && !board.sources.aerodatabox.ok && !board.sources.airlabs?.ok && (board.sources.aerodatabox.error || board.sources.airlabs?.error)
+                  ? `No live schedule right now. ${board.sources.aerodatabox.error ?? board.sources.airlabs?.error}.`
+                  : "Nothing scheduled in the coming hours."}
+          </Empty>
+        ) : (
+          <>
+            {filterBar()}
+            {list.length === 0 ? (
+              <Empty title="No matching flights">Try another search or filter.</Empty>
             ) : (
-              <>
-                {(board?.sources.aerodatabox.configured || !(board?.sources.airlabs?.configured || board?.sources.airlabs?.idle)) && (
-                  <SourceNote name="Live schedule, AeroDataBox" link="https://aerodatabox.com" state={board?.sources.aerodatabox} configuredHint="not configured" />
-                )}
-                <SourceNote name="Live schedule, AirLabs" state={board?.sources.airlabs} configuredHint="not configured" />
-                {board?.sources.opensky.configured && (
-                  <SourceNote name="Flown yesterday, OpenSky" state={board?.sources.opensky} configuredHint="not configured" />
-                )}
-                <p className="pt-1 text-micro text-muted">
-                  {rawList.some((f) => f.source === "timetable") && "“Usual time”: flies at this hour on earlier days, not checked live today. "}
-                  Times in UTC. Real-world data; your sim may differ.
-                </p>
-              </>
+              <ul>
+                {list.map((f, i) => {
+                  const dest = boardDest(f);
+                  return (
+                    <BoardRow
+                      key={`${f.callsign ?? f.number}-${f.scheduled ?? f.actual}-${i}`}
+                      f={f}
+                      direction={tab === "arrivals" ? "arrivals" : "departures"}
+                      onSelect={dest ? () => toggle(dest) : undefined}
+                      selected={Boolean(dest) && dest === selected}
+                      details={i === firstSelected && dest ? detailsFor(dest, f) : undefined}
+                    />
+                  );
+                })}
+              </ul>
             )}
-          </div>}
-        </Panel>
-      </PanelStack>
+          </>
+        )}
+
+        {section === "scheduled" && <div className="space-y-1 border-t border-line p-4">
+          {tab === "routes" ? (
+            <p className="text-micro text-muted">
+              Scheduled passenger routes with flight times, refreshed weekly
+              {allRoutes[0] ? ` (last ${timeAgo(allRoutes[0].updated_at)})` : ""}. Sources: airline-route-data; flight numbers from Virtual Radar Server's Standing Data. Real-world data; your sim may differ.
+            </p>
+          ) : (
+            <>
+              {(board?.sources.aerodatabox.configured || !(board?.sources.airlabs?.configured || board?.sources.airlabs?.idle)) && (
+                <SourceNote name="Live schedule, AeroDataBox" link="https://aerodatabox.com" state={board?.sources.aerodatabox} configuredHint="not configured" />
+              )}
+              <SourceNote name="Live schedule, AirLabs" state={board?.sources.airlabs} configuredHint="not configured" />
+              {board?.sources.opensky.configured && (
+                <SourceNote name="Flown yesterday, OpenSky" state={board?.sources.opensky} configuredHint="not configured" />
+              )}
+              <p className="pt-1 text-micro text-muted">
+                {rawList.some((f) => f.source === "timetable") && "“Usual time”: flies at this hour on earlier days, not checked live today. "}
+                Times in UTC. Real-world data; your sim may differ.
+              </p>
+            </>
+          )}
+        </div>}
+      </Page>
     </>
   );
 }

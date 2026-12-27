@@ -84,6 +84,13 @@ async fn cancel_start(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// Fly without the logbook, or no longer.
+#[tauri::command]
+async fn hold_recording(state: State<'_, AppState>, on: bool) -> Result<(), String> {
+    state.tracker.hold_recording(on).await;
+    Ok(())
+}
+
 /// End the flight in progress now.
 #[tauri::command]
 async fn end_flight(state: State<'_, AppState>) -> Result<(), String> {
@@ -463,6 +470,7 @@ pub fn run() {
             save_settings,
             start_flight,
             cancel_start,
+            hold_recording,
             end_flight,
             save_text_file,
             fetch_simbrief,

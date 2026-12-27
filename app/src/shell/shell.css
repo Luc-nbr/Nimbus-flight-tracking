@@ -1,0 +1,376 @@
+/* The menus of the title bar, the screens over the whole window, and waiting. */
+
+/* ---- Menus: a sheet that comes down from its word on the sign. */
+.bar-menu {
+  position: absolute;
+  top: 100%;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: 0 0 16px 16px;
+  background: var(--chrome);
+  color: var(--foreground);
+  box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.5);
+  transform-origin: 0 0;
+  transition: left 260ms var(--ease-out);
+  animation: menu-down 200ms var(--ease-out);
+}
+@keyframes menu-down {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+.bar-menu-in {
+  padding: 8px 10px 12px;
+  animation: menu-words 180ms ease;
+}
+@keyframes menu-words {
+  from {
+    opacity: 0;
+  }
+}
+.bar-menu ul {
+  min-width: 290px;
+}
+.bar-menu li a {
+  display: block;
+  border-radius: 10px;
+  padding: 9px 14px;
+}
+.bar-menu li a:hover,
+.bar-menu li a:focus-visible {
+  background: var(--primary);
+}
+.bar-menu li a span:first-child {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.bar-menu li a span + span {
+  display: block;
+  margin-top: 1px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.bar-direct {
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--hair-strong);
+}
+.bar-direct h3 {
+  padding: 10px 14px 4px;
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+}
+.bar-direct ul {
+  min-width: 210px;
+}
+.bar-menu li a.is-small {
+  padding-block: 6px;
+}
+.bar-menu li a.is-small span:first-child {
+  font-size: 14px;
+  font-weight: 400;
+}
+.bar-view {
+  margin: 4px 4px 8px;
+  padding: 6px 10px 14px;
+  border-bottom: 1px solid var(--hair-strong);
+}
+.bar-view p {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+/* ---- Pages: the whole window, or all of it up to the map. */
+:root {
+  --beside: clamp(540px, 54vw, 1040px);
+}
+.page {
+  --gutter: clamp(20px, 3.4vw, 60px);
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  padding: 0 var(--gutter) 48px;
+  background: var(--card);
+}
+.page.is-beside {
+  right: auto;
+  width: var(--beside);
+  box-shadow: var(--shadow);
+}
+.page.page-enter {
+  animation: page-in 300ms var(--ease-out);
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.page-head,
+.page-body {
+  position: relative;
+  max-width: 1360px;
+  margin-inline: auto;
+}
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 30px 0 18px;
+}
+.page-head .panel-title,
+.page-head .panel-places > * {
+  font-size: clamp(30px, 2.9vw, 44px);
+  letter-spacing: -0.045em;
+}
+.page-head .panel-places {
+  flex-wrap: wrap;
+  column-gap: 26px;
+}
+.page-sub {
+  margin-top: 8px;
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
+.page-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.page-close:hover {
+  background: var(--hair-strong);
+}
+/* What stays in sight while the rest scrolls: tabs, a search, filters. */
+.page-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 10px var(--gutter) 12px;
+  background: var(--card);
+}
+.page [role="tablist"] {
+  width: fit-content;
+  max-width: 100%;
+}
+.page [role="tablist"] > [role="tab"] {
+  padding-inline: 18px;
+}
+.page .month {
+  top: 62px;
+  margin-inline: 0;
+  padding: 14px 0 8px;
+}
+.page .flight-line {
+  margin-inline: -12px;
+  padding-inline: 12px;
+}
+/* The photo of the aircraft behind the heading. */
+.page.has-hero .page-hero {
+  --hero-overlap: 64px;
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(230px, 38vh, 400px);
+}
+.page.has-hero .page-hero > div {
+  height: 100%;
+  border-radius: 0;
+  aspect-ratio: auto !important;
+}
+.page.has-hero .page-head {
+  align-items: flex-start;
+  min-height: calc(clamp(230px, 38vh, 400px) - 64px);
+  color: #fff;
+  text-shadow: 0 1px 14px rgb(0 0 0 / 0.75);
+  pointer-events: none;
+}
+.page.has-hero .page-head :is(.page-sub, .panel-title) {
+  color: #fff;
+}
+.page.has-hero .page-head :is(a, button) {
+  pointer-events: auto;
+}
+.page.has-hero .page-close {
+  background: rgb(0 0 0 / 0.45);
+}
+.page.has-hero .page-close:hover {
+  background: rgb(0 0 0 / 0.65);
+}
+/* Lists that use the width of a whole window. */
+.page-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  column-gap: 56px;
+}
+.page-flow {
+  columns: 2 440px;
+  column-gap: 64px;
+}
+.page-flow > * {
+  break-inside: avoid;
+  margin-bottom: 34px;
+}
+.page-split {
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+  gap: 24px 72px;
+  align-items: start;
+}
+@media (width < 60rem) {
+  .page-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (width < 48rem) {
+  .page {
+    padding-bottom: 24px;
+  }
+  /* A sheet, with the map above it. */
+  .page.is-beside {
+    top: 30%;
+    width: 100%;
+    border-radius: 20px 20px 0 0;
+  }
+  .page-head {
+    padding-top: 20px;
+  }
+}
+
+/* ---- The logbook as a table (extended view). */
+.log {
+  min-width: 980px;
+}
+.log-row {
+  display: grid;
+  grid-template-columns: 34px 124px minmax(90px, 0.8fr) minmax(130px, 1.2fr) minmax(130px, 1.2fr) minmax(130px, 1.1fr) 92px 84px 104px 70px;
+  align-items: center;
+  padding-inline: 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 42px;
+}
+.log-row > * {
+  min-width: 0;
+  overflow: hidden;
+  padding: 10px 10px 10px 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-row.is-head {
+  position: sticky;
+  top: 62px;
+  z-index: 5;
+  border-radius: 0;
+  border-bottom: 1px solid var(--hair-strong);
+  background: var(--card);
+  content-visibility: visible;
+}
+.log-row.is-head button {
+  color: var(--muted-foreground);
+}
+.log-row.is-head button:hover,
+.log-row.is-head [aria-sort]:not([aria-sort="none"]) button {
+  color: var(--foreground);
+}
+.log-row:not(.is-head):hover,
+.log-row[aria-selected="true"] {
+  background: var(--muted);
+}
+.log-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+/* ---- Waiting. In a small place: the lights that run towards a runway. */
+.light-run {
+  position: relative;
+  width: 132px;
+  height: 6px;
+  margin: 40px auto;
+  opacity: 0;
+  background: radial-gradient(circle at 3px 3px, var(--hair-strong) 2.5px, transparent 3px) 0 0 / 14px 6px;
+  animation: wait-in 200ms ease 200ms forwards;
+}
+.light-run::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 3px 3px, var(--accent-text) 2.5px, transparent 3px) 0 0 / 14px 6px;
+  mask: linear-gradient(90deg, transparent, #000 60%, transparent 62%) 0 0 / 56px 100% no-repeat;
+  animation: light-run 900ms steps(13) infinite;
+}
+@keyframes light-run {
+  from {
+    mask-position: -56px 0;
+  }
+  to {
+    mask-position: 132px 0;
+  }
+}
+@keyframes wait-in {
+  to {
+    opacity: 1;
+  }
+}
+/* On a whole screen: the runway itself (index.html). A short wait shows nothing. */
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  opacity: 0;
+  animation: wait-in 240ms ease 220ms forwards;
+}
+.loading p {
+  position: absolute;
+  top: 12%;
+  left: var(--gutter, 6vw);
+  max-width: 14ch;
+  font-size: clamp(30px, 4vw, 58px);
+  font-weight: 600;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  color: #fff;
+}
+.page:has(.loading) {
+  overflow: hidden;
+}
+.page:has(.loading) .page-body {
+  position: static;
+}
+.reduce-motion :is(.bar-menu, .bar-menu-in, .page.page-enter, .light-run::after) {
+  animation: none;
+}
+.reduce-motion .bar-menu {
+  transition: none;
+}
+.reduce-motion .light-run::after {
+  mask: none;
+  opacity: 0.6;
+}
+
+/* The whole row opens the flight; the tick box stays its own. */
+.log-row:not(.is-head) {
+  position: relative;
+}
+.log-row a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.log-row input {
+  position: relative;
+  z-index: 1;
+}

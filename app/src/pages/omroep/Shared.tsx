@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { askConfirm } from "../../components/ConfirmDialog";
-import { Button } from "../../components/ui";
+import { Button, Spinner } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
 import { timeAgo } from "../../lib/format";
 import { PHASES, phaseSounds } from "../../lib/omroep/phases";
@@ -225,7 +225,7 @@ function SharedSounds({ c }: { c: OmroepConfig }) {
       </div>
 
       {list.isLoading ? (
-        <div className="mx-auto my-8 h-0.5 w-24 animate-pulse rounded-full bg-accent" />
+        <Spinner />
       ) : list.error ? (
         <p className="rounded-xl bg-bad/10 px-3 py-2 text-[12.5px] text-bad">Shared sounds are not available: {errText(list.error)}</p>
       ) : !list.data?.length ? (

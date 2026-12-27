@@ -105,7 +105,7 @@ function Connection({ s, save }: { s: PrinterSettings; save: (p: Partial<Printer
 function Logo({ s, save }: { s: PrinterSettings; save: (p: Partial<PrinterSettings>) => Promise<void> }) {
   const [msg, setMsg] = useState<Message>(null);
   return (
-    <Group title="Airline logo" description="Printed at the top of every slip, for the airline in your SimBrief plan.">
+    <Group advanced title="Airline logo" description="Printed at the top of every slip, for the airline in your SimBrief plan.">
       <Row label="Print the airline logo" hint="Without a logo the airline code is printed in large letters.">
         <Toggle checked={s.logo} onChange={(v) => void save({ logo: v })} label="Print the airline logo" />
       </Row>

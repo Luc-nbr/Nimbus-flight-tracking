@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import "../components/fly/fly.css";
 import { Apron } from "../components/fly/Apron";
 import { dropPictures, fleets, typeFor, type Version } from "../components/fly/fleet";
@@ -24,15 +24,15 @@ import {
   useAddons,
   usePreparing,
   type Conditions,
-  type Ground,
   type Preparing,
   type StartStep,
 } from "../lib/addons";
+import { openLink } from "../lib/links";
 import { change } from "../lib/motion";
 import { setLayer, useLayers } from "../lib/networks";
-import { prefersReducedMotion } from "../lib/prefs";
+import { prefersReducedMotion, useExtended } from "../lib/prefs";
 import { useAirports, type Airport } from "../lib/queries";
-import { loadRunways } from "../lib/runways";
+import { openPlaces, runwaysOf } from "../lib/stands";
 import { sceneryTitle, useScenery } from "../lib/scenery";
 import { tracker, type TrackerStatus } from "../lib/tracker";
 import { useTick } from "../lib/useTick";
@@ -58,19 +58,10 @@ function loadLast(): Last {
   }
 }
 
-const plain = (tail: string) => tail.replace(/\W/g, "").toUpperCase();
+/** Whether a free flight goes into the logbook: as it was the last time. */
+const RECORD_KEY = "kronos.free.record";
 
-/** Only the runways, from the open database, for an airport the simulator has not told about yet. */
-async function runwaysOnly(a: Airport): Promise<Ground | null> {
-  const list = (await loadRunways()).get(a.ident);
-  if (!list?.length) return null;
-  const [perLon, perLat] = [111_320 * Math.cos((a.latitude * Math.PI) / 180), 111_200];
-  const runways = list.map((r) => {
-    const [[px, py], [qx, qy]] = [r.ends[0], r.ends[1]].map((e) => [(e.lon - a.longitude) * perLon, (e.lat - a.latitude) * perLat]) as [[number, number], [number, number]];
-    return { x: (px + qx) / 2, y: (py + qy) / 2, heading: r.ends[0].heading, length: Math.hypot(qx - px, qy - py), width: (r.widthFt ?? 100) * 0.3048, names: [r.ends[0].ident, r.ends[1].ident] as [string, string] };
-  });
-  return { runways, taxiways: [], roads: [], names: [] };
-}
+const plain = (tail: string) => tail.replace(/\W/g, "").toUpperCase();
 
 const STEPS: [StartStep, string, string][] = [
   ["addons", "Add-ons", "Switching on your add-ons"],
@@ -182,7 +173,11 @@ function Box({ label, value, empty, here, warn, expanded, onClick }: { label: st
 export function Fly({ status }: { status: TrackerStatus | null }) {
   const navigate = useNavigate();
   const preparing = usePreparing();
-  const plan = status?.armedPlan ?? null;
+  // A free flight has no plan, and needs no logbook.
+  const free = useSearchParams()[0].has("free");
+  const extended = useExtended();
+  const [record, setRecord] = useState(() => localStorage.getItem(RECORD_KEY) === "1");
+  const plan = free ? null : (status?.armedPlan ?? null);
   const { state: addons } = useAddons();
   const scenery = useScenery();
   const { data: choices, error } = useQuery({ queryKey: ["flight-choices"], queryFn: flightChoices, staleTime: 60_000, networkMode: "always" });
@@ -278,9 +273,13 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
   const field = airports?.get(icao);
   const { data: places, isFetching } = useQuery({ queryKey: ["flight-places", icao], queryFn: () => flightPlaces(icao), enabled: valid, staleTime: 60_000, networkMode: "always" });
   const known = Boolean(places?.ground?.runways.length || places?.stands.length);
-  const { data: outline } = useQuery({ queryKey: ["runways-only", icao], queryFn: () => runwaysOnly(field!), enabled: Boolean(field) && !isFetching && !known, staleTime: Infinity });
-  const ground = known ? places!.ground : outline;
-  const stands = useMemo(() => (places?.stands ?? []).filter(isParking), [places]);
+  // Not known by the simulator yet: from the open map, and its runways while that is looked up.
+  const lookUp = Boolean(field) && !isFetching && !known;
+  const { data: outline } = useQuery({ queryKey: ["runways-of", icao], queryFn: () => runwaysOf(field!), enabled: lookUp, staleTime: Infinity });
+  const open = useQuery({ queryKey: ["open-places", icao], queryFn: () => openPlaces(field!), enabled: lookUp, staleTime: Infinity, gcTime: Infinity, retry: 2 });
+  const from = known ? places! : (open.data ?? outline);
+  const ground = from?.ground.runways.length || from?.stands.length ? from.ground : undefined;
+  const stands = useMemo(() => (from?.stands ?? []).filter(isParking), [from]);
   const goTo = (code: string) => (setAirport(code), setPlace(null), setPoint(null), setLook(null));
 
   // The add-ons this flight needs, and which of them are off.
@@ -295,14 +294,18 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
   /** For who starts the simulator by hand: the flight begins as soon as it sends data. */
   const own = () => {
     clearPreparing();
-    void tracker.startFlight().catch(() => {});
+    void (free && !record ? tracker.holdRecording(true) : tracker.startFlight()).catch(() => {});
     navigate("/");
   };
-  const start = () => {
+  const start = async () => {
     localStorage.setItem(LAST_KEY, JSON.stringify({ aircraft, livery: version?.livery ?? "", each, airport: icao } satisfies Last));
     setShowAddons(false);
+    const stand = !known && place && !place.runway ? stands.find((s) => s.name === place.name) : undefined;
+    const start = !place?.name.trim() ? null : stand ? { ...place, near: [stand.latitude, stand.longitude] as [number, number] } : place;
+    // A plan that was kept for the next flight is not of this one.
+    if (free && record && status?.armedPlan) await tracker.cancelStart().catch(() => {});
     // The scene closes to a point, and that point is the airport on the globe.
-    change("start", () => void prepareFlight({ aircraft, livery: version?.livery ?? "", tail, airport: icao, start: place?.name.trim() ? place : null, needs, conditions }));
+    change("start", () => void prepareFlight({ aircraft, livery: version?.livery ?? "", tail, airport: icao, start, needs, conditions }, !free || record));
   };
 
   // "Fenix A321" says more than "Fenix A320 Family".
@@ -327,11 +330,15 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
       </>
     );
 
-  const open = Boolean(choices && addons && !error);
   let screen;
   if (error || !choices || !addons) {
     screen = (
       <div className="fly-scene">
+        {/* Shut: they open once the hangar can be seen. */}
+        <div className="fly-doors" aria-hidden>
+          <i />
+          <i />
+        </div>
         <div className="fly-status is-door" role={error ? "alert" : "status"}>
           <h2>{error ? "Your aircraft could not be read" : "Opening your hangar"}</h2>
           <p>{error ? String(error) : "The first time, every aircraft and livery is looked up."}</p>
@@ -344,27 +351,36 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
         <div className="fly-scene">
           {scene === "aircraft" ? (
             <>
-              <div className={`fly-doors ${open ? "is-open" : ""}`} aria-hidden>
+              <div className="fly-doors is-open" aria-hidden>
                 <i />
                 <i />
               </div>
               <Stage image={image} tail={tail} title={title} type={`${fleetNow?.name} ${type?.name}`} onStep={stepLivery} />
-              <Apron choices={choices} fleet={fleet} aircraft={aircraft} fleetNow={fleetNow} type={type} paint={paint} version={version} onAircraft={chooseFleet} onVersion={chooseVersion} />
+              <Apron choices={choices} addons={addons} fleet={fleet} aircraft={aircraft} fleetNow={fleetNow} type={type} paint={paint} version={version} onAircraft={chooseFleet} onVersion={chooseVersion} />
             </>
           ) : scene === "sky" ? (
             <Sky airport={field} icao={valid ? icao : ""} value={conditions} onChange={setConditions} />
           ) : (
             <>
-              {ground && <GroundPlan key={icao} ground={ground} stands={stands} value={place} point={point} look={look} onChange={setPlace} onPoint={setPoint} left={400} />}
+              {ground && <GroundPlan key={`${icao} ${stands.length}`} ground={ground} stands={stands} value={place} point={point} look={look} onChange={setPlace} onPoint={setPoint} left={400} />}
               <div className="fly-airport">
                 <input className="fly-code" value={airport} onChange={(e) => goTo(e.target.value)} onFocus={(e) => e.target.select()} maxLength={4} placeholder="ICAO" aria-label="Airport, ICAO code" spellCheck={false} autoFocus={!valid} />
                 <h2>{field ? field.name : !valid ? "Type the code of your airport" : airports ? "Kronos Flight does not know this airport. The simulator may." : ""}</h2>
                 {valid && ground && (
                   <Stands ground={ground} stands={stands} value={place} point={point} onChange={setPlace} onPoint={setPoint} onLook={setLook} />
                 )}
-                {valid && !isFetching && !known && (
+                {lookUp && open.isFetching && <p role="status">Looking up the stands…</p>}
+                {lookUp && stands.length > 0 && (
+                  <p className="fly-source">
+                    Stands from <button onClick={() => openLink("https://www.openstreetmap.org/copyright")}>© OpenStreetMap contributors</button>. If MSFS has another name for yours, you still start there.
+                  </p>
+                )}
+                {valid && !isFetching && !known && !open.isFetching && !stands.length && (
                   <>
-                    <p>The simulator has not shown Kronos Flight the stands here yet. If you know yours, type it. Otherwise one is chosen for you.</p>
+                    <p>
+                      {open.isError ? "The stands could not be looked up now." : "No stands are known here."} If you know yours, type it. Otherwise one is chosen for you.
+                      {open.isError && <button className="fly-again" onClick={() => void open.refetch()}>Try again</button>}
+                    </p>
                     <p>
                       <input value={place && !place.runway ? place.name : ""} onChange={(e) => setPlace(e.target.value ? { runway: false, name: e.target.value } : null)} placeholder="Stand, for example G 12" aria-label="Stand" />
                     </p>
@@ -374,19 +390,20 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
             </>
           )}
         </div>
-        <div className="fly-strip">
+        <div className="fly-strip is-choice">
           <Box label="Aircraft" value={title || "Choose one"} empty={!title} here={scene === "aircraft"} onClick={() => setScene("aircraft")} />
           <Box label="Livery" value={livery} empty={!paint} here={scene === "aircraft"} onClick={() => setScene("aircraft")} />
           <Box label={plan ? `Departure for ${plan.destination}` : "Departure"} value={valid ? [icao, field?.municipality].filter(Boolean).join(" ") : "Choose one"} empty={!valid} here={scene === "airport"} onClick={() => setScene("airport")} />
           <Box label={place?.runway ? "Runway" : "Stand"} value={place?.name.trim() || "Any"} empty={!place?.name.trim()} here={scene === "airport"} onClick={() => setScene("airport")} />
           <Box label={weatherName(conditions.weather)} value={conditions.at ? `${clockText(conditions.at.minutes)}, ${new Date(`${conditions.at.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : "Time now"} here={scene === "sky"} onClick={() => setScene("sky")} />
-          <Box label="Add-ons" value={restart ? "Close MSFS first" : goOn.length ? `${goOn.length} to switch on` : "All on"} warn={restart} expanded={showAddons} onClick={() => setShowAddons(!showAddons)} />
+          {/* Switched on by itself: in the simple view only when there is something to decide. */}
+          {(extended || restart || fields.some((f) => f.own.length > 1)) && <Box label="Add-ons" value={restart ? "Close MSFS first" : goOn.length ? `${goOn.length} to switch on` : "All on"} warn={restart} expanded={showAddons} onClick={() => setShowAddons(!showAddons)} />}
           {scene === "aircraft" && !valid ? (
             <button className="fly-go" disabled={!aircraft} onClick={() => setScene("airport")}>
               <span>Choose the airport</span>
             </button>
           ) : (
-            <button className="fly-go" disabled={!aircraft || !valid} onClick={start}>
+            <button className="fly-go" disabled={!aircraft || !valid} onClick={() => void start()}>
               <span>Start in MSFS</span>
             </button>
           )}
@@ -419,9 +436,17 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
     );
   }
   return createPortal(
-    <div className="fly" role="dialog" aria-label="Prepare a flight">
+    <div className="fly" role="dialog" aria-label={free ? "Free flight" : "Prepare a flight"}>
       {screen}
-      {!status?.sim && <button className="fly-own" onClick={own}>Start the simulator myself</button>}
+      <div className="fly-top">
+        {!status?.sim && <button className="fly-own" onClick={own}>Start the simulator myself</button>}
+        {free && (
+          <label className="fly-own">
+            Record it in your logbook
+            <Toggle checked={record} onChange={(v) => (setRecord(v), localStorage.setItem(RECORD_KEY, v ? "1" : "0"))} label="Record this flight in your logbook" />
+          </label>
+        )}
+      </div>
       {cross}
     </div>,
     document.body,

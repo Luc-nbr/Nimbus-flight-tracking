@@ -6,6 +6,8 @@ import { useSyncExternalStore } from "react";
  * getPrefs() pick it up everywhere.
  */
 export interface Prefs {
+  /** Only what every flight needs, or every function in sight. */
+  view: "simple" | "extended";
   altitude: "ft" | "m";
   distance: "nm" | "km" | "mi";
   speed: "kt" | "kmh" | "mph";
@@ -37,6 +39,7 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
+  view: "simple",
   altitude: "ft",
   distance: "nm",
   speed: "kt",
@@ -151,6 +154,9 @@ export function usePrefs(): Prefs {
     () => prefs,
   );
 }
+
+/** The extended view: everything in sight. */
+export const useExtended = () => usePrefs().view === "extended";
 
 /** Asked for in the app or in Windows. CSS follows by itself; this is for the maps. */
 export const prefersReducedMotion = () => prefs.reduceMotion || matchMedia("(prefers-reduced-motion: reduce)").matches;

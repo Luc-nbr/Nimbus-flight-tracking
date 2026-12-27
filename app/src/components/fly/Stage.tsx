@@ -66,6 +66,12 @@ export function Stage({ image, tail, title, type, onStep }: { image: string | nu
       let busy = false;
       // Two steps for every frame: stiff springs stay calm.
       for (const [id, b] of bodies.current) {
+        const el = els.current.get(id);
+        // Not on screen yet: it leaves as soon as it is, and is not forgotten.
+        if (!el) {
+          busy = true;
+          continue;
+        }
         const held = w.drag?.moved && w.drag.id === id;
         for (let i = 0; i < 2; i++) {
           const h = dt / 2;
@@ -75,8 +81,6 @@ export function Stage({ image, tail, title, type, onStep }: { image: string | nu
           b.dip += g * h;
           b.nose += b.dip * h;
         }
-        const el = els.current.get(id);
-        if (!el) continue;
         el.style.transform = `translate3d(calc(-50% + ${b.x.toFixed(2)}px), 0, 0)`;
         el.style.setProperty("--nose", `${Math.max(-0.7, Math.min(0.7, b.nose)).toFixed(3)}deg`);
         if (b.gone && Math.abs(b.to - b.x) < 120) {

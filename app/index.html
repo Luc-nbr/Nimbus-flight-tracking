@@ -5,9 +5,121 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Kronos Flight</title>
+    <!-- The runway is here and not in the styles of the app: it is there before the app is. Also used by components/Loading.tsx. -->
+    <style>
+      body {
+        margin: 0;
+        background: #0e0e10;
+      }
+      .runway {
+        --glow: #f3b58a;
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        background: linear-gradient(#1c2848, #46547d 34%, #a98793 50%, var(--glow) 58%, #1d2434 58.1%);
+      }
+      /* The ground, seen from just above it: the edge of the window is the front wheel, the top of it the horizon. */
+      .runway-ground {
+        position: absolute;
+        inset: 58% 0 0;
+        overflow: hidden;
+        perspective: 210px;
+        perspective-origin: 50% 0;
+        background: linear-gradient(#6b5c68, #262d40 22%, #171c2a);
+      }
+      .runway-strip {
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        width: 1100px;
+        height: 3600px;
+        margin-left: -550px;
+        overflow: hidden;
+        transform: rotateX(90deg);
+        transform-origin: 50% 100%;
+        background: linear-gradient(90deg, transparent 12%, #20273a 12% 88%, transparent 88%);
+      }
+      /* One length of the lights longer than the runway: it moves over that length, again and again. */
+      .runway-strip i {
+        position: absolute;
+        inset: -300px 0 0;
+        background:
+          linear-gradient(#e9edf5 0 150px, transparent 0) 50% 0 / 20px 300px repeat-y,
+          radial-gradient(closest-side, #fff4d6 40%, rgb(255 226 160 / 0.45) 55%, transparent) 10% 0 / 46px 300px repeat-y,
+          radial-gradient(closest-side, #fff4d6 40%, rgb(255 226 160 / 0.45) 55%, transparent) 90% 0 / 46px 300px repeat-y;
+        animation: runway-run 420ms linear infinite;
+      }
+      /* The last light behind the horizon. */
+      .runway b {
+        position: absolute;
+        inset: 58% 0 auto;
+        height: 120px;
+        translate: 0 -50%;
+        background: radial-gradient(38% 50% at 50% 50%, rgb(255 226 190 / 0.75), transparent);
+      }
+      @keyframes runway-run {
+        to {
+          transform: translateY(300px);
+        }
+      }
+      #start {
+        position: fixed;
+        z-index: 44;
+        inset: 48px 0 0;
+        color: #fff;
+        font: 500 15px/1.5 Poppins, system-ui, sans-serif;
+      }
+      #start p {
+        position: absolute;
+        top: 13%;
+        left: 6vw;
+        margin: 0;
+        font-size: clamp(34px, 5vw, 68px);
+        font-weight: 600;
+        line-height: 1.04;
+        letter-spacing: -0.035em;
+      }
+      /* Off the ground: the runway falls away and the sky opens. */
+      #start.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 420ms ease 380ms;
+      }
+      #start.is-leaving p {
+        opacity: 0;
+        transition: opacity 200ms ease;
+      }
+      #start.is-leaving .runway {
+        transform: translateY(46%) scale(1.25);
+        transition: transform 850ms cubic-bezier(0.5, 0, 0.3, 1);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .runway-strip i {
+          animation: none;
+        }
+        #start.is-leaving .runway {
+          transform: none;
+        }
+      }
+      .reduce-motion .runway-strip i {
+        animation: none;
+      }
+      .reduce-motion #start.is-leaving .runway {
+        transform: none;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="start" role="status">
+      <div class="runway" aria-hidden="true">
+        <div class="runway-ground">
+          <div class="runway-strip"><i></i></div>
+        </div>
+        <b></b>
+      </div>
+      <p>Kronos Flight</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

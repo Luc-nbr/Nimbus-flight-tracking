@@ -403,7 +403,10 @@ textarea,
   gap: 2px;
   anchor-scope: --place;
 }
-.bar-places a {
+.bar-places button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   padding: 5px 12px;
   border-radius: 5px;
   font-size: 14px;
@@ -411,7 +414,15 @@ textarea,
   letter-spacing: -0.01em;
   color: var(--muted-foreground);
 }
-.bar-places a:hover {
+.bar-places button > svg {
+  opacity: 0.65;
+  transition: rotate 200ms var(--ease-out);
+}
+.bar-places [aria-expanded="true"] > svg {
+  rotate: 180deg;
+}
+.bar-places button:hover,
+.bar-places [aria-expanded="true"] {
   color: var(--foreground);
 }
 /* A phone has these at the bottom (BottomBar). */
@@ -420,7 +431,7 @@ textarea,
     display: none;
   }
 }
-.bar-places a[aria-current] {
+.bar-places button[aria-current] {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -433,6 +444,7 @@ textarea,
   color: var(--muted-foreground);
 }
 .bar-button:hover,
+.bar-button[aria-expanded="true"],
 .bar-button[aria-current] {
   background: var(--primary);
   color: var(--foreground);
@@ -672,7 +684,7 @@ textarea,
     anchor-name: --open;
     background: none !important;
   }
-  .bar-places a[aria-current] {
+  .bar-places button[aria-current] {
     anchor-name: --place;
     background: none;
   }
@@ -707,7 +719,7 @@ textarea,
 html[data-change="screen"] {
   view-transition-name: none;
 }
-html[data-change="screen"] .panel-stack > section:first-of-type {
+html[data-change="screen"] :is(.panel-stack > section:first-of-type, .page) {
   view-transition-name: panel;
 }
 html[data-change="screen"] .panel-stack > section:nth-of-type(2) {
@@ -733,6 +745,10 @@ html[data-change="screen"]::view-transition-group(panel) {
   border-radius: 24px;
   box-shadow: var(--shadow);
   background: var(--card);
+}
+/* To or from a whole screen: no corners to grow. */
+html[data-change="screen"]:has(.page)::view-transition-group(panel) {
+  border-radius: 0;
 }
 html[data-change="screen"]::view-transition-old(panel) {
   height: auto;

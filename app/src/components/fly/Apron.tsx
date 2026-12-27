@@ -1,29 +1,36 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { prefersReducedMotion } from "../../lib/prefs";
-import { otherLiveries, planes, type FlightChoices } from "../../lib/addons";
+import { prefersReducedMotion, useExtended } from "../../lib/prefs";
+import { addonTitle, isOn, otherLiveries, planes, switchAddons, useAddons, type AddonsState, type FlightChoices } from "../../lib/addons";
+import { Toggle } from "../../pages/settings/controls";
 import { SearchIcon } from "../icons";
-import { typeNames, usePicture, type Fleet, type Paint, type PlaneType, type Version } from "./fleet";
+import { partsOf, switchFleet, typeNames, usePicture, type Fleet, type Paint, type PlaneType, type Version } from "./fleet";
 import { Cutout } from "./Stage";
 
 /** Lime under the chosen one; it glides there from the one before. */
 function useMarker(chosen: string | undefined) {
   const list = useRef<HTMLElement>(null);
   const bar = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
+  const place = () => {
     const at = list.current?.querySelector<HTMLElement>("[aria-pressed=true] > span");
     if (!bar.current) return;
     bar.current.style.opacity = at ? "1" : "0";
     if (!at) return;
     const [a, l] = [at.getBoundingClientRect(), list.current!.getBoundingClientRect()];
     bar.current.style.transform = `translate(${a.left - l.left}px, ${a.bottom - l.top + list.current!.scrollTop + 3}px) scaleX(${a.width / 100})`;
-  });
+  };
+  useLayoutEffect(place);
+  // The names come in with a movement of their own: once more when they are there.
+  useEffect(() => {
+    const names = list.current?.getAnimations({ subtree: true }).filter((a) => a.effect?.getComputedTiming().endTime !== Infinity) ?? [];
+    void Promise.allSettled(names.map((a) => a.finished)).then(place);
+  }, []);
   useEffect(() => {
     list.current?.querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest" });
   }, [chosen]);
   return { list, bar };
 }
 
-function PaintButton({ paint, image, chosen, onChoose }: { paint: Paint; image: string | null; chosen: boolean; onChoose: () => void }) {
+function PaintButton({ paint, image, chosen, on, onChoose }: { paint: Paint; image: string | null; chosen: boolean; on: boolean; onChoose: () => void }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {
@@ -41,6 +48,7 @@ function PaintButton({ paint, image, chosen, onChoose }: { paint: Paint; image: 
       <span className="fly-paint-picture">{p && (p.cutout ? <Cutout p={p} style={{ width: "100%" }} /> : <img src={p.url} alt="" draggable={false} />)}</span>
       <span>{paint.name}</span>
       <span>{paint.detail}</span>
+      {!on && <em>Off</em>}
     </button>
   );
 }
@@ -53,6 +61,7 @@ const IN_A_ROW = 6;
 /** Choose an aircraft: the fleet by maker on the left, its types above it, and its liveries along the ground. */
 export function Apron({
   choices,
+  addons,
   fleet,
   aircraft,
   fleetNow,
@@ -63,6 +72,7 @@ export function Apron({
   onVersion,
 }: {
   choices: FlightChoices;
+  addons: AddonsState;
   fleet: Fleet[];
   /** Its name for the simulator. */
   aircraft: string;
@@ -73,6 +83,7 @@ export function Apron({
   onAircraft: (title: string) => void;
   onVersion: (v: Version) => void;
 }) {
+  const extended = useExtended();
   const [find, setFind] = useState("");
   const [all, setAll] = useState(false);
   const row = useRef<HTMLDivElement>(null);
@@ -106,6 +117,26 @@ export function Apron({
   const others = words.length ? builtIn.filter((p) => fits(p.title)) : [];
   const unnamed = useMemo(() => otherLiveries(choices, aircraft), [choices, aircraft]);
 
+  // What is in the Community folder, and switching it.
+  const { error } = useAddons();
+  const parts = useMemo(() => new Map(fleet.map((f) => [f, partsOf(f, choices, addons)])), [fleet, choices, addons]);
+  const on = fleet.filter((f) => parts.get(f)?.on).length;
+  const [switching, setSwitching] = useState<string | null>(null);
+  const turn = async (what: string, work: Promise<unknown>) => {
+    setSwitching(what);
+    await work;
+    setSwitching(null);
+  };
+  const byPath = useMemo(() => new Map(addons.addons.map((a) => [a.path, a])), [addons]);
+  const has = (v: Version | undefined) => {
+    const a = v && byPath.get(v.addon);
+    return !a || isOn(a, addons);
+  };
+  const now = fleetNow && parts.get(fleetNow);
+  const livery = version && byPath.get(version.addon);
+  const apart = livery && now && !now.aircraft.includes(livery) ? livery : undefined;
+  const wrong = error ?? (addons.failed[0] ? `${addons.failed[0].name}: ${addons.failed[0].reason}` : null);
+
   const choose = (f: Fleet) => {
     for (const t of f.types) {
       const p = words.length && !fits(f.name) ? t.paints.find((x) => fits(text(f, t, x))) : undefined;
@@ -127,17 +158,28 @@ export function Apron({
           <SearchIcon width={16} height={16} aria-hidden />
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Aircraft, airline, registration" aria-label="Find an aircraft" />
         </label>
+        {fleet.length > 0 && (
+          <p className="fly-count" role="status">
+            {on} of {fleet.length} {on === 1 ? "is" : "are"} on in your Community folder.
+            {addons.simRuns && " MSFS sees a change after a restart."}
+          </p>
+        )}
+        {wrong && <p role="alert">{wrong}</p>}
         {makers.map((maker) => (
           <section key={maker}>
             <h3>{maker}</h3>
             <ul>
               {own
                 .filter((f) => f.maker === maker)
-                .map((f) => (
-                  <li key={f.name}>
-                    <button aria-pressed={f === fleetNow} onClick={() => (toggle(false), choose(f))}><span>{f.name}</span></button>
-                  </li>
-                ))}
+                .map((f) => {
+                  const p = parts.get(f)!;
+                  return (
+                    <li key={f.name} className={p.on ? "is-on" : ""}>
+                      <button aria-pressed={f === fleetNow} onClick={() => (toggle(false), choose(f))}><span>{f.name}</span></button>
+                      {p.own ? <Toggle checked={p.on} disabled={switching === f.name} onChange={(v) => void turn(f.name, switchFleet(f, p, v))} label={`${f.name} in your Community folder`} /> : <small>On</small>}
+                    </li>
+                  );
+                })}
             </ul>
           </section>
         ))}
@@ -147,7 +189,7 @@ export function Apron({
             <ul>
               {others.slice(0, SHOWN).map((p) => (
                 <li key={p.title}>
-                  <button aria-pressed={p.title === aircraft} onClick={() => onVersion({ aircraft: p.title, livery: "", tail: "", image: null, label: "" })}><span>{p.title}</span></button>
+                  <button aria-pressed={p.title === aircraft} onClick={() => onVersion({ aircraft: p.title, livery: "", tail: "", image: null, label: "", addon: "" })}><span>{p.title}</span></button>
                 </li>
               ))}
             </ul>
@@ -177,12 +219,26 @@ export function Apron({
               ))}
             </div>
           )}
-          {paint && paint.options.length > 1 && (
+          {extended && paint && paint.options.length > 1 && (
             <select aria-label="Version" value={version?.aircraft} onChange={(e) => onVersion(paint.options.find((o) => o.aircraft === e.target.value)!)}>
               {paint.options.map((o) => (
                 <option key={o.aircraft} value={o.aircraft}>{o.label}</option>
               ))}
             </select>
+          )}
+          {now && (
+            <div className="fly-parts" role="group" aria-label="In your Community folder">
+              <span>In your Community folder</span>
+              {now.own ? (
+                <label>Aircraft <Toggle checked={now.on} disabled={switching === fleetNow.name} onChange={(v) => void turn(fleetNow.name, switchFleet(fleetNow, now, v))} label="This aircraft" /></label>
+              ) : (
+                <span>Aircraft on</span>
+              )}
+              {apart?.library && (
+                <label title={addonTitle(apart)}>Livery <Toggle checked={isOn(apart, addons)} disabled={switching === apart.path} onChange={(v) => void turn(apart.path, switchAddons(v ? [apart.path] : [], v ? [] : [apart.path]))} label="This livery" /></label>
+              )}
+              {(!now.on || !has(version)) && <span>Start switches it on for you.</span>}
+            </div>
           )}
         </div>
       )}
@@ -207,6 +263,7 @@ export function Apron({
                         paint={p}
                         image={(p.options.find((o) => o.aircraft === aircraft) ?? p.options[0]!).image}
                         chosen={p === paint}
+                        on={has(p.options.find((o) => o.aircraft === aircraft) ?? p.options[0])}
                         onChoose={() => (toggle(false), onVersion(p.options.find((o) => o.aircraft === aircraft) ?? p.options[0]!))}
                       />
                     ))}

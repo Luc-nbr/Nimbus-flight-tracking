@@ -5,6 +5,7 @@
 // first zoom levels and the next zoom level around the view are fetched ahead,
 // so zooming and panning seldom wait on the network.
 import { addProtocol, type Map as MlMap, type RequestParameters } from "maplibre-gl";
+import { flattenDem, isDem } from "./flatAirports";
 
 const CACHE = "kronos-map-v1";
 const PROTOCOL = "kcache";
@@ -120,7 +121,15 @@ export function installTileCache() {
     const expires = res.headers.get("expires");
     if (params.type === "json") return { data: await res.json(), cacheControl, expires };
     if (params.type === "string") return { data: await res.text(), cacheControl, expires };
-    return { data: await res.arrayBuffer(), cacheControl, expires };
+    const data = await res.arrayBuffer();
+    if (!isDem(url)) return { data, cacheControl, expires };
+    // Stored as they came, and levelled each time: airports can then change with the runways.
+    const other = async (u: string) => {
+      const r = await cachedFetch(u, "arrayBuffer");
+      if (!r.ok) throw new Error(`${r.status} ${u}`);
+      return r.arrayBuffer();
+    };
+    return { data: await flattenDem(url, data, other), cacheControl, expires };
   });
 }
 

@@ -4,6 +4,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ConfirmHost } from "./components/ConfirmDialog";
 // Keeps the last errors on this device, also uncaught ones (lib/errorLog).
 import "./lib/errorLog";
+import "./shell/shell.css";
+import { useLiftOff } from "./components/Loading";
 import { ScreenshotPrompt } from "./components/ScreenshotPrompt";
 import { PasswordRecoveryDialog, PilotNameDialog } from "./components/Account";
 import { AuthProvider, useAuth } from "./lib/auth";
@@ -110,6 +112,7 @@ const Screens = memo(function Screens() {
 
 function Shell() {
   const { session, loading } = useAuth();
+  useLiftOff(!loading);
   usePrefs(); // units, time zone: formatters read the current preferences
 
   const status = useTrackerStatus();

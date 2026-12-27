@@ -1,8 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useExtended } from "../../lib/prefs";
 import { hasTracker, tracker, type TrackerSettings } from "../../lib/tracker";
 
-/** A titled group of rows in one tile, with hairlines between rows. */
-export function Group({ title, description, children, action }: { title: string; description?: ReactNode; children: ReactNode; action?: ReactNode }) {
+/** A titled group of rows in one tile, with hairlines between rows. An `advanced` one is only in the extended view. */
+export function Group({ title, description, children, action, advanced }: { title: string; description?: ReactNode; children: ReactNode; action?: ReactNode; advanced?: boolean }) {
+  const extended = useExtended();
+  if (advanced && !extended) return null;
   return (
     <section className="space-y-2">
       <div className="flex items-end justify-between gap-3">

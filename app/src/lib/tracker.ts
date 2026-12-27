@@ -200,6 +200,8 @@ export interface TrackerStatus {
   sayIntentions: { trafficEnabled: boolean | null; trafficDensity: string | null; trafficRadiusNm: number | null; currentAirport: string | null } | null;
   /** Start was pressed before the simulator sent data: the flight starts once it does. */
   startWaiting?: boolean;
+  /** The pilot keeps this flight out of the logbook (free flight). */
+  unrecorded?: boolean;
 }
 
 export interface AiAircraft {
@@ -269,6 +271,8 @@ export const tracker = {
   /** Start a flight now, at the aircraft's position (rejects with a reason). */
   startFlight: () => invoke<void>("start_flight"),
   cancelStart: () => invoke<void>("cancel_start"),
+  /** Fly without the logbook: no flight starts until the pilot starts one or the simulator closes. */
+  holdRecording: (on: boolean) => invoke<void>("hold_recording", { on }),
   /** End the flight in progress now: completed when it has landed, else aborted. */
   endFlight: () => invoke<void>("end_flight"),
   fetchSimbrief: async (username: string): Promise<FlightPlan | null> => {

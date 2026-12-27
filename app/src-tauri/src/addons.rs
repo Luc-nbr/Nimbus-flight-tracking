@@ -12,7 +12,7 @@ use nimbus_core::msfs_flight::{self as msfs, Client, Flight, Model, Places, SimS
 use nimbus_core::scenery;
 use nimbus_core::simconnect::msfs::MsfsOptions;
 use serde::{Deserialize, Serialize};
-use tauri::{Emitter, State};
+use tauri::{Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 use tokio_util::sync::CancellationToken;
 
@@ -395,6 +395,9 @@ pub struct FlightRequest {
 pub struct Wish {
     runway: bool,
     name: String,
+    /// Where it is, when it was chosen from another map than the simulator's: that may have another name for it.
+    #[serde(default)]
+    near: Option<(f64, f64)>,
 }
 
 /// What came of it.
@@ -422,6 +425,16 @@ fn any_stand(places: &Places) -> Option<Stand> {
     roomy("gate").or_else(|| roomy("ramp")).or_else(|| places.stands.iter().filter(|s| s.kind != "military").max_by_key(size)).cloned()
 }
 
+/// Metres between two places on one airport.
+fn metres(a: (f64, f64), b: (f64, f64)) -> f64 {
+    let north = (b.0 - a.0) * 111_200.0;
+    let east = (b.1 - a.1) * 111_320.0 * a.0.to_radians().cos();
+    north.hypot(east)
+}
+
+/// Within this distance it is the same stand, whatever it is called.
+const SAME_STAND_M: f64 = 150.0;
+
 /// The place to start: as the simulator has it now, with the sceneries that are on.
 fn place(places: &Places, wish: Option<&Wish>) -> Option<(Start, Ready)> {
     let same = |a: &str, b: &str| {
@@ -430,12 +443,21 @@ fn place(places: &Places, wish: Option<&Wish>) -> Option<(Start, Ready)> {
     };
     let stand = |s: Stand| (format!("stand {}", s.name), Start::Stand(s));
     let runway = |r: msfs::RunwayStart| (format!("runway {}", r.name), Start::Runway(r));
-    let asked = wish.and_then(|w| match w.runway {
-        true => places.runways.iter().find(|r| same(&r.name, &w.name)).cloned().map(runway),
-        false => places.stands.iter().find(|s| same(&s.name, &w.name)).cloned().map(stand),
+    // The place, and whether it is the one that was asked for.
+    let found = wish.and_then(|w| {
+        if w.runway {
+            return places.runways.iter().find(|r| same(&r.name, &w.name)).map(|r| (runway(r.clone()), true));
+        }
+        let far = |s: &Stand| w.near.map(|at| metres(at, (s.latitude, s.longitude)));
+        if let Some(s) = places.stands.iter().find(|s| same(&s.name, &w.name) && far(s).is_none_or(|m| m < 2.0 * SAME_STAND_M)) {
+            return Some((stand(s.clone()), true));
+        }
+        let parking = places.stands.iter().filter(|s| ["gate", "ramp", "dock", "cargo", "military"].contains(&s.kind.as_str()));
+        let (s, m) = parking.filter_map(|s| Some((s, far(s)?))).min_by(|a, b| a.1.total_cmp(&b.1))?;
+        Some((stand(s.clone()), m < SAME_STAND_M))
     });
-    let missing = wish.filter(|_| asked.is_none()).map(|w| w.name.clone());
-    let (place, start) = asked.or_else(|| any_stand(places).map(stand)).or_else(|| places.runways.first().cloned().map(runway))?;
+    let missing = wish.filter(|_| !matches!(found, Some((_, true)))).map(|w| w.name.clone());
+    let (place, start) = found.map(|(p, _)| p).or_else(|| any_stand(places).map(stand)).or_else(|| places.runways.first().cloned().map(runway))?;
     Some((start, Ready { place, missing }))
 }
 
@@ -486,19 +508,20 @@ async fn start_flight(app: &tauri::AppHandle, addons: Arc<Addons>, scenery: Arc<
         tokio::time::sleep(Duration::from_secs(2)).await;
         // It accepts a connection more than a minute before it answers.
         let Ok(mut sim) = Client::open(&MsfsOptions::default(), Duration::from_secs(180)).await else { continue };
-        let mut quiet = 0;
+        let mut menu_since = None;
+        let mut quiet = false;
         while let Ok(screen) = sim.screen().await {
             match screen {
-                SimScreen::Menu => quiet += 1,
+                SimScreen::Menu => quiet = sim.menu_is_quiet(menu_since.get_or_insert_with(Instant::now).elapsed()),
                 SimScreen::Flight => return Err("There is a flight open in the simulator. Go back to its main menu first.".into()),
-                SimScreen::Loading => quiet = 0,
+                SimScreen::Loading => menu_since = None,
             }
-            if quiet >= 3 || begin.elapsed() > START_PATIENCE {
+            if quiet || begin.elapsed() > START_PATIENCE {
                 break;
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
-        if quiet >= 3 {
+        if quiet {
             break sim;
         }
     };
@@ -520,7 +543,10 @@ async fn start_flight(app: &tauri::AppHandle, addons: Arc<Addons>, scenery: Arc<
         addons.save_places(&icao, &places);
     }
     msfs::write_flight(&file, &flight).map_err(|e| e.to_string())?;
-    sim.load(&file).await.map_err(|e| e.to_string())?;
+    let aircraft = sim.load(&file).await.map_err(|e| e.to_string())?;
+    if aircraft != 1 {
+        app.state::<Arc<crate::shell::Shell>>().log(&format!("The stand was empty after loading ({aircraft} aircraft got ready), so the flight was loaded again."));
+    }
     Ok(ready)
 }
 
@@ -577,11 +603,24 @@ mod tests {
         let stand = Stand { name: "G 12".into(), code: "GATE_G".into(), number: 12, suffix: "NONE".into(), kind: "gate".into(), latitude: 0.0, longitude: 0.0, heading: 0.0, radius_m: 40.0, x: 0.0, y: 0.0 };
         let runway = msfs::RunwayStart { name: "04".into(), number: 4, designator: "NONE".into(), latitude: 0.0, longitude: 0.0, heading: 40.0, altitude_m: 0.0 };
         let places = Places { altitude_m: 0.0, stands: vec![Stand { name: "A 1".into(), radius_m: 30.0, ..stand.clone() }, stand], runways: vec![runway], ..Default::default() };
-        let go = |runway: bool, name: &str| place(&places, Some(&Wish { runway, name: name.into() })).unwrap().1;
+        let go = |runway: bool, name: &str| place(&places, Some(&Wish { runway, name: name.into(), near: None })).unwrap().1;
         assert_eq!(go(false, "g12"), Ready { place: "stand G 12".into(), missing: None });
         assert_eq!(go(true, "4"), Ready { place: "runway 04".into(), missing: None });
         assert_eq!(go(false, "Z 99"), Ready { place: "stand A 1".into(), missing: Some("Z 99".into()) });
         assert_eq!(place(&places, None).unwrap().1.place, "stand A 1");
         assert!(place(&Places::default(), None).is_none());
+    }
+
+    #[test]
+    fn finds_the_stand_under_another_name() {
+        let at = |name: &str, kind: &str, latitude: f64| Stand { name: name.into(), code: "GATE_G".into(), number: 1, suffix: "NONE".into(), kind: kind.into(), latitude, longitude: 4.76, heading: 0.0, radius_m: 40.0, x: 0.0, y: 0.0 };
+        let places = Places { stands: vec![at("Gate 7", "gate", 52.3000), at("Parking 8", "ramp", 52.3100), at("Fuel", "fuel", 52.3101)], ..Default::default() };
+        let go = |name: &str, near: f64| place(&places, Some(&Wish { runway: false, name: name.into(), near: Some((near, 4.76)) })).unwrap().1;
+        // Called differently, but the same place.
+        assert_eq!(go("D 12", 52.3101), Ready { place: "stand Parking 8".into(), missing: None });
+        // The same name elsewhere on the airport is not the one that was chosen.
+        assert_eq!(go("Gate 7", 52.3099).place, "stand Parking 8");
+        // Nothing there: the nearest, and say so.
+        assert_eq!(go("D 12", 52.3060), Ready { place: "stand Parking 8".into(), missing: Some("D 12".into()) });
     }
 }

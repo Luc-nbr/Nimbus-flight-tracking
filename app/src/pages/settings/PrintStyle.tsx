@@ -136,7 +136,7 @@ export function PrintStyle({ s, save, ready }: { s: PrinterSettings; save: Save;
         {current === "custom" && <p className="px-1 text-[11px] text-muted">Your own style. Pick a ready-made one above to start again.</p>}
       </section>
 
-      <Group title="Letters and layout" description={`${colsFor(style, s.paperMm)} characters per line on ${s.paperMm} mm paper with these settings.`}>
+      <Group advanced title="Letters and layout" description={`${colsFor(style, s.paperMm)} characters per line on ${s.paperMm} mm paper with these settings.`}>
         <Row label="Font" hint="Compact fits more on a line (64 instead of 48 characters on 80 mm), in smaller letters.">
           <Segmented
             label="Font"

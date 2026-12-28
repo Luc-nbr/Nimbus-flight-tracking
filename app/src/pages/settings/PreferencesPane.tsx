@@ -78,7 +78,7 @@ export function PreferencesPane() {
       </Group>
 
       <Group title="Map and live flight" description="The style of the map and the traffic on it are in the menu on the map itself.">
-        <Row label="Follow my aircraft" hint="The camera follows your aircraft while a flight is in progress (chase cam). There is a button for it on the map too.">
+        <Row label="Follow my aircraft" hint="Every flight starts with the camera flying along with your aircraft. The blue aircraft at the bottom left does the same at any moment.">
           <Toggle checked={p.chaseCam} onChange={(v) => setPref("chaseCam", v)} label="Follow my aircraft" />
         </Row>
         <Row label="End a flight with one click" hint="Off: hold the End flight button for a moment, so a stray click can't end a long flight.">

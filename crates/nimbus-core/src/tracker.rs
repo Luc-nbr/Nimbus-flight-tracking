@@ -12,7 +12,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::recorder::{FlightRecorder, FlightSummary, RecorderOutput};
+use crate::recorder::{FlightRecorder, FlightStatus, FlightSummary, RecorderOutput};
 use crate::saved_flight::{SavedFlight, SavedFlightFile};
 use crate::simbrief::FlightPlan;
 use crate::simconnect::{self, MsfsOptions};
@@ -63,6 +63,8 @@ pub struct TrackerSettings {
     /// Kronos Flight itself closed or crashed mid-flight: opened again within this
     /// many minutes (at most [`MAX_RESUME_MINUTES`]) the flight carries on; 0 = never.
     pub resume_minutes: u32,
+    /// Take a flight that ended without a landing out of the logbook.
+    pub delete_unfinished: bool,
 }
 
 /// Longest time a flight waits for Kronos Flight or the simulator to come back.
@@ -96,6 +98,7 @@ impl Default for TrackerSettings {
             end_on_teleport: true,
             pause_on_disconnect: true,
             resume_minutes: MAX_RESUME_MINUTES,
+            delete_unfinished: false,
         }
     }
 }
@@ -860,8 +863,15 @@ impl Runtime {
                         Some(r) => format!("Flight {}: {:.0} nm, landing {r} fpm.", summary.status.as_str(), summary.distance_nm),
                         None => format!("Flight {}: {:.0} nm.", summary.status.as_str(), summary.distance_nm),
                     });
-                    f.summary = Some(summary);
-                    self.last_flight = Some(f);
+                    if self.settings.delete_unfinished && summary.status == FlightStatus::Aborted {
+                        // After everything else of this flight in the queue.
+                        self.uploader.push(Op::DeleteFlight { id: f.id }).await;
+                        self.log("Not finished, so it is deleted from your logbook, as you chose in Settings.");
+                        self.last_flight = None;
+                    } else {
+                        f.summary = Some(summary);
+                        self.last_flight = Some(f);
+                    }
                     if let Some(file) = &self.saved_flight {
                         file.remove().await;
                     }

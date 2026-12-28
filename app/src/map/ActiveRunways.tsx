@@ -8,6 +8,7 @@ import { findRunway, loadRunways, type Runway, type RunwayInUse } from "../lib/r
 import { hasTracker } from "../lib/tracker";
 import { airportsIn } from "./AirportsLayer";
 import { useMapInstance } from "./MapProvider";
+import { isFlyAlong } from "./useFlyAlong";
 import { offsetPoint, threshold } from "./RunwayLights";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
 
@@ -173,7 +174,11 @@ export function ActiveRunwaysLayer() {
 
   useEffect(() => {
     if (!map) return;
-    const update = () => {
+    let last = 0;
+    const update = (e?: unknown) => {
+      // The camera flying along moves many times a second.
+      if (isFlyAlong(e) && performance.now() - last < 1000) return;
+      last = performance.now();
       if (map.getZoom() < ACTIVE_RUNWAY_ZOOM) {
         setIcaos((p) => (p.length ? [] : p));
         return;

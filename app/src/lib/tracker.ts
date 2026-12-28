@@ -238,6 +238,8 @@ export interface TrackerSettings {
   pauseOnDisconnect: boolean;
   /** Minutes a flight waits for Kronos Flight or the simulator to come back (at most 15; 0 = ends when Kronos Flight closes). */
   resumeMinutes: number;
+  /** Take a flight that ended without a landing out of the logbook. */
+  deleteUnfinished: boolean;
 }
 
 /** An image found in a screenshot folder (nimbus_core::screenshots). */

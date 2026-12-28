@@ -1,8 +1,7 @@
 import { type ExpressionSpecification, Popup, type Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
-import { FollowIcon } from "../components/icons";
+import { stopFlyAlong, useFlyAlongState } from "../lib/flyAlong";
 import { accentColor, routeColor } from "../lib/accent";
 import { palette } from "../lib/palette";
 import { altitudeColorExpr, useAltitudeStops } from "../lib/altitudeColors";
@@ -18,6 +17,7 @@ import { useMapInstance } from "./MapProvider";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
 import { useFlightPath3D } from "./FlightPath3D";
 import { AircraftHover } from "./AircraftHover";
+import { backToGround, useFlyAlong } from "./useFlyAlong";
 import { useTilted } from "./useTilted";
 import { usePlaneColor } from "../lib/planeColor";
 import { prefersReducedMotion, usePrefs } from "../lib/prefs";
@@ -150,32 +150,32 @@ function useAltitudeLineColor(layerId: string, stops: ReturnType<typeof useAltit
 
 /**
  * Your own aircraft from the local tracker, with the path flown so far.
- * `follow` is the chase cam (behind the aircraft); the Follow flight button on
- * the map keeps the aircraft in the middle and leaves zoom, tilt and rotation
- * to you. Dragging the map stops either.
+ * With `flyAlong` the camera can fly along with it (the blue aircraft at the
+ * bottom left, shell/OwnFlight). Dragging the map lets go.
  */
-export function OwnshipLayer({ status, follow = false, setFollow }: { status: TrackerStatus | null; follow?: boolean; setFollow?: (v: boolean) => void }) {
+export function OwnshipLayer({ status, flyAlong = false }: { status: TrackerStatus | null; flyAlong?: boolean }) {
   const map = useMapInstance();
   const { terrain3d } = useLayers();
-  const [centered, setCentered] = useState(false);
-  const flying = Boolean(status?.flight);
+  const { on, press } = useFlyAlongState();
   // Kept app-wide (lib/ownTrack), so it survives switching screens until the flight ends.
   const trail = useOwnTrack();
-  const sample = status?.sample ?? null;
+  // Paused: where it was when the simulator went away.
+  const sample = status?.sample ?? status?.flight?.sample ?? null;
+  const along = flyAlong && on && Boolean(status?.flight && sample);
 
   const tilted = useTilted();
   const color = usePlaneColor();
-  // In 3D the aircraft sits on its path (FlightPath3D), not on the ground.
+  // In 3D, and with the camera along, it is drawn by FlightPath3D.
   const plane = useMemo(
     () =>
-      sample && !tilted
+      sample && !tilted && !along
         ? {
             type: "Feature" as const,
             properties: { heading: sample.headingDeg },
             geometry: { type: "Point" as const, coordinates: [sample.longitude, sample.latitude] },
           }
         : EMPTY_FC,
-    [sample, tilted],
+    [sample, tilted, along],
   );
   // The recorded path changes every few seconds; only the short piece from its
   // last point to the aircraft follows every sample (twice a second). Sending
@@ -203,70 +203,30 @@ export function OwnshipLayer({ status, follow = false, setFollow }: { status: Tr
   const stops = useAltitudeStops();
   useAltitudeLineColor("own-trail", stops);
   useAltitudeLineColor("own-trail-tail", stops);
-  useFlightPath3D(
+  const layer = useFlightPath3D(
     "own-path-3d",
     trail,
     tilted,
     sample ? { lon: sample.longitude, lat: sample.latitude, alt: sample.altitudeFt, heading: sample.headingDeg, color, extend: true } : null,
   );
 
-  // Chase cam: sit behind the aircraft, looking along its heading.
+  useFlyAlong(map, sample, along, press, terrain3d, layer);
+  // Moving the map by hand lets go (zooming, turning and tilting do not).
   useEffect(() => {
-    if (!map || !follow || !sample) return;
-    map.easeTo({
-      center: [sample.longitude, sample.latitude],
-      elevation: terrain3d ? Math.max(0, sample.altitudeFt * 0.3048 * altScale(9.5)) : 0,
-      bearing: terrain3d ? sample.headingDeg : 0,
-      pitch: terrain3d ? 72 : 0,
-      zoom: terrain3d ? 9.5 : Math.max(map.getZoom(), 7),
-      duration: 900,
-      essential: false,
-    });
-  }, [map, follow, sample, terrain3d]);
-
-  // Follow flight: the aircraft stays in the middle (on its path, at altitude, in 3D).
-  const following = centered && !follow && flying;
-  const firstFollow = useRef(true);
-  useEffect(() => {
-    if (!following) firstFollow.current = true;
-  }, [following]);
-  useEffect(() => {
-    if (!map || !following || !sample) return;
-    const zoom = firstFollow.current ? Math.max(map.getZoom(), 6) : map.getZoom();
-    firstFollow.current = false;
-    map.easeTo({
-      center: [sample.longitude, sample.latitude],
-      elevation: terrain3d ? Math.max(0, sample.altitudeFt * 0.3048 * altScale(zoom)) : 0,
-      zoom,
-      duration: 900,
-      easing: (t) => t,
-      essential: false,
-    });
-  }, [map, following, sample, terrain3d]);
-  // Chase cam on: the button hands over to it.
-  useEffect(() => {
-    if (follow) setCentered(false);
-  }, [follow]);
-  // Moving the map by hand ends following (turning and tilting do not).
-  useEffect(() => {
-    if (!map) return;
-    const stop = (e: { originalEvent?: unknown }) => {
-      if (!e.originalEvent) return;
-      setCentered(false);
-      setFollow?.(false);
-    };
-    // The centre button takes the camera over too.
-    const recentered = () => {
-      setCentered(false);
-      setFollow?.(false);
+    if (!map || !flyAlong) return;
+    const stop = (e: { originalEvent?: unknown }) => void (e.originalEvent && stopFlyAlong());
+    // Something else takes the camera over, right after this.
+    const taken = () => {
+      stopFlyAlong();
+      backToGround(map);
     };
     map.on("dragstart", stop);
-    map.on(RECENTER_EVENT as never, recentered);
+    map.on(RECENTER_EVENT as never, taken);
     return () => {
       map.off("dragstart", stop);
-      map.off(RECENTER_EVENT as never, recentered);
+      map.off(RECENTER_EVENT as never, taken);
     };
-  }, [map, setFollow]);
+  }, [map, flyAlong]);
 
   // Coloured by altitude, like the 3D path and recorded tracks (Settings → Appearance).
   useGeoJsonLayer("own-trail", flown, [
@@ -301,33 +261,7 @@ export function OwnshipLayer({ status, follow = false, setFollow }: { status: Tr
   ]);
   // The SimBrief plan of this flight, or the one ready for the next flight.
   // Mounted as a child, so its layers lie under the trail and the aircraft.
-  const on = following || (follow && flying);
-  const host = map?.getContainer().parentElement;
-  return (
-    <>
-      <PlanRouteLayer plan={status?.flight?.plan ?? status?.armedPlan ?? null} id="own-plan" />
-      {host &&
-        flying &&
-        sample &&
-        createPortal(
-          <button
-            onClick={() => {
-              if (on) {
-                setCentered(false);
-                setFollow?.(false);
-              } else setCentered(true);
-            }}
-            aria-pressed={on}
-            title={on ? "Stop following your aircraft" : "Follow flight: keep your aircraft in the middle of the map"}
-            className={`lift press absolute bottom-[232px] right-3 z-10 flex h-9 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[13px] font-medium ${on ? "bg-accent text-accent-ink" : "bg-panel text-text hover:bg-panel-3"}`}
-          >
-            <FollowIcon width={16} height={16} />
-            {on ? "Following" : "Follow flight"}
-          </button>,
-          host,
-        )}
-    </>
-  );
+  return <PlanRouteLayer plan={status?.flight?.plan ?? status?.armedPlan ?? null} id="own-plan" />;
 }
 
 type RoutePart = PlanFix["part"] | "final";
@@ -842,6 +776,8 @@ export function AirportFocus({ airport, onClose }: { airport: Airport | null | u
   useEffect(() => () => void (beforeAirport = null), [map]);
   useEffect(() => {
     if (!map || !airport) return;
+    // The camera leaves your own aircraft.
+    map.fire(RECENTER_EVENT as never);
     // From one airport to the next: keep the view from before the first.
     if (!beforeAirport) {
       const view = { center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() };

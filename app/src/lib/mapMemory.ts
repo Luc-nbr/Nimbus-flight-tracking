@@ -81,7 +81,8 @@ export function leanMap(map: MlMap) {
   let resting = false;
   let rest: ReturnType<typeof setTimeout> | undefined;
   const keepTiles = () => (own._maxTileCacheSize = quiet || resting ? 0 : TILES_KEPT);
-  const active = () => {
+  const active = (e?: unknown) => {
+    if ((e as { flyAlong?: boolean } | undefined)?.flyAlong) return;
     clearTimeout(rest);
     rest = setTimeout(() => {
       resting = true;

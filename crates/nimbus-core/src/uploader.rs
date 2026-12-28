@@ -33,6 +33,8 @@ pub enum Op {
     /// Update a flight. `live` updates replace each other while queued.
     UpdateFlight { id: Uuid, row: Value, live: bool, arrival_lookup: Option<[f64; 2]> },
     Insert { table: String, rows: Value },
+    /// Take a flight out of the logbook, with everything recorded of it.
+    DeleteFlight { id: Uuid },
 }
 
 /// Results the tracker shows in the UI.
@@ -219,6 +221,7 @@ impl Uploader {
                 b.update(token, "flights", "id", &id.to_string(), &row).await
             }
             Op::Insert { table, rows } => b.insert(token, table, rows).await,
+            Op::DeleteFlight { id } => b.delete(token, "flights", "id", &id.to_string()).await,
         }
     }
 }

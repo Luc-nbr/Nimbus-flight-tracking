@@ -1,12 +1,14 @@
 // The pilot's aircraft, arranged: maker, aircraft, type, livery and version.
 import { useEffect, useState } from "react";
-import { flightImage, flightNeeds, isOn, liveryFits, switchAddons, type Addon, type AddonsState, type FlightChoices, type HangarAircraft } from "../../lib/addons";
+import { flightImage, flightNeeds, isOn, liveryFits, planes, switchAddons, type Addon, type AddonsState, type FlightChoices, type HangarAircraft } from "../../lib/addons";
 
 /** One product: the pilot's own folder for it ("Fenix A320 Family"). */
 export interface Fleet {
   name: string;
   maker: string;
   types: PlaneType[];
+  /** It comes with the simulator or from its Marketplace: always there, nothing to switch. */
+  builtIn?: boolean;
 }
 /** "A319": what a pilot would call another aircraft. */
 export interface PlaneType {
@@ -38,8 +40,9 @@ export interface Version {
 
 // Add-ons rarely say who built the real aircraft; its type does.
 const MAKERS: [string, RegExp][] = [
-  ["Airbus", /\bA-?(2[12]0|3[0-8]0|31[89]|32[01]|400M)|\bH1[2-7][05]\b|beluga/i],
+  ["Airbus", /\bA-?(2[12]0|3[0-8]0|31[89]|32[01]|400M)|\bH1[2-7][05]\b|beluga|eurocopter/i],
   ["Boeing", /\bB?7[0-8]7\b|\bB(52|17)\b/i],
+  ["Douglas", /\bDC-?3\b/i],
   ["McDonnell Douglas", /\b(MD|DC)-?\d/i],
   ["Embraer", /\bE-?(1[79][05]|70|75|90|95)\b|\bERJ|embraer|phenom|legacy/i],
   ["Bombardier", /\bCRJ|bombardier|challenger|global \d|learjet/i],
@@ -47,15 +50,20 @@ const MAKERS: [string, RegExp][] = [
   ["ATR", /\bATR/i],
   ["Fokker", /fokker|\bF-?(27|28|50|70|100)\b/i],
   ["British Aerospace", /\bBAe|\b146\b|avro|jetstream|concorde/i],
-  ["Cessna", /cessna|caravan|citation|\bC-?(1[5-9]\d|20[68]|3\d\d|4\d\d)\b|longitude/i],
+  ["Cessna", /cessna|caravan|citation|\bC-?(1[5-9]\d|20[68]|3\d\d|4\d\d)(?!\d)|longitude/i],
   ["Beechcraft", /beech|king air|baron|bonanza/i],
   ["Diamond", /diamond|\bDA-?(20|40|42|50|62)/i],
   ["Honda", /honda|hjet/i],
   ["Piper", /piper|\bPA-?\d\d/i],
-  ["Cirrus", /cirrus|\bSR-?2\d/i],
+  ["Cirrus", /cirrus|vision jet|\bSR-?2\d/i],
   ["Pilatus", /pilatus|\bPC-?\d/i],
   ["Daher", /daher|\bTBM/i],
   ["Gulfstream", /gulfstream|\bG-?[4-7]\d0\b/i],
+  ["Bell", /\bbell\b/i],
+  ["CubCrafters", /\b(x|nx)cub\b/i],
+  ["Zlin", /\bzlin\b/i],
+  ["Robin", /\brobin\b/i],
+  ["Pipistrel", /pipistrel/i],
 ];
 const OTHER = "Other aircraft";
 
@@ -159,7 +167,71 @@ function paintsOf(c: FlightChoices, fleet: string, type: string, planes: HangarA
   return [...by.values()].sort((a, b) => Number(b.airline) - Number(a.airline) || a.name.localeCompare(b.name) || a.detail.localeCompare(b.detail));
 }
 
-/** Everything the pilot has, by maker, and by the number in the name: the 737 before the 757. */
+const makerOf = (text: string, builder = "") => MAKERS.find(([, like]) => like.test(text))?.[0] ?? (builder ? builder.charAt(0) + builder.slice(1).toLowerCase() : OTHER);
+
+/** By maker, and by the number in the name: the 737 before the 757. The pilot's add-ons before what MSFS has. */
+function arranged(all: Fleet[]): Fleet[] {
+  const number = (f: Fleet) => /\d+/.exec(f.name)?.[0] ?? f.name;
+  const last = (f: Fleet) => Number(f.maker === OTHER);
+  return all.sort((a, b) => last(a) - last(b) || a.maker.localeCompare(b.maker) || Number(a.builtIn ?? false) - Number(b.builtIn ?? false) || number(a).localeCompare(number(b), undefined, { numeric: true }) || a.name.localeCompare(b.name));
+}
+
+/** Where the name of an aircraft ends, and how it is fitted out begins. */
+const FITTED =
+  /\s+(?=(?:passengers?|cargo|freighter|vip|bbj|eis\d|private|aerial(?:app)?|scientific|skydive|medic|medevac|floats?|skis?|wheels|tow|rescue|firefighting|air ambulance|ambulance|search|sightseeing|highline|stol|classic|g1000|ifd|g950|gauge|amphibious|fairing|standard|tundra|lite|winglets|complete|executive|family|default|lifting|reno|race|spray|pro|manchester|oberon|tristan|asobo|microsoft)\b)|\s*[:(/]|\s+-\s/i;
+/** Not what most flights are made with: after the others. */
+const SPECIAL = /freight|cargo|vip|bbj|charter|aerial|rescue|medic|medevac|skydive|scientific|float|ski|tow|fire|ambulance|search|p2f|beluga|\dF$/i;
+
+/** "A340-300 VIP EIS1" is an A340, of the type A340-300, fitted out as "VIP EIS1". */
+function simulatorName(title: string): { product: string; type: string; fitted: string } {
+  const t = title.replace(/_/g, " ").replace(/\s*\[[^\]]*\]/g, "").replace(/^(asobo|microsoft|fsreborn)\s+/i, "").replace("PC-12NGX", "PC-12 NGX").trim();
+  // Of these every livery is an aircraft of its own.
+  const at = /^(Douglas DC-3|Edge540)(?=\s)/.exec(t)?.[0].length ?? FITTED.exec(t)?.index ?? t.length;
+  const type = t.slice(0, at) || t;
+  const words = pieces(t.slice(at).replace(/^[\s:/-]+/, ""));
+  return { product: /^(A3\d0|7\d7)(?=[-\s])/.exec(type)?.[0] ?? type, type, fitted: words.map((w) => WORDS.reduce((s, [from, to]) => s.replace(from, to), w)).join(", ") };
+}
+
+/**
+ * The aircraft that come with MSFS or from its Marketplace. Their files are
+ * closed, so this is what the simulator told about them: no pictures, and its
+ * liveries cannot be asked for. Those only for traffic are not for flying.
+ */
+export function simulatorFleets(c: FlightChoices, own: Fleet[]): Fleet[] {
+  const products = new Map<string, Map<string, { title: string; fitted: string }[]>>();
+  for (const { title } of planes(c).filter((p) => !p.own && !/passive/i.test(p.title))) {
+    const { product, type, fitted } = simulatorName(title);
+    const types = products.get(product) ?? new Map<string, { title: string; fitted: string }[]>();
+    products.set(product, types.set(type, [...(types.get(type) ?? []), { title, fitted }]));
+  }
+  const taken = new Set(own.map((f) => f.name));
+  // The plain one first, then with passengers.
+  const special = (s: string) => (!s || /^standard/i.test(s) ? -2 : /^passengers?$/i.test(s) ? -1 : Number(SPECIAL.test(s)));
+  return [...products].map(([product, types]): Fleet => ({
+    name: taken.has(product) ? `${product} (MSFS)` : product,
+    maker: makerOf(product),
+    builtIn: true,
+    types: [...types]
+      .sort(([a], [b]) => special(a) - special(b) || a.localeCompare(b, undefined, { numeric: true }))
+      .map(([type, list]) => {
+        const sorted = list.sort((a, b) => special(a.fitted) - special(b.fitted) || a.fitted.localeCompare(b.fitted));
+        const options = sorted.map(({ title, fitted }): Version => ({ aircraft: title, livery: "", tail: "", image: null, label: fitted || "Standard", addon: "" }));
+        return {
+          name: type,
+          planes: sorted.map(({ title }) => ({ title, maker: "", builder: "", model: type, variation: "", family: `msfs ${title}`, tags: [], tail: "", image: null, addon: "" })),
+          paints: [{ key: "Standard", name: "Standard", detail: "", airline: false, options }],
+        };
+      }),
+  }));
+}
+
+/** Everything there is to fly: the pilot's add-ons and what MSFS has itself. */
+export function wholeFleet(c: FlightChoices, addons: Addon[]): Fleet[] {
+  const own = fleets(c, addons);
+  return arranged([...own, ...simulatorFleets(c, own)]);
+}
+
+/** The pilot's add-ons. */
 export function fleets(c: FlightChoices, addons: Addon[]): Fleet[] {
   const byPath = new Map(addons.map((a) => [a.path, a]));
   const by = new Map<string, HangarAircraft[]>();
@@ -172,7 +244,7 @@ export function fleets(c: FlightChoices, addons: Addon[]): Fleet[] {
   const all = [...by.entries()].map(([name, planes]): Fleet => {
     const text = `${name} ${planes[0]!.model} ${planes[0]!.title}`;
     const builder = planes.find((p) => p.builder)?.builder ?? "";
-    const maker = MAKERS.find(([, like]) => like.test(text))?.[0] ?? (builder ? builder.charAt(0) + builder.slice(1).toLowerCase() : OTHER);
+    const maker = makerOf(text, builder);
     const types = new Map<string, HangarAircraft[]>();
     for (const p of planes) {
       const type = typeAndRest(p)[0];
@@ -188,9 +260,7 @@ export function fleets(c: FlightChoices, addons: Addon[]): Fleet[] {
     const sorted = [...types].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
     return { name, maker, types: sorted.map(([type, list]) => ({ name: type, planes: list, paints: paintsOf(c, name, type, list) })) };
   });
-  const number = (f: Fleet) => /\d+/.exec(f.name)?.[0] ?? f.name;
-  const last = (f: Fleet) => Number(f.maker === OTHER);
-  return all.sort((a, b) => last(a) - last(b) || a.maker.localeCompare(b.maker) || number(a).localeCompare(number(b), undefined, { numeric: true }) || a.name.localeCompare(b.name));
+  return arranged(all);
 }
 
 /** What an aircraft is made of in the Community folder. */
@@ -212,7 +282,7 @@ export function partsOf(f: Fleet, c: FlightChoices, s: AddonsState): Parts {
   const real = all.filter((a) => a.kind !== "livery");
   const aircraft = real.length ? real : all;
   const liveries = s.addons.filter((a) => painted.has(a.path) || (all.includes(a) && !aircraft.includes(a)));
-  return { aircraft, liveries, on: aircraft.some((a) => isOn(a, s)), own: aircraft.some((a) => a.library) };
+  return { aircraft, liveries, on: Boolean(f.builtIn) || aircraft.some((a) => isOn(a, s)), own: aircraft.some((a) => a.library) };
 }
 
 /** Into the Community folder with everything it needs, or out of it with its liveries. */
@@ -226,16 +296,23 @@ export async function switchFleet(f: Fleet, parts: Parts, on: boolean) {
 }
 
 const DESIGNATORS: Record<string, string> = {
-  A20N: "A320", A21N: "A321", A332: "A330-200", A333: "A330-300", A339: "A330-900", A359: "A350-900", A35K: "A350-1000", A388: "A380", BCS1: "A220-100", BCS3: "A220-300",
+  A20N: "A320", A21N: "A321", A332: "A330-200", A333: "A330-300", A339: "A330-900", A342: "A340-200", A343: "A340-300", A345: "A340-500", A346: "A340-600", A359: "A350-900", A35K: "A350-1000", A388: "A380", BCS1: "A220-100", BCS3: "A220-300",
   B37M: "737-MAX7", B38M: "737-MAX8", B39M: "737-MAX9", B77L: "777F", B77W: "777-300ER", B78X: "787-10", C208: "caravan", HDJT: "honda",
+  AT46: "ATR 42-600", AT76: "ATR 72-600", B350: "king air", BE36: "bonanza", BE58: "baron", C25C: "CJ4", C700: "longitude", C750: "citation x", E55P: "phenom", PC12: "PC-12", SF50: "vision jet", TBM9: "TBM",
 };
 /** A flight plan says "B738"; that is this type of the pilot's fleet. */
 export function typeFor(icao: string, fleet: Fleet[]): { fleet: Fleet; type: PlaneType } | undefined {
   const boeing = /^B7([0-8])([2-9])$/.exec(icao);
-  const like = (DESIGNATORS[icao] ?? (boeing ? `7${boeing[1]}7-${boeing[2]}` : icao)).toLowerCase();
+  // "737 Max 8" and "737-MAX8" are the same.
+  const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const like = plain(DESIGNATORS[icao] ?? (boeing ? `7${boeing[1]}7-${boeing[2]}` : icao));
   if (like.length < 3) return undefined;
-  const all = fleet.flatMap((f) => f.types.map((t) => ({ fleet: f, type: t })));
-  return all.find((x) => x.type.name.toLowerCase().startsWith(like)) ?? all.find((x) => x.fleet.name.toLowerCase().includes(like));
+  const find = (builtIn: boolean) => {
+    const all = fleet.filter((f) => Boolean(f.builtIn) === builtIn).flatMap((f) => f.types.map((t) => ({ fleet: f, type: t })));
+    return all.find((x) => plain(x.type.name).startsWith(like)) ?? all.find((x) => plain(x.fleet.name).includes(like));
+  };
+  // An add-on of the pilot goes before what MSFS has itself.
+  return find(false) ?? find(true);
 }
 
 /** What the types of an aircraft are called next to each other: without the words they all begin with. */

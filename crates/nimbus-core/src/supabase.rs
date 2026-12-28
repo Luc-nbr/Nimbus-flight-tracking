@@ -164,6 +164,18 @@ impl Backend {
         Self::check(res).await.map(|_| ())
     }
 
+    /// DELETE rows where `column = value`.
+    pub async fn delete(&self, token: &str, table: &str, column: &str, value: &str) -> Result<(), ApiError> {
+        let res = self
+            .rest(reqwest::Method::DELETE, table, token)
+            .query(&[(column, format!("eq.{value}"))])
+            .header("Prefer", "return=minimal")
+            .send()
+            .await
+            .map_err(map_err)?;
+        Self::check(res).await.map(|_| ())
+    }
+
     pub async fn rpc(&self, token: &str, function: &str, args: &Value) -> Result<Value, ApiError> {
         let res = self
             .rest(reqwest::Method::POST, &format!("rpc/{function}"), token)

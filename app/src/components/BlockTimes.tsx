@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatDuration } from "../lib/format";
 import { getPrefs } from "../lib/prefs";
 import { estimateArrival, formatRemaining, remainingAlongPath } from "../lib/schedule";
 import type { FlightPlan, FlightSummary, SimSample } from "../lib/tracker";
@@ -28,21 +29,23 @@ function nm(aLat: number, aLon: number, bLat: number, bLon: number) {
 }
 
 /**
- * Off blocks and on blocks, actual or estimated, against the SimBrief
- * schedule, with the time and distance still to go. The times show in UTC or
- * your own time zone; click the zone to switch.
+ * The times under the two airports: off blocks and on blocks, actual or
+ * estimated, against the SimBrief schedule. Under them how far the flight is.
+ * The times show in UTC or your own time zone; click the zone to switch.
  */
 export function BlockTimes({
   summary: s,
   plan,
   sample: x,
   destination,
+  elapsedMin,
 }: {
   summary: FlightSummary;
   plan: FlightPlan | null;
   sample: SimSample | null;
   /** The destination airport, for the distance when there is no planned route. */
   destination?: { latitude: number; longitude: number } | null;
+  elapsedMin?: number | null;
 }) {
   const [zone, setZone] = useState<Zone>(() => getPrefs().time);
   // On the ground nothing else re-renders this: keep the estimate moving.
@@ -83,39 +86,43 @@ export function BlockTimes({
   const zoneButton = (
     <button
       onClick={() => setZone((z) => (z === "utc" ? "local" : "utc"))}
-      className="rounded px-1 text-muted underline decoration-dotted underline-offset-2 hover:text-text"
+      className="press trip-zone"
       title={zone === "utc" ? "Show your local time" : "Show UTC"}
     >
       {zoneName}
     </button>
   );
 
+  const time = (label: string, at: number | null | undefined, sched: number | null, more?: string | null) => (
+    <div>
+      <div className="label">{label}</div>
+      <div className="trip-time">{clock(at, zone)}</div>
+      {sched && <div className="label tabular">Planned {clock(sched, zone)}</div>}
+      {more && <div className="label tabular">{more}</div>}
+    </div>
+  );
+  const toGo = !s.blockOnAt && remainingNm ? remainingNm : null;
   return (
-    <div className="tile px-4 py-3">
-      <div className="grid grid-cols-2 gap-x-3">
-        <div>
-          <div className="text-[12px] text-muted">Off blocks {zoneButton}</div>
-          <div className="tabular mt-0.5 text-h3 text-text">{clock(s.blockOffAt, zone)}</div>
-          {schedOut && <div className="tabular text-[12px] text-muted">Scheduled {clock(schedOut, zone)}</div>}
-        </div>
-        <div className="text-right">
-          <div className="text-[12px] text-muted">On blocks</div>
-          <div className="tabular mt-0.5 text-h3 text-text">
-            {est?.estimated && <span className="mr-1 text-[12px] text-muted">est.</span>}
-            {clock(est?.at, zone)}
-          </div>
-          {schedIn && <div className="tabular text-[12px] text-muted">Scheduled {clock(schedIn, zone)}</div>}
-        </div>
+    <div>
+      <div className="trip-times">
+        {time("Off blocks", s.blockOffAt, schedOut)}
+        {zoneButton}
+        {time(est?.estimated ? "On blocks, expected" : "On blocks", est?.at, schedIn, toGoMin != null ? `In ${formatRemaining(toGoMin)}` : null)}
       </div>
-      {(toGoMin != null || remainingNm != null) && !s.blockOnAt && (
-        <div className="mt-2.5 flex items-baseline justify-between gap-3 border-t border-line pt-2.5 text-[12px]">
-          <span className="text-muted">To destination</span>
-          <span className="tabular text-text">
-            {toGoMin != null && <span className="text-lead">{formatRemaining(toGoMin)}</span>}
-            {remainingNm != null && remainingNm > 0 && <span className="text-muted">, {fmtDist(remainingNm)}</span>}
-          </span>
+      <dl className="trip-far">
+        <div>
+          <dt>Flown</dt>
+          <dd>{fmtDist(flown)}</dd>
         </div>
-      )}
+        <div>
+          <dt>To go</dt>
+          <dd>{toGo ? fmtDist(toGo) : "–"}</dd>
+        </div>
+        <div>
+          <dt>Time so far</dt>
+          <dd>{formatDuration(elapsedMin)}</dd>
+        </div>
+      </dl>
     </div>
   );
 }

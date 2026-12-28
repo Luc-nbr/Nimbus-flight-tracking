@@ -1,4 +1,6 @@
+import { ChevronUp } from "../components/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTrackerSettings } from "./settings/controls";
 import { Link, useSearchParams } from "react-router";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { FlightStatusBar } from "../components/FlightStatusBar";
@@ -8,7 +10,7 @@ import { Flag } from "../components/Flag";
 import { FlightCard } from "../components/FlightCard";
 import { FlightPapers } from "../components/FlightPapers";
 import { cityOf, countryOf, shortCode } from "../components/FlightBits";
-import { Button, Empty, LandingRate, Spinner, Stat } from "../components/ui";
+import { Empty, LandingRate, Spinner, Stat } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { formatDuration, formatNumber } from "../lib/format";
 import { setTraffic } from "../components/LayerBar";
@@ -21,16 +23,15 @@ import { AirportFocus, leaveAirport, NetworkLayer, OwnshipLayer, RoutesLayer, Tr
 import type { FlightWithPilot } from "../lib/types";
 import { useAirports, useFlight, useLiveTraffic, usePilotFlights, usePositions } from "../lib/queries";
 import { useFlightMedia } from "../lib/media";
-import { addScreenshotsToFlight, markHandled, screenshotKey, screenshotTarget, useNewScreenshots } from "../lib/screenshots";
+import { screenshotTarget, useNewScreenshots } from "../lib/screenshots";
 import { MediaGallery } from "../components/MediaGallery";
 import { PlanProcedures } from "../components/PlanProcedures";
 import { BlockTimes } from "../components/BlockTimes";
-import { useThumbnails } from "../components/ScreenshotPrompt";
-import { useQueryClient } from "@tanstack/react-query";
+import { ScreenshotPicker } from "../components/ScreenshotPicker";
 import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type TrackerStatus } from "../lib/tracker";
 import { Panel, PanelStack } from "../shell/Panel";
-import { fmtAlt, fmtDist, fmtSpeed, fmtVs } from "../lib/units";
-import { getPrefs, usePrefs } from "../lib/prefs";
+import { fmtAlt, fmtSpeed, fmtVs } from "../lib/units";
+import { usePrefs } from "../lib/prefs";
 
 /** Home without a flight in progress: starting a flight first, your recent flights below. */
 function HomePanel({ status }: { status: TrackerStatus | null }) {
@@ -91,24 +92,13 @@ function HomePanel({ status }: { status: TrackerStatus | null }) {
   );
 }
 
-/** New screenshots of the live flight, with previews and one button to add them all. */
+/** New screenshots of the live flight, to add all of them or the ones you tap. */
 function NewScreenshots({ flightId }: { flightId: string }) {
   const status = useTrackerStatus();
   const { session } = useAuth();
-  const qc = useQueryClient();
   const target = screenshotTarget(status);
   const found = useNewScreenshots(target?.flightId === flightId ? target : null);
-  const thumbs = useThumbnails(found);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   if (!found.length || !session) return null;
-  const add = async () => {
-    setError(null);
-    const r = await addScreenshotsToFlight(found, flightId, session.user.id, (i, n) => setBusy(`Adding ${i} of ${n}…`));
-    setBusy(null);
-    if (r.error) setError(r.error);
-    if (r.added) void qc.invalidateQueries({ queryKey: ["media", flightId] });
-  };
   return (
     <div className="tile space-y-2.5 p-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -117,24 +107,7 @@ function NewScreenshots({ flightId }: { flightId: string }) {
         </span>
         <span className="text-[12px] text-muted">taken during this flight</span>
       </div>
-      <ul className="flex gap-1.5">
-        {found.slice(0, 4).map((x) => (
-          <li key={x.path} className="h-12 flex-1 overflow-hidden rounded-md bg-panel-3" title={x.name}>
-            {thumbs[x.path] && <img src={thumbs[x.path]} alt={x.name} className="h-full w-full object-cover" />}
-          </li>
-        ))}
-        {found.length > 4 && <li className="grid h-12 w-12 place-items-center rounded-md bg-panel-3 text-[12px] text-muted">+{found.length - 4}</li>}
-      </ul>
-      {error && <p className="text-[12px] text-bad">{error}</p>}
-      <div className="flex items-center justify-end gap-2">
-        {busy && <span className="mr-auto text-[12px] text-muted">{busy}</span>}
-        <Button variant="ghost" className="!h-8" disabled={Boolean(busy)} onClick={() => markHandled(flightId, found.map(screenshotKey))}>
-          Not now
-        </Button>
-        <Button className="!h-8" disabled={Boolean(busy)} onClick={() => void add()}>
-          Add all
-        </Button>
-      </div>
+      <ScreenshotPicker found={found} flightId={flightId} userId={session.user.id} />
     </div>
   );
 }
@@ -155,34 +128,43 @@ function SimbriefLink({ plan }: { plan: FlightPlan | null }) {
     }
   };
   const action = username ? (
-    <button onClick={() => void run()} disabled={state.busy} className="press shrink-0 inline-flex h-10 items-center rounded-full bg-panel-3 px-4 text-[13px] font-medium text-text hover:bg-[var(--primary-hover)] disabled:opacity-50">
+    <button onClick={() => void run()} disabled={state.busy} className="press part-action">
       {state.busy ? "Linking…" : plan ? "Use latest SimBrief plan" : "Link SimBrief plan"}
     </button>
   ) : (
-    <Link to="/settings/connections" className="press shrink-0 inline-flex h-10 items-center rounded-full bg-panel-3 px-4 text-[13px] font-medium text-text hover:bg-[var(--primary-hover)]">
+    <Link to="/settings/connections" className="press part-action">
       Set up SimBrief
     </Link>
   );
   if (!plan) {
     return (
-      <div className="tile flex items-center justify-between gap-3 px-3 py-2.5 text-[12px]">
-        <span className="min-w-0 text-muted">{state.message ?? "No flight plan linked yet"}</span>
-        {action}
-      </div>
+      <section className="part">
+        <h3>Flight plan</h3>
+        <p className="label mt-1">{state.message ?? "None linked to this flight yet."}</p>
+        <div className="mt-3">{action}</div>
+      </section>
     );
   }
+  const waypoints = (plan.fixes ?? []).filter((x) => x.kind !== "toc" && x.kind !== "tod").length;
   return (
-    <div className="tile px-3 py-2 text-[12px]">
-      <div className="flex items-center justify-between gap-2 text-muted">
-        <span>
-          Flight plan, <span className="code text-text">{plan.origin}</span> to <span className="code text-text">{plan.destination}</span>
-          {plan.cruiseAltitudeFt ? <span className="tabular">, FL{Math.round(plan.cruiseAltitudeFt / 100)}</span> : null}
-        </span>
-        {action}
+    <section className="part">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3>Flight plan</h3>
+        {plan.cruiseAltitudeFt ? <span className="label tabular">Cruise FL{Math.round(plan.cruiseAltitudeFt / 100)}</span> : null}
       </div>
-      {plan.route && <div className="selectable mt-1 line-clamp-2 font-mono">{plan.route}</div>}
-      {state.message && <div className="mt-1 text-bad">{state.message}</div>}
-    </div>
+      <PlanProcedures plan={plan} />
+      {plan.route && (
+        <details className="part-route">
+          <summary>
+            Route{waypoints ? `, ${waypoints} waypoints` : ""}
+            <ChevronUp width={16} height={16} />
+          </summary>
+          <p className="selectable">{plan.route}</p>
+        </details>
+      )}
+      <div className="mt-3">{action}</div>
+      {state.message && <p className="mt-2 text-[12px] text-bad">{state.message}</p>}
+    </section>
   );
 }
 
@@ -194,6 +176,7 @@ const HOLD_MS = 1200;
  */
 function EndFlightButton({ landed }: { landed: boolean }) {
   const { endWithClick } = usePrefs();
+  const [settings] = useTrackerSettings();
   const [error, setError] = useState<string | null>(null);
   const [holding, setHolding] = useState(false);
   const timer = useRef<number | null>(null);
@@ -219,7 +202,7 @@ function EndFlightButton({ landed }: { landed: boolean }) {
     timer.current = null;
     setHolding(false);
   };
-  const label = landed ? "End flight" : "End flight (not landed: saved as aborted)";
+  const label = landed ? "End flight" : settings?.deleteUnfinished ? "End flight (not landed: deleted)" : "End flight (not landed: saved as aborted)";
   return (
     <div className="space-y-1">
       <button
@@ -397,30 +380,22 @@ export function CurrentFlightPanel({ status }: { status: TrackerStatus }) {
             </div>
           )}
         </div>
-        {s && <BlockTimes summary={s} plan={plan} sample={x} destination={dest ? airports?.get(dest) : null} />}
-        {plan && (
-          <div className="tile px-3 py-2.5">
-            <PlanProcedures plan={plan} />
-          </div>
-        )}
-        <div>
-          <div className="cells grid-cols-2">
-            <Stat big label="Altitude" value={<Drum value={fmtAlt(x?.altitudeFt)} />} />
-            <Stat big label="Ground speed" value={<Drum value={fmtSpeed(x?.groundSpeedKt)} />} />
-          </div>
-          <div className="cells grid-cols-4 !border-t-0">
-            <Stat label="Climb" value={fmtVs(x?.verticalSpeedFpm)} />
-            <Stat label="Heading" value={`${formatNumber(x?.headingDeg)}°`} />
-            <Stat label="Flown" value={fmtDist(s?.distanceNm)} />
-            <Stat label="Time" value={formatDuration(elapsed)} />
-          </div>
-        </div>
+        {s && <BlockTimes summary={s} plan={plan} sample={x} destination={dest ? airports?.get(dest) : null} elapsedMin={elapsed} />}
         {!f.pausedAt && (s?.untrackedMs ?? 0) >= 60_000 && (
           <p className="px-1 text-[12px] text-muted">Includes {formatDuration(s!.untrackedMs! / 60_000)} that was not tracked.</p>
         )}
+        <section className="part">
+          <h3>Your aircraft now</h3>
+          <div className="gauges">
+            <Stat big label="Altitude" value={<Drum value={fmtAlt(x?.altitudeFt)} />} />
+            <Stat big label="Ground speed" value={<Drum value={fmtSpeed(x?.groundSpeedKt)} />} />
+            <Stat label="Climb" value={fmtVs(x?.verticalSpeedFpm)} />
+            <Stat label="Heading" value={`${formatNumber(x?.headingDeg)}°`} />
+          </div>
+        </section>
         {s?.landingRateFpm !== null && s?.landingRateFpm !== undefined && (
-          <div className="tile flex items-center justify-between px-3 py-2 text-body">
-            <span className="text-muted">Touchdown</span>
+          <div className="part flex items-center justify-between text-body">
+            <h3>Touchdown</h3>
             <span>
               <LandingRate fpm={s.landingRateFpm} withLabel />, {s.landingG} G
             </span>
@@ -428,9 +403,7 @@ export function CurrentFlightPanel({ status }: { status: TrackerStatus }) {
         )}
         <SimbriefLink plan={plan} />
         {plan && <FlightPapers phase={s?.phase} compact />}
-        <div className="flex items-center justify-between gap-3 px-1 text-[12px] text-muted">
-          {status.pendingUploads > 2 && <span>{status.pendingUploads} updates waiting to upload</span>}
-        </div>
+        {status.pendingUploads > 2 && <p className="px-1 text-[12px] text-muted">{status.pendingUploads} updates waiting to upload</p>}
         <EndFlightButton landed={Boolean(s?.landingAt)} />
         </>
         )}
@@ -443,7 +416,6 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
   const [params, setParams] = useSearchParams();
   const [selected, setSelected] = useState<string | null>(null);
   const [selectedNet, setSelectedNet] = useState<TrafficTarget | null>(null);
-  const [follow, setFollow] = useState(() => getPrefs().chaseCam);
   const layers = useLayers();
   const live = useLiveTraffic();
   const vatsim = useNetworkTraffic("vatsim", layers.vatsim);
@@ -522,7 +494,7 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
         />
       )}
       <AirportsLayer />
-      <OwnshipLayer status={status} follow={follow && Boolean(status?.flight)} setFollow={setFollow} />
+      <OwnshipLayer status={status} flyAlong />
       <AirportFocus airport={focusIdent ? airportMap?.get(focusIdent) : null} onClose={clearFocus} />
       <PanelStack>
         {status?.flight ? <CurrentFlightPanel status={status} /> : <HomePanel status={status} />}

@@ -393,11 +393,49 @@ async fn connected() -> Option<Client> {
     Client::open(&MsfsOptions::default(), Duration::from_secs(4)).await.ok()
 }
 
+/// MSFS runs: ask which aircraft it has, once it is done loading. Its own and
+/// those from the Marketplace are in files only it can read.
+pub fn learn_models(app: &tauri::AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let addons = Arc::clone(&app.state::<Arc<Addons>>());
+        while msfs::simulator_runs() {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            let Ok(mut sim) = Client::open(&MsfsOptions::default(), Duration::from_secs(180)).await else { continue };
+            let mut menu_since = None;
+            while let Ok(screen) = sim.screen().await {
+                let ready = match screen {
+                    SimScreen::Menu => sim.menu_is_quiet(menu_since.get_or_insert_with(Instant::now).elapsed()),
+                    SimScreen::Flight => true,
+                    SimScreen::Loading => {
+                        menu_since = None;
+                        false
+                    }
+                };
+                if ready {
+                    let Ok(models) = sim.models().await else { break };
+                    if models.is_empty() {
+                        break;
+                    }
+                    let new = lock(&addons.known).models != models;
+                    if new {
+                        lock(&addons.known).models = models;
+                        addons.save_known();
+                        let _ = app.emit("models-changed", ());
+                    }
+                    return;
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        }
+    });
+}
+
 #[tauri::command]
 pub async fn flight_choices(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>) -> Result<FlightChoices, String> {
     let keep = Arc::clone(&addons);
     if let Some(mut sim) = connected().await {
-        if let Ok(models) = sim.models().await {
+        if let Some(models) = sim.models().await.ok().filter(|m| !m.is_empty()) {
             lock(&keep.known).models = models;
         }
     }

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router";
 import "../components/fly/fly.css";
 import { Apron } from "../components/fly/Apron";
-import { dropPictures, fleets, typeFor, type Version } from "../components/fly/fleet";
+import { dropPictures, typeFor, wholeFleet, type Version } from "../components/fly/fleet";
 import { GroundPlan, type Place } from "../components/fly/GroundPlan";
 import { Stage } from "../components/fly/Stage";
 import { clockText, Sky, weatherName } from "../components/fly/Sky";
@@ -19,6 +19,7 @@ import {
   flightPlaces,
   isOn,
   loadAddons,
+  onModels,
   planes,
   prepareFlight,
   useAddons,
@@ -180,7 +181,7 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
   const plan = free ? null : (status?.armedPlan ?? null);
   const { state: addons } = useAddons();
   const scenery = useScenery();
-  const { data: choices, error } = useQuery({ queryKey: ["flight-choices"], queryFn: flightChoices, staleTime: 60_000, networkMode: "always" });
+  const { data: choices, error, refetch: readAgain } = useQuery({ queryKey: ["flight-choices"], queryFn: flightChoices, staleTime: 60_000, networkMode: "always" });
 
   const [last] = useState(loadLast);
   const [scene, setScene] = useState<"aircraft" | "airport" | "sky">("aircraft");
@@ -197,6 +198,8 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
   const [point, setPoint] = useState<Place | null>(null);
   /** The pier being looked at. */
   const [look, setLook] = useState<string[] | null>(null);
+  /** Only the stands for this kind of aircraft. */
+  const [size, setSize] = useState<string | null>(null);
   /** Sceneries switched by the pilot here; the others follow the suggestion. */
   const [switched, setSwitched] = useState<Record<string, boolean>>({});
 
@@ -204,6 +207,8 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
     void loadAddons();
     return dropPictures;
   }, []);
+  // MSFS told which aircraft it has, while this screen was open.
+  useEffect(() => onModels(() => void readAgain()), [readAgain]);
   const close = () => navigate("/");
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -219,7 +224,7 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
   });
 
   // Everything there is to choose, arranged.
-  const fleet = useMemo(() => (choices && addons ? fleets(choices, addons.addons) : []), [choices, addons]);
+  const fleet = useMemo(() => (choices && addons ? wholeFleet(choices, addons.addons) : []), [choices, addons]);
   const titles = useMemo(() => new Set(choices ? planes(choices).map((p) => p.title) : []), [choices]);
   // The aircraft with the registration of the flight plan, else one of its type, else the one chosen last, else the first.
   const planned = useMemo(() => {
@@ -234,7 +239,7 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
     return options.find((o) => o.aircraft === a && o.livery === l) ?? options[0];
   }, [fleet, plan?.registration, plan?.aircraftIcao, last]);
   const [touched, setTouched] = useState(false);
-  const wish = (!touched && planned) || (picked && titles.has(picked.aircraft) ? picked : fleet[0]?.types[0]?.paints[0]?.options[0]);
+  const wish = (!touched && planned) || (picked && titles.has(picked.aircraft) ? picked : (fleet.find((f) => !f.builtIn) ?? fleet[0])?.types[0]?.paints[0]?.options[0]);
   const aircraft = wish?.aircraft ?? "";
   const fleetNow = fleet.find((f) => f.types.some((t) => t.planes.some((p) => p.title === aircraft)));
   const type = fleetNow?.types.find((t) => t.planes.some((p) => p.title === aircraft));
@@ -280,7 +285,7 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
   const from = known ? places! : (open.data ?? outline);
   const ground = from?.ground.runways.length || from?.stands.length ? from.ground : undefined;
   const stands = useMemo(() => (from?.stands ?? []).filter(isParking), [from]);
-  const goTo = (code: string) => (setAirport(code), setPlace(null), setPoint(null), setLook(null));
+  const goTo = (code: string) => (setAirport(code), setPlace(null), setPoint(null), setLook(null), setSize(null));
 
   // The add-ons this flight needs, and which of them are off.
   const { data: planeNeeds } = useQuery({ queryKey: ["flight-needs", aircraft, version?.livery], queryFn: () => flightNeeds(aircraft, version?.livery || null), enabled: Boolean(aircraft), networkMode: "always" });
@@ -309,7 +314,7 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
   };
 
   // "Fenix A321" says more than "Fenix A320 Family".
-  const title = !fleetNow ? aircraft : fleetNow.types.length > 1 && /\d/.test(type!.name) ? `${fleetNow.name.split(" ")[0]} ${type!.name}` : fleetNow.name;
+  const title = !fleetNow ? aircraft : fleetNow.builtIn ? type!.name : fleetNow.types.length > 1 && /\d/.test(type!.name) ? `${fleetNow.name.split(" ")[0]} ${type!.name}` : fleetNow.name;
   const livery = paint ? [paint.name, paint.detail].filter(Boolean).join(" ") : "Standard";
   const cross = (
     <button className="fly-close press" onClick={close} aria-label="Close" title="Close">
@@ -362,17 +367,17 @@ export function Fly({ status }: { status: TrackerStatus | null }) {
             <Sky airport={field} icao={valid ? icao : ""} value={conditions} onChange={setConditions} />
           ) : (
             <>
-              {ground && <GroundPlan key={`${icao} ${stands.length}`} ground={ground} stands={stands} value={place} point={point} look={look} onChange={setPlace} onPoint={setPoint} left={400} />}
+              {ground && <GroundPlan key={`${icao} ${stands.length}`} ground={ground} stands={stands} sized={known} only={known ? size : null} value={place} point={point} look={look} onChange={setPlace} onPoint={setPoint} left={400} />}
               <div className="fly-airport">
                 <input className="fly-code" value={airport} onChange={(e) => goTo(e.target.value)} onFocus={(e) => e.target.select()} maxLength={4} placeholder="ICAO" aria-label="Airport, ICAO code" spellCheck={false} autoFocus={!valid} />
                 <h2>{field ? field.name : !valid ? "Type the code of your airport" : airports ? "Kronos Flight does not know this airport. The simulator may." : ""}</h2>
                 {valid && ground && (
-                  <Stands ground={ground} stands={stands} value={place} point={point} onChange={setPlace} onPoint={setPoint} onLook={setLook} />
+                  <Stands ground={ground} stands={stands} sized={known} only={known ? size : null} onOnly={setSize} value={place} point={point} onChange={setPlace} onPoint={setPoint} onLook={setLook} />
                 )}
                 {lookUp && open.isFetching && <p role="status">Looking up the stands…</p>}
                 {lookUp && stands.length > 0 && (
                   <p className="fly-source">
-                    Stands from <button onClick={() => openLink("https://www.openstreetmap.org/copyright")}>© OpenStreetMap contributors</button>. If MSFS has another name for yours, you still start there.
+                    Stands from <button onClick={() => openLink("https://www.openstreetmap.org/copyright")}>© OpenStreetMap contributors</button>. If MSFS has another name for yours, you still start there. Choose this airport once while MSFS is running to see which aircraft fit.
                   </p>
                 )}
                 {valid && !isFetching && !known && !open.isFetching && !stands.length && (

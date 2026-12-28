@@ -68,6 +68,7 @@ const ALL: Place[] = [
       { to: "/flights?sort=landing", label: "Best landings" },
       { to: "/flights?sort=distance", label: "Longest flights" },
       { to: "/flights?show=aborted", label: "Aborted flights" },
+      ...(hasTracker ? [{ to: "/settings/simulator", label: "Delete unfinished flights automatically" }] : []),
       { to: "/settings/data", label: "Import from Volanta" },
     ],
     also: /^\/flights\//,

@@ -220,6 +220,34 @@ fn away_for_too_long_ends_the_flight_where_it_was() {
 }
 
 #[test]
+fn an_unfinished_flight_is_deleted_only_when_the_pilot_wants_that() {
+    let run = |delete_unfinished: bool| {
+        let (sim, dir) = (FakeSim::start(CRUISE), Dir::new());
+        // By hand only: no next flight starts while this one is looked at.
+        let app = App::open(TrackerSettings { delete_unfinished, auto_start: false, ..sim.settings() }, &dir.0);
+        app.wait("the simulator sends data", |s| s.sample.is_some());
+        app.rt.block_on(app.tracker.start_flight()).unwrap();
+        let id = app.wait("the flight starts", flying).flight.unwrap().id;
+        app.rt.block_on(app.tracker.end_flight()).unwrap();
+        assert_eq!(app.tracker.status().last_flight.is_none(), delete_unfinished);
+        let queue = dir.json("upload-queue.json");
+        let ops = queue.as_array().unwrap();
+        let deletes: Vec<_> = ops.iter().filter(|o| o["op"] == "delete_flight").collect();
+        assert_eq!(deletes.len(), usize::from(delete_unfinished));
+        if delete_unfinished {
+            // Last, so nothing of the flight comes after it.
+            assert_eq!(ops.last().unwrap()["op"], "delete_flight");
+            assert_eq!(deletes[0]["id"], id.to_string());
+        }
+        app.crash();
+    };
+    std::thread::scope(|s| {
+        s.spawn(|| run(true));
+        s.spawn(|| run(false));
+    });
+}
+
+#[test]
 fn a_simulator_crash_pauses_the_flight_for_a_while() {
     let (sim, dir) = (FakeSim::start(CRUISE), Dir::new());
     let settings = sim.settings();

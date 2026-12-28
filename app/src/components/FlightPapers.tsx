@@ -51,17 +51,18 @@ export function FlightPapers({ phase, compact = false }: { phase?: string | null
   const recent = job && Date.now() - job.at < 30_000 ? job : null;
 
   return (
-    <section>
+    <section className={compact ? "part" : undefined}>
       <div className="flex items-center justify-between gap-3">
-        <h3 className="caps">Flight papers</h3>
+        <h3 className={compact ? undefined : "caps"}>Flight papers</h3>
         <button onClick={() => setAll((a) => !a)} aria-expanded={all} className="press h-9 rounded-full bg-panel-3 px-4 text-[13px] font-medium hover:bg-[var(--primary-hover)]">
           {all ? "Show less" : "Show all"}
         </button>
       </div>
-      <ul className="mt-2 divide-y divide-hair">
+      {compact && !all && <p className="label">For the {(PACKS.find((p) => p.id === next) ?? PACKS[0]).label.toLowerCase()}</p>}
+      <ul className="mt-1 divide-y divide-hair">
         {PACKS.filter((pack) => all || pack.id === (next ?? PACKS[0].id)).map((pack) => (
           <li key={pack.id} className="flex items-center gap-3 py-2.5">
-            <span className={`w-[72px] shrink-0 text-[13px] ${pack.id === next ? "font-medium text-text" : "text-muted"}`}>{pack.label}</span>
+            {(all || !compact) && <span className={`w-[72px] shrink-0 text-[13px] ${pack.id === next ? "font-medium text-text" : "text-muted"}`}>{pack.label}</span>}
             <span className="flex min-w-0 flex-1 flex-wrap gap-2">
               {pack.docs.map((d) => (
                 <button key={d.id} onClick={() => setPreview({ request: d.id, title: d.title })} title={`Look at the ${d.title.toLowerCase()}`} className="press h-10 rounded-xl bg-panel-3 px-3.5 text-[13px] font-medium hover:bg-[var(--primary-hover)]">

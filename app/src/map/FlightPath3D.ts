@@ -28,6 +28,8 @@ const RIBBON_PX = 6;
 
 /** Length of the aircraft in CSS pixels: a little smaller when you see the whole globe. */
 const planePx = (zoom: number) => 28 + 4 * Math.max(0, Math.min(1, (zoom - 3) / 3));
+/** With the camera flying along it is what you look at: larger, the closer you are. */
+const alongPx = (zoom: number) => planePx(zoom) + 64 * Math.max(0, Math.min(1, (zoom - 7) / 6));
 
 // Curtain, lines and aircraft, per vertex: x, y (mercator 0..1), altitude ft, top (0 ground / 1 path), r, g, b, kind (0 curtain, 2 line, 3 aircraft)
 const STRIDE = 8;
@@ -269,7 +271,16 @@ export class FlightPathLayer implements CustomLayerInterface {
   private textureColor: string | null = null;
   private wantColor: string | null = null;
 
+  /** The aircraft while the camera flies along: where it is at this moment, between two reports. */
+  private live: Omit<Head, "color"> | null = null;
+
   constructor(public id: string) {}
+
+  setLive(head: Omit<Head, "color"> | null) {
+    if (!head && !this.live) return;
+    this.live = head;
+    this.map?.triggerRepaint();
+  }
 
   setPoints(points: Pt[], head: Head | null, stops: AltitudeStop[] = getAltitudeStops()) {
     this.data = build(points, head, stops);
@@ -383,7 +394,20 @@ export class FlightPathLayer implements CustomLayerInterface {
       this.dirty = false;
     }
     this.uploadIcon(g);
-    if (!this.visible || (this.counts.curtain < 4 && !this.counts.plane)) return;
+    const live = this.live;
+    if (live) {
+      const [x, y] = mercator(live.lon, live.lat);
+      const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].flatMap(([u, v]) => [x, y, Math.max(0, live.alt), 1, u, v, 0, 3]);
+      g.bindBuffer(g.ARRAY_BUFFER, this.buffers.plane);
+      g.bufferData(g.ARRAY_BUFFER, new Float32Array(corners), g.DYNAMIC_DRAW);
+      this.counts.plane = 4;
+      // The one of the last report comes back when the camera lets go.
+      this.dirty = true;
+    }
+    // On the flat map there is only the aircraft, and only while the camera is with it.
+    if (!this.visible && !live) return;
+    const path = this.visible;
+    if (this.counts.curtain < 4 && !this.counts.plane) return;
 
     const d = args.defaultProjectionData;
     const exag = altScale(this.map.getZoom());
@@ -417,22 +441,23 @@ export class FlightPathLayer implements CustomLayerInterface {
     // Roughly the aircraft's length in mercator units (512 px world at zoom 0); the
     // shader makes it exactly planePx on screen (flatter when tilted: it lies flat).
     const zoom = this.map.getZoom();
+    const px = live ? alongPx(zoom) : planePx(zoom);
     const canvas = this.map.getCanvas();
-    g.uniform1f(p.loc.u_size, planePx(zoom) / (512 * 2 ** zoom));
-    g.uniform1f(p.loc.u_plane_px, planePx(zoom) * dpr);
+    g.uniform1f(p.loc.u_size, px / (512 * 2 ** zoom));
+    g.uniform1f(p.loc.u_plane_px, px * dpr);
     g.uniform2f(p.loc.u_viewport, canvas.width, canvas.height);
-    g.uniform1f(p.loc.u_heading, (this.heading * Math.PI) / 180);
+    g.uniform1f(p.loc.u_heading, ((live?.heading ?? this.heading) * Math.PI) / 180);
     g.uniform1i(p.loc.u_icon, 0);
     const wall = Math.max(0, Math.min(1, getPrefs().pathWallOpacity ?? 0.5));
     g.uniform1f(p.loc.u_wall, wall);
-    if (this.counts.curtain >= 4 && wall > 0.004) {
+    if (path && this.counts.curtain >= 4 && wall > 0.004) {
       // See-through: keep it out of the depth buffer, so the far side of a turn still shows.
       if (wall < 0.99) g.depthMask(false);
       draw(p, this.buffers.curtain, g.TRIANGLE_STRIP, this.counts.curtain, MAIN, STRIDE);
       if (this.counts.lines) draw(p, this.buffers.lines, g.LINES, this.counts.lines, MAIN, STRIDE);
       g.depthMask(true);
     }
-    if (this.counts.ribbon >= 4) {
+    if (path && this.counts.ribbon >= 4) {
       // The ribbon lies at the curtain's top edge: pull it forward in depth, and
       // keep it out of the depth buffer so its soft edges blend cleanly.
       this.setProjection(g, r, d, exag);
@@ -462,11 +487,11 @@ export class FlightPathLayer implements CustomLayerInterface {
     g.enable(g.DEPTH_TEST);
     g.colorMask(false, false, false, false);
     g.depthMask(true);
-    if (this.counts.curtain >= 4 && wall > 0.004) {
+    if (path && this.counts.curtain >= 4 && wall > 0.004) {
       g.useProgram(p.program);
       draw(p, this.buffers.curtain, g.TRIANGLE_STRIP, this.counts.curtain, MAIN, STRIDE);
     }
-    if (this.counts.ribbon >= 4) {
+    if (path && this.counts.ribbon >= 4) {
       g.useProgram(r.program);
       g.enable(g.POLYGON_OFFSET_FILL);
       g.polygonOffset(-4, -8);
@@ -529,4 +554,5 @@ export function useFlightPath3D(id: string, points: Pt[], visible: boolean, head
   useEffect(() => {
     if (visibleRef.current) map?.triggerRepaint();
   }, [wall, map]);
+  return layer;
 }

@@ -216,6 +216,8 @@ pub fn setup(app: &AppHandle, data_dir: &Path, status: tokio::sync::watch::Recei
         let begin = Instant::now();
         // Also at the start: the simulator may have closed while Kronos Flight was closed.
         let mut tidy = true;
+        // MSFS was asked which aircraft it has, this time that it runs.
+        let mut asked = false;
         loop {
             // A demo flight is not a simulator.
             let connected = status.borrow().sim.is_some_and(|s| s != SimName::Replay);
@@ -229,6 +231,13 @@ pub fn setup(app: &AppHandle, data_dir: &Path, status: tokio::sync::watch::Recei
                         tidy = true;
                     }
                 }
+            }
+            if status.borrow().sim == Some(SimName::Msfs) {
+                if !std::mem::replace(&mut asked, true) {
+                    crate::addons::learn_models(&app);
+                }
+            } else if !runs {
+                asked = false;
             }
             // After a crash the flight waits: the pilot needs its aircraft to carry on.
             let waits = status.borrow().flight.is_some();

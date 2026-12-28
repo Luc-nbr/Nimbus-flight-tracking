@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { prefersReducedMotion, useExtended } from "../../lib/prefs";
-import { addonTitle, isOn, otherLiveries, planes, switchAddons, useAddons, type AddonsState, type FlightChoices } from "../../lib/addons";
+import { addonTitle, isOn, otherLiveries, switchAddons, useAddons, type AddonsState, type FlightChoices } from "../../lib/addons";
 import { Toggle } from "../../pages/settings/controls";
 import { SearchIcon } from "../icons";
 import { partsOf, switchFleet, typeNames, usePicture, type Fleet, type Paint, type PlaneType, type Version } from "./fleet";
@@ -53,8 +53,8 @@ function PaintButton({ paint, image, chosen, on, onChoose }: { paint: Paint; ima
   );
 }
 
-/** How many of the simulator's own aircraft a search shows: it knows thousands. */
-const SHOWN = 40;
+/** As many versions fit next to each other as buttons; more go in a list. */
+const AS_BUTTONS = 6;
 /** More liveries than this do not fit next to each other. */
 const IN_A_ROW = 6;
 
@@ -113,14 +113,13 @@ export function Apron({
   const text = (f: Fleet, t: PlaneType, p?: Paint) => `${f.maker} ${f.name} ${t.name} ${p ? `${p.name} ${p.detail}` : ""}`;
   const own = fleet.filter((f) => !words.length || f.types.some((t) => fits(text(f, t)) || t.paints.some((p) => fits(text(f, t, p)))));
   const makers = [...new Set(own.map((f) => f.maker))];
-  const builtIn = useMemo(() => planes(choices).filter((p) => !p.own), [choices]);
-  const others = words.length ? builtIn.filter((p) => fits(p.title)) : [];
   const unnamed = useMemo(() => otherLiveries(choices, aircraft), [choices, aircraft]);
 
   // What is in the Community folder, and switching it.
   const { error } = useAddons();
   const parts = useMemo(() => new Map(fleet.map((f) => [f, partsOf(f, choices, addons)])), [fleet, choices, addons]);
-  const on = fleet.filter((f) => parts.get(f)?.on).length;
+  const mine = fleet.filter((f) => !f.builtIn);
+  const on = mine.filter((f) => parts.get(f)?.on).length;
   const [switching, setSwitching] = useState<string | null>(null);
   const turn = async (what: string, work: Promise<unknown>) => {
     setSwitching(what);
@@ -158,9 +157,9 @@ export function Apron({
           <SearchIcon width={16} height={16} aria-hidden />
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Aircraft, airline, registration" aria-label="Find an aircraft" />
         </label>
-        {fleet.length > 0 && (
+        {mine.length > 0 && (
           <p className="fly-count" role="status">
-            {on} of {fleet.length} {on === 1 ? "is" : "are"} on in your Community folder.
+            {on} of your {mine.length} add-on aircraft {on === 1 ? "is" : "are"} on in your Community folder.
             {addons.simRuns && " MSFS sees a change after a restart."}
           </p>
         )}
@@ -174,30 +173,17 @@ export function Apron({
                 .map((f) => {
                   const p = parts.get(f)!;
                   return (
-                    <li key={f.name} className={p.on ? "is-on" : ""}>
+                    <li key={f.name} className={p.on && !f.builtIn ? "is-on" : ""}>
                       <button aria-pressed={f === fleetNow} onClick={() => (toggle(false), choose(f))}><span>{f.name}</span></button>
-                      {p.own ? <Toggle checked={p.on} disabled={switching === f.name} onChange={(v) => void turn(f.name, switchFleet(f, p, v))} label={`${f.name} in your Community folder`} /> : <small>On</small>}
+                      {p.own ? <Toggle checked={p.on} disabled={switching === f.name} onChange={(v) => void turn(f.name, switchFleet(f, p, v))} label={`${f.name} in your Community folder`} /> : <small title={f.builtIn ? "Comes with MSFS or from its Marketplace" : undefined}>{f.builtIn ? "MSFS" : "On"}</small>}
                     </li>
                   );
                 })}
             </ul>
           </section>
         ))}
-        {others.length > 0 && (
-          <section className="fly-others">
-            <h3>In the simulator itself</h3>
-            <ul>
-              {others.slice(0, SHOWN).map((p) => (
-                <li key={p.title}>
-                  <button aria-pressed={p.title === aircraft} onClick={() => onVersion({ aircraft: p.title, livery: "", tail: "", image: null, label: "", addon: "" })}><span>{p.title}</span></button>
-                </li>
-              ))}
-            </ul>
-            {others.length > SHOWN && <p>{others.length - SHOWN} more. Type more of the name.</p>}
-          </section>
-        )}
-        {words.length > 0 && !own.length && !others.length && <p>{builtIn.length ? "Nothing found with these words." : "Not in your add-ons. The simulator's own aircraft can be found here once it has run with Kronos Flight open."}</p>}
-        {!words.length && !fleet.length && <p>None of your add-ons is an aircraft. Find one of the simulator's own above.</p>}
+        {words.length > 0 && !own.length && <p>Nothing found with these words.</p>}
+        {!choices.models.length && <p>Start MSFS 2024 once with Kronos Flight open: its own aircraft and the ones you bought in its Marketplace then appear here.</p>}
       </nav>
 
       {fleetNow && type && (
@@ -219,14 +205,21 @@ export function Apron({
               ))}
             </div>
           )}
-          {extended && paint && paint.options.length > 1 && (
+          {fleetNow.builtIn && paint && paint.options.length > 1 && paint.options.length <= AS_BUTTONS && (
+            <div role="group" aria-label="Version">
+              {paint.options.map((o) => (
+                <button key={o.aircraft} aria-pressed={o === version} onClick={() => onVersion(o)}>{o.label}</button>
+              ))}
+            </div>
+          )}
+          {(fleetNow.builtIn ? (paint?.options.length ?? 0) > AS_BUTTONS : extended) && paint && paint.options.length > 1 && (
             <select aria-label="Version" value={version?.aircraft} onChange={(e) => onVersion(paint.options.find((o) => o.aircraft === e.target.value)!)}>
               {paint.options.map((o) => (
                 <option key={o.aircraft} value={o.aircraft}>{o.label}</option>
               ))}
             </select>
           )}
-          {now && (
+          {now && !fleetNow.builtIn && (
             <div className="fly-parts" role="group" aria-label="In your Community folder">
               <span>In your Community folder</span>
               {now.own ? (

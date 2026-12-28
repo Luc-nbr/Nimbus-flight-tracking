@@ -104,6 +104,12 @@ function FlightStart() {
             options={[["0", "Off"], ["5", "5 min"], ["10", "10 min"], ["15", "15 min"]]}
           />
         </Row>
+        <Row
+          label="Delete unfinished flights automatically"
+          hint="A flight that ends before you have landed is deleted from your logbook, also when the simulator crashed and you did not come back in time. This cannot be undone. Flights already in your logbook stay."
+        >
+          <Toggle checked={s.deleteUnfinished === true} onChange={(v) => void save({ deleteUnfinished: v })} label="Delete unfinished flights automatically" />
+        </Row>
       </Group>
     </>
   );

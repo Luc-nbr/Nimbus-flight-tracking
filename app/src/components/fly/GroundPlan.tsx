@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { Ground, Stand } from "../../lib/addons";
 import { prefersReducedMotion } from "../../lib/prefs";
+import { standSize } from "../../lib/stands";
 
 /** Where the flight starts, by the simulator's name for it. */
 export interface Place {
@@ -40,10 +41,10 @@ interface View {
 }
 
 /** The airport as the simulator has it. Click a stand or the start of a runway; drag and scroll to look around. */
-export function GroundPlan({ ground, stands, value, point, look, onChange, onPoint, left }: { ground: Ground; stands: Stand[]; value: Place | null; /** What the pointer is on, here or in the table. */ point: Place | null; /** Stands to bring into view. */ look: string[] | null; onChange: (p: Place | null) => void; onPoint: (p: Place | null) => void; /** Pixels on the left that are covered. */ left: number }) {
+export function GroundPlan({ ground, stands, sized, only, value, point, look, onChange, onPoint, left }: { ground: Ground; stands: Stand[]; /** How large they are is known. */ sized: boolean; /** The stands of this size stand out. */ only: string | null; value: Place | null; /** What the pointer is on, here or in the table. */ point: Place | null; /** Stands to bring into view. */ look: string[] | null; onChange: (p: Place | null) => void; onPoint: (p: Place | null) => void; /** Pixels on the left that are covered. */ left: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const live = useRef({ value, point, onChange, onPoint });
-  live.current = { value, point, onChange, onPoint };
+  const live = useRef({ value, point, only, sized, onChange, onPoint });
+  live.current = { value, point, only, sized, onChange, onPoint };
   const redraw = useRef(() => {});
   const goTo = useRef((_: Place | null) => {});
   const lookAt = useRef((_: string[]) => {});
@@ -192,7 +193,7 @@ export function GroundPlan({ ground, stands, value, point, look, onChange, onPoi
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const { value, point: hover } = live.current;
+      const { value, point: hover, only, sized } = live.current;
       const is = (p: Place | null, runway: boolean, name: string) => p?.runway === runway && p.name === name;
       const inside = (a: number, b: number, m: number) => a > -m && b > -m && a < w + m && b < h + m;
       if (s > 0.16)
@@ -205,22 +206,26 @@ export function GroundPlan({ ground, stands, value, point, look, onChange, onPoi
         const r = st.radiusM * s;
         if (!inside(a, b, r + 40) || is(value, false, st.name)) continue;
         const over = is(hover, false, st.name);
+        const faint = only && !over && standSize(st)?.name !== only ? 0.2 : 1;
         if (r > 9) {
           ctx.beginPath();
           ctx.arc(a, b, r, 0, 7);
           ctx.strokeStyle = over ? C.white : C.stand;
-          ctx.globalAlpha = over ? 1 : 0.55;
+          ctx.globalAlpha = over ? 1 : 0.55 * faint;
           ctx.lineWidth = over ? 2 : 1;
           ctx.stroke();
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = faint;
           if (over) plane(st.x, st.y, st.heading, r * 1.6, "rgb(244 246 250 / 0.25)");
           if (r > 15) label(st.name, a, b, `500 ${Math.min(14, 9 + r / 12)}px Poppins, sans-serif`, over ? C.white : C.stand);
+          ctx.globalAlpha = 1;
         } else {
+          ctx.globalAlpha = faint;
           ctx.beginPath();
           // As large as there is room for, and the gates stand out.
           ctx.arc(a, b, over ? 9 : Math.max(3.4, Math.min(7, 32 * s)), 0, 7);
           ctx.fillStyle = over ? C.chosen : st.kind === "gate" ? C.white : C.stand;
           ctx.fill();
+          ctx.globalAlpha = 1;
         }
       }
       ctx.globalAlpha = Math.max(0, laid * 3 - 2);
@@ -251,17 +256,20 @@ export function GroundPlan({ ground, stands, value, point, look, onChange, onPoi
         const back = ((1 - parked) ** 3 * 5 * r) / s;
         plane(at.x - Math.sin(rad(at.heading)) * back, at.y - Math.cos(rad(at.heading)) * back, at.heading, r * 1.62, back * s > r * 0.8 ? C.chosen : C.ink);
       }
-      // Its name while the pointer is on it and it is too small to read.
+      // Its name and what it is for, while the pointer is on it.
       const h0 = place(hover);
-      if (hover && h0?.radiusM && h0.radiusM * s <= 15) {
+      const under = hover && !hover.runway ? stands.find((x) => x.name === hover.name) : undefined;
+      const size = sized && under ? standSize(under) : undefined;
+      if (hover && h0?.radiusM && (size || h0.radiusM * s <= 15)) {
+        const text = size ? `${hover.name}, ${size.name}` : hover.name;
         const [a, b] = px(h0.x, h0.y);
         ctx.font = "500 13px Poppins, sans-serif";
-        const tw = ctx.measureText(hover.name).width + 18;
+        const tw = ctx.measureText(text).width + 18;
         ctx.fillStyle = C.white;
         ctx.beginPath();
         ctx.roundRect(a - tw / 2, b - 38, tw, 26, 6);
         ctx.fill();
-        label(hover.name, a, b - 24.5, "500 13px Poppins, sans-serif", C.ink);
+        label(text, a, b - 24.5, "500 13px Poppins, sans-serif", C.ink);
       }
     };
     const ask = () => {
@@ -410,7 +418,7 @@ export function GroundPlan({ ground, stands, value, point, look, onChange, onPoi
     was.current = value;
     goTo.current(value);
   }, [value]);
-  useEffect(() => redraw.current(), [point]);
+  useEffect(() => redraw.current(), [point, only, sized]);
   useEffect(() => {
     if (look) lookAt.current(look);
   }, [look]);

@@ -287,10 +287,6 @@
 .fly-fleet section + section {
   margin-top: 16px;
 }
-.fly-fleet .fly-others button {
-  font-size: 14px;
-  letter-spacing: 0;
-}
 .fly-fleet p {
   margin-top: 12px;
   font-size: 13px;
@@ -650,6 +646,35 @@
 /* The table of gates: a row for each pier, its numbers next to it. */
 .fly-airport .fly-how {
   margin: 0 0 12px;
+  /* Two lines, so that nothing below it moves. */
+  min-height: 45px;
+}
+.fly-how b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--scene-ink);
+}
+.fly-sizes {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.fly-sizes button {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: rgb(93 110 140 / 0.45);
+  font-size: 13px;
+  font-weight: 500;
+}
+.fly-sizes button:hover {
+  background: rgb(93 110 140 / 0.85);
+}
+.fly-sizes button[aria-pressed="true"] {
+  background: var(--scene-ink);
+  color: #263144;
 }
 .fly-stands {
   flex: 0 1 auto;
@@ -698,6 +723,20 @@
   font-size: 14px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+.fly-stands td button:has(small) {
+  min-width: 56px;
+  height: 44px;
+  line-height: 1.2;
+}
+.fly-stands td small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--scene-quiet);
+}
+.fly .fly-stands button[aria-pressed="true"] small {
+  color: inherit;
 }
 .fly-stands .fly-any {
   padding: 0 14px;

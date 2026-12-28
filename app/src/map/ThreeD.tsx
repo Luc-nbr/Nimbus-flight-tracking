@@ -127,7 +127,7 @@ export function ThreeDController() {
   const sample = status?.flight ? (status.sample ?? null) : null;
   const recenter = () => {
     if (!map) return;
-    // Hands the camera back: following and the chase cam stop (OwnshipLayer listens).
+    // The camera no longer flies along with the aircraft (OwnshipLayer listens).
     map.fire(RECENTER_EVENT as never);
     if (sample) {
       const zoom = Math.max(map.getZoom(), 7);
@@ -147,7 +147,7 @@ export function ThreeDController() {
     }
   };
 
-  const centre = sample ? "Back to your flight" : "Show the whole world";
+  const centre = sample ? "Your aircraft from above, north up" : "Show the whole world";
   return (
     <div ref={menu}>
       {open && (

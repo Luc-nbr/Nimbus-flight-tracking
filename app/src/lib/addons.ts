@@ -180,6 +180,11 @@ export interface FlightRequest {
 }
 
 export const flightChoices = () => invoke<FlightChoices>("flight_choices");
+/** MSFS told which aircraft it has. Gives back how to stop listening. */
+export function onModels(f: () => void): () => void {
+  const stop = listen("models-changed", f);
+  return () => void stop.then((s) => s());
+}
 export const flightImage = (path: string) => invoke<ArrayBuffer>("flight_image", { path });
 /** Keep the ground plans of these airports, while the simulator runs to ask it. */
 export const preloadPlaces = (icaos: string[]) => invoke<number>("flight_preload", { icaos });

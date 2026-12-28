@@ -14,6 +14,26 @@ const MAX_AGE = 90 * 86_400_000;
 /** Stands further from any runway than this belong to another airport. */
 const REACH_M = 2_500;
 
+/** What fits on a stand, from small to large. */
+export interface StandSize {
+  name: string;
+  /** Under the number of the stand. */
+  short: string;
+  like: string;
+  /** From this many metres between its middle and its edge: half a wingspan. */
+  from: number;
+}
+export const STAND_SIZES: StandSize[] = [
+  { name: "GA aircraft", short: "GA", like: "Cessna 172, TBM, small jets", from: 0 },
+  { name: "Regional", short: "Regional", like: "ATR 72, CRJ, E190", from: 12 },
+  { name: "Narrowbody", short: "Narrow", like: "A320, 737", from: 17 },
+  { name: "Small widebody", short: "767", like: "767, A310", from: 24 },
+  { name: "Widebody", short: "Wide", like: "A330, 787, 777", from: 30 },
+  { name: "A380", short: "A380", like: "A380 and everything smaller", from: 40 },
+];
+/** The largest kind of aircraft a stand of the simulator is made for. Seaplanes at a dock have no size. */
+export const standSize = (s: Stand): StandSize | undefined => (s.kind === "dock" ? undefined : [...STAND_SIZES].reverse().find((z) => Math.round(s.radiusM) >= z.from));
+
 type Point = { lat: number; lon: number };
 type XY = [number, number];
 export interface OsmElement {

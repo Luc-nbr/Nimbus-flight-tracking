@@ -29,6 +29,7 @@ import { Settings } from "./pages/Settings";
 import { Stats } from "./pages/Stats";
 import { TeamDetail, Teams } from "./pages/Teams";
 import { BottomBar } from "./shell/BottomBar";
+import { OwnFlight } from "./shell/OwnFlight";
 import { TitleBar } from "./shell/TitleBar";
 import { usePrefs } from "./lib/prefs";
 import { startOmroep } from "./lib/omroep/store";
@@ -154,7 +155,10 @@ function Shell() {
             {!loading && !session ? (
               <AuthScreen />
             ) : session ? (
-              <Screens />
+              <>
+                <Screens />
+                <OwnFlight />
+              </>
             ) : null}
           </MapProvider>
         </main>

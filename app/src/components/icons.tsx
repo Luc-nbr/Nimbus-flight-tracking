@@ -52,6 +52,9 @@ export const ChevronUp = (p: SVGProps<SVGSVGElement>) => (
 export const CloseIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M6 6l12 12M18 6 6 18" /></svg>
 );
+export const CheckIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+);
 export const BackIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M15 6l-6 6 6 6" /></svg>
 );

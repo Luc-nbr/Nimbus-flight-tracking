@@ -1,3 +1,5 @@
+import type { CurrentFlight, FlightPlan, FlightSummary, SimSample } from "./tracker";
+
 /** How a flight is doing against its scheduled block-in time (from the SimBrief plan). */
 export type ScheduleKind = "early" | "ontime" | "delayed" | "late";
 
@@ -113,6 +115,47 @@ export function remainingAlongPath(path: [number, number][], lat: number, lon: n
   let total = nm(lat, lon, path[best][1], path[best][0]);
   for (let i = best + 1; i < path.length; i++) total += nm(path[i - 1][1], path[i - 1][0], path[i][1], path[i][0]);
   return total;
+}
+
+type Place = { latitude: number; longitude: number };
+
+/** Still to fly: along the planned route, else straight to the destination, else the plan's distance minus what is flown. */
+export function stillToFly(s: FlightSummary, plan: FlightPlan | null, x: SimSample | null, destination?: Place | null): number | null {
+  if (s.landingAt) return 0;
+  if (x && plan?.path?.length) return remainingAlongPath(plan.path, x.latitude, x.longitude);
+  if (x && destination) return nm(x.latitude, x.longitude, destination.latitude, destination.longitude);
+  return plan?.distanceNm != null ? Math.max(0, plan.distanceNm - s.distanceNm) : null;
+}
+
+/** The times of the flight you are in, how it does against its schedule and how far it is: the same wherever it shows. */
+export function flightTimes({ summary: s, plan, sample }: CurrentFlight, destination?: Place | null) {
+  const schedOut = plan?.schedOut ? plan.schedOut * 1000 : null;
+  const schedIn = plan?.schedIn ? plan.schedIn * 1000 : null;
+  const remainingNm = s && stillToFly(s, plan, sample, destination);
+  const input: ArrivalInput | null = s && {
+    schedOut,
+    schedIn,
+    blockOff: s.blockOffAt,
+    takeoff: s.takeoffAt,
+    landing: s.landingAt,
+    blockOn: s.blockOnAt,
+    live: true,
+    remainingNm,
+    groundSpeedKt: sample?.groundSpeedKt,
+  };
+  const est = input && estimateArrival(input);
+  return {
+    /** Off blocks, or when that is planned. */
+    out: s?.blockOffAt ?? schedOut,
+    left: Boolean(s?.blockOffAt),
+    /** On blocks: actual, expected or planned. */
+    arrival: est?.at ?? schedIn,
+    arrived: Boolean(s?.blockOnAt),
+    schedule: input && scheduleStatus(input),
+    remainingNm,
+    /** 0 to 1; halfway when nobody knows. */
+    share: s?.landingAt ? 1 : plan?.distanceNm && s ? Math.min(0.97, s.distanceNm / plan.distanceNm) : s?.takeoffAt || !sample?.onGround ? 0.5 : 0,
+  };
 }
 
 /** "1h 23m", "42 min". */

@@ -87,6 +87,36 @@
   color: var(--muted-foreground);
 }
 
+/* ---- Your flight, under its plate: one small strip. */
+.flight-strip {
+  min-width: 240px;
+  padding: 8px 20px 14px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.flight-strip p,
+.flight-strip dl {
+  display: flex;
+  justify-content: space-between;
+  gap: 22px;
+  white-space: nowrap;
+}
+.flight-strip p {
+  color: var(--muted-foreground);
+}
+.flight-strip dl {
+  margin: 8px 0 0;
+}
+.flight-strip dt {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.flight-strip dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
 /* ---- The blue aircraft: back to your flight. Blue in every theme. */
 .own-flight {
   position: absolute;

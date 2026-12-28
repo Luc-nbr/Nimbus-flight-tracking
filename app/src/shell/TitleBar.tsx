@@ -1,18 +1,17 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { PlaneSolid, SearchIcon, SettingsIcon } from "../components/icons";
+import { SearchIcon, SettingsIcon } from "../components/icons";
 import { Logo } from "../components/Logo";
 import { usePreparing } from "../lib/addons";
 import { useAuth } from "../lib/auth";
-import { formatDuration } from "../lib/format";
 import { getPrefs } from "../lib/prefs";
-import { estimateArrival, remainingAlongPath } from "../lib/schedule";
 import { supabase } from "../lib/supabase";
 import { hasTracker, type TrackerStatus } from "../lib/tracker";
 import { change } from "../lib/motion";
 import { setPref, useExtended } from "../lib/prefs";
 import { Segmented } from "../pages/settings/controls";
+import { FLIGHT, FlightPlate, FlightStrip } from "./FlightBar";
 import { SETTINGS, placeOf, usePlaces, type MenuItem } from "./places";
 
 type Result = { to: string; title: string; sub: string };
@@ -145,34 +144,9 @@ function Clock() {
   );
 }
 
-/** What is going on: the flight on its line, the flight being prepared, or the simulator that is ready. */
+/** What is going on without a flight: the one being prepared, or the simulator that is ready. */
 function Now({ status }: { status: TrackerStatus | null }) {
   const preparing = usePreparing();
-  const flight = status?.flight;
-  if (flight) {
-    const total = flight.plan?.distanceNm ?? null;
-    const flown = flight.summary?.distanceNm ?? 0;
-    const [s, x, plan] = [flight.summary, flight.sample, flight.plan];
-    const landed = Boolean(s?.landingAt);
-    const share = landed ? 1 : total ? Math.min(0.97, flown / total) : 0.5;
-    // The same estimate as in the panel of the flight (BlockTimes).
-    const remainingNm = x && plan?.path?.length ? remainingAlongPath(plan.path, x.latitude, x.longitude) : total != null ? Math.max(0, total - flown) : null;
-    const est =
-      s && !landed
-        ? estimateArrival({ schedOut: null, schedIn: null, blockOff: s.blockOffAt, takeoff: s.takeoffAt, landing: s.landingAt, blockOn: s.blockOnAt, live: true, remainingNm, groundSpeedKt: x?.groundSpeedKt, now: Date.now() })
-        : null;
-    const togo = est ? Math.max(0, (est.at - Date.now()) / 60_000) : null;
-    return (
-      <Link to="/" className="bar-flight" aria-label="Your current flight" title={flight.pausedAt ? "Paused: waiting for the simulator" : "Your current flight"}>
-        <span className="code">{flight.departure ?? "····"}</span>
-        <span className="bar-way" style={{ "--flown": share } as React.CSSProperties}>
-          <PlaneSolid width={15} height={15} />
-        </span>
-        <span className="code">{flight.arrival ?? flight.plan?.destination ?? "····"}</span>
-        <span className="tabular text-muted max-xl:hidden">{flight.pausedAt ? "Paused" : landed ? "Landed" : togo ? `${formatDuration(togo)} to go` : null}</span>
-      </Link>
-    );
-  }
   if (preparing)
     return (
       <Link to="/fly" className="bar-flight">
@@ -276,14 +250,25 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
   const [menu, setMenu] = useState<string | null>(null);
   const bar = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const words = [...places.map((p) => p.label), GEAR];
+  const flight = status?.flight;
+  const words = [...places.map((p) => p.label), ...(flight ? [FLIGHT] : []), GEAR];
   const word = (of: string) => bar.current?.querySelector<HTMLElement>(`[data-menu="${of}"]`);
-  // Under its word, and never off the window.
+  // The flight has ended: so has its sheet.
+  useEffect(() => {
+    if (!flight) setMenu((m) => (m === FLIGHT ? null : m));
+  }, [flight]);
+  // Under its word (the flight: under the middle of it), and never off the window.
   useLayoutEffect(() => {
-    const [w, el] = [menu && word(menu), sheet.current];
-    if (!w || !el) return;
-    const at = w.getBoundingClientRect().left;
-    el.style.left = `${Math.max(8, Math.min(at - 6, window.innerWidth - el.offsetWidth - 8))}px`;
+    const place = () => {
+      const [w, el] = [menu && word(menu), sheet.current];
+      if (!w || !el) return;
+      const box = w.getBoundingClientRect();
+      const at = menu === FLIGHT ? box.left + (box.width - el.offsetWidth) / 2 : box.left - 6;
+      el.style.left = `${Math.max(8, Math.min(at, window.innerWidth - el.offsetWidth - 8))}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [menu, extended]);
   useEffect(() => {
     if (!menu) return;
@@ -335,49 +320,57 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
   }, [session]);
   const settings = pathname.startsWith("/settings");
   return (
-    <header ref={bar} data-tauri-drag-region className="frame app-bar" onKeyDown={keys}>
-      <Link to="/" aria-label="Kronos Flight" title="Kronos Flight" className="press grid h-full w-14 shrink-0 place-items-center">
-        <Logo className="h-7 w-7" />
-      </Link>
-      {session && (
-        <nav className="bar-places" aria-label="Main">
-          {places.map((p) => (
-            <button key={p.label} {...opens(p.label)} aria-current={p === here ? "page" : undefined}>
-              {p.label}
-              <Down />
-            </button>
-          ))}
-        </nav>
-      )}
-      <div data-tauri-drag-region className="h-full min-w-2 flex-1" />
-      {session && (
-        <div className="flex items-center gap-4 pr-2">
-          <Now status={status} />
-          {status && status.pendingUploads > 3 && (
-            <span className="text-[12px] text-warn max-lg:hidden" title="Kept on this PC until there is a connection">
-              {status.pendingUploads} waiting to upload
-            </span>
-          )}
-          <Clock />
-          <div className="flex items-center">
-            <button className="bar-button" onClick={() => setSearch(true)} aria-label="Search" title="Search (Ctrl+K)" aria-expanded={search}>
-              <SearchIcon width={18} height={18} />
-            </button>
-            <button {...opens(GEAR)} className="bar-button" aria-label="Settings" title="Settings and view" aria-current={settings ? "page" : undefined}>
-              <SettingsIcon width={18} height={18} />
-            </button>
-            {profile && (
-              <Link to={`/pilots/${profile.username}`} className="ml-1 max-w-[14ch] truncate rounded-lg px-2 py-1 text-[13px] text-muted hover:text-text max-md:hidden" title="Your profile">
-                {profile.display_name || profile.username}
-              </Link>
+    <header ref={bar} data-tauri-drag-region className={`frame app-bar ${flight ? "has-flight" : ""}`} onKeyDown={keys}>
+      <div data-tauri-drag-region className="bar-side">
+        <Link to="/" aria-label="Kronos Flight" title="Kronos Flight" className="press grid h-full w-14 shrink-0 place-items-center">
+          <Logo className="h-7 w-7" />
+        </Link>
+        {session && (
+          <nav className="bar-places" aria-label="Main">
+            {places.map((p) => (
+              <button key={p.label} {...opens(p.label)} aria-current={p === here ? "page" : undefined}>
+                {p.label}
+                <Down />
+              </button>
+            ))}
+          </nav>
+        )}
+      </div>
+      {session && flight && <FlightPlate flight={flight} open={opens(FLIGHT)} />}
+      <div data-tauri-drag-region className="bar-side is-end">
+        {session && (
+          <div className="flex items-center gap-4 pr-2">
+            {!flight && <Now status={status} />}
+            {status && status.pendingUploads > 3 && (
+              <span className="text-[12px] text-warn max-lg:hidden" title="Kept on this PC until there is a connection">
+                {status.pendingUploads} waiting to upload
+              </span>
             )}
+            <Clock />
+            <div className="flex items-center">
+              <button className="bar-button" onClick={() => setSearch(true)} aria-label="Search" title="Search (Ctrl+K)" aria-expanded={search}>
+                <SearchIcon width={18} height={18} />
+              </button>
+              <button {...opens(GEAR)} className="bar-button" aria-label="Settings" title="Settings and view" aria-current={settings ? "page" : undefined}>
+                <SettingsIcon width={18} height={18} />
+              </button>
+              {profile && (
+                <Link to={`/pilots/${profile.username}`} className="bar-profile ml-1 max-w-[14ch] truncate rounded-lg px-2 py-1 text-[13px] text-muted hover:text-text max-md:hidden" title="Your profile">
+                  {profile.display_name || profile.username}
+                </Link>
+              )}
+            </div>
           </div>
-        </div>
-      )}
-      <WindowButtons />
+        )}
+        <WindowButtons />
+      </div>
       {menu && (
         <div ref={sheet} id="bar-menu" className="bar-menu" role="region" aria-label={menu}>
-          <Menu of={menu} extended={extended} onClose={() => setMenu(null)} />
+          {menu !== FLIGHT ? (
+            <Menu of={menu} extended={extended} onClose={() => setMenu(null)} />
+          ) : (
+            status?.flight && <FlightStrip status={status} />
+          )}
         </div>
       )}
       {search && <Search onClose={() => setSearch(false)} />}

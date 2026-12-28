@@ -436,11 +436,25 @@ textarea,
 .app-bar {
   position: relative;
   z-index: 45;
-  display: flex;
+  display: grid;
   flex: none;
+  /* The flight is in the middle of the window, or of what the words beside it leave free. */
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   height: 48px;
   background: var(--chrome);
+}
+.app-bar.has-flight {
+  height: 60px;
+}
+.bar-side {
+  display: flex;
+  align-items: center;
+  height: 100%;
+}
+.bar-side.is-end {
+  grid-column: 3;
+  justify-content: flex-end;
 }
 .bar-places {
   position: relative;
@@ -502,6 +516,72 @@ textarea,
 .bar-button[aria-current] {
   background: var(--primary);
   color: var(--foreground);
+}
+.flight-plate {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.4vw, 22px);
+  height: 48px;
+  margin-inline: 12px;
+  padding-inline: clamp(12px, 1.4vw, 22px);
+  border-radius: 12px;
+  background: var(--primary);
+}
+.flight-plate:hover,
+.flight-plate[aria-expanded="true"] {
+  background: var(--primary-hover);
+}
+.flight-end {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 19px;
+  line-height: 1.15;
+}
+.flight-end:last-child {
+  flex-direction: row-reverse;
+}
+.flight-at {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.flight-plate .bar-way {
+  width: clamp(48px, 11vw, 230px);
+  height: 3px;
+}
+.bar-way[data-paused] {
+  opacity: 0.5;
+}
+/* No room for one line beside the six words: the time goes under the airport. */
+@media (width < 1760px) {
+  .flight-end,
+  .flight-end:last-child {
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    font-size: 17px;
+  }
+  .flight-at {
+    font-size: 14px;
+  }
+  .flight-plate {
+    gap: 14px;
+    padding-inline: 14px;
+  }
+  .flight-plate .bar-way {
+    width: 108px;
+  }
+  /* Closer together, so that the flight stays in the middle. */
+  .has-flight .bar-places button {
+    gap: 5px;
+    padding-inline: 9px;
+  }
+}
+@media (width < 1400px) {
+  .has-flight :is(.bar-profile, .bar-places svg) {
+    display: none;
+  }
 }
 .bar-flight {
   display: flex;

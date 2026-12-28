@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { formatDuration } from "../lib/format";
 import { getPrefs } from "../lib/prefs";
-import { estimateArrival, formatRemaining, remainingAlongPath } from "../lib/schedule";
+import { estimateArrival, formatRemaining, stillToFly } from "../lib/schedule";
 import type { FlightPlan, FlightSummary, SimSample } from "../lib/tracker";
 import { fmtDist } from "../lib/units";
 
@@ -20,13 +20,6 @@ export const clock = (ms: number | null | undefined, zone: Zone) =>
   ms
     ? new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(zone === "utc" ? { timeZone: "UTC" } : {}) })
     : "–";
-
-/** Nautical miles between two points. */
-function nm(aLat: number, aLon: number, bLat: number, bLon: number) {
-  const r = Math.PI / 180;
-  const h = Math.sin(((bLat - aLat) * r) / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(((bLon - aLon) * r) / 2) ** 2;
-  return 2 * 3440.065 * Math.asin(Math.sqrt(h));
-}
 
 /**
  * The times under the two airports: off blocks and on blocks, actual or
@@ -57,16 +50,7 @@ export function BlockTimes({
 
   const now = Date.now();
   const flown = s.distanceNm;
-  // Still to fly: along the planned route, else straight to the destination, else the plan's distance minus what is flown.
-  const remainingNm = s.landingAt
-    ? 0
-    : x && plan?.path?.length
-      ? remainingAlongPath(plan.path, x.latitude, x.longitude)
-      : x && destination
-        ? nm(x.latitude, x.longitude, destination.latitude, destination.longitude)
-        : plan?.distanceNm != null
-          ? Math.max(0, plan.distanceNm - flown)
-          : null;
+  const remainingNm = stillToFly(s, plan, x, destination);
   const schedOut = plan?.schedOut ? plan.schedOut * 1000 : null;
   const schedIn = plan?.schedIn ? plan.schedIn * 1000 : null;
   const est = estimateArrival({

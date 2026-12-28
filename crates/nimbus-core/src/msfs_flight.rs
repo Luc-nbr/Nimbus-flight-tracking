@@ -343,7 +343,9 @@ AircraftSignature=1,0
 pub fn flight_file(f: &Flight) -> String {
     let (state, gate, runway, lat, lon, heading, altitude_m) = match &f.start {
         Start::Stand(s) => ("PREFLIGHT_GATE", Some(s), None, s.latitude, s.longitude, s.heading, f.altitude_m),
-        Start::Runway(r) => ("FLIGHT_RUNWAY", None, Some(r), r.latitude, r.longitude, r.heading, r.altitude_m),
+        // As the simulator saves a flight that began on a runway. FLIGHT_RUNWAY is one that is
+        // under way: then its button "Ready to fly" never comes.
+        Start::Runway(r) => ("PREFLIGHT_HOLDSHORT", None, Some(r), r.latitude, r.longitude, r.heading, r.altitude_m),
     };
     let heading = if heading > 180.0 { heading - 360.0 } else { heading };
     let gate = gate.map(|s| format!("GateName={}\nGateNumber={}\nGateSuffix={}\n", s.code, s.number, s.suffix)).unwrap_or_default();
@@ -707,6 +709,6 @@ mod tests {
         assert!(!text.contains("\nUseLiveWeather=False") && text.contains("TaxiRouteCurrent=-1") && !text.contains("[ATC_Agent.0]"));
         let runway = RunwayStart { name: "02R".into(), number: 2, designator: "R".into(), latitude: 1.3, longitude: 103.9, heading: 23.0, altitude_m: 6.0 };
         let text = flight_file(&Flight { livery: String::new(), start: Start::Runway(runway), ..flight });
-        assert!(text.contains("FirstFlightState=FLIGHT_RUNWAY") && text.contains("RunwayNumber=2\r\nRunwayDesignator=R") && !text.contains("GateName") && !text.contains("Livery="));
+        assert!(text.contains("FirstFlightState=PREFLIGHT_HOLDSHORT") && text.contains("RunwayNumber=2\r\nRunwayDesignator=R") && !text.contains("GateName") && !text.contains("Livery="));
     }
 }

@@ -354,6 +354,31 @@ main:has(.fly) .own-flight {
   width: var(--beside);
   box-shadow: var(--shadow);
 }
+/* A flight: its route on the map comes first. On the page and what stands next to it. */
+.is-narrow {
+  --beside: clamp(360px, 25vw, 460px);
+}
+.page.is-narrow {
+  --gutter: 22px;
+}
+.page.is-narrow.has-hero .page-hero {
+  height: 250px;
+}
+.page.is-narrow.has-hero .page-head {
+  min-height: 186px;
+}
+.page.is-narrow .page-head {
+  padding-top: 22px;
+}
+.page.is-narrow :is(.panel-title, .route-from, .route-to) {
+  font-size: 32px;
+}
+.page.is-narrow [role="tablist"] {
+  width: 100%;
+}
+.page.is-narrow [role="tablist"] > [role="tab"] {
+  padding-inline: 8px;
+}
 .page.page-enter {
   animation: page-in 300ms var(--ease-out);
 }

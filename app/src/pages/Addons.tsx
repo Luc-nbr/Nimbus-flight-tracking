@@ -258,6 +258,18 @@ export function AddonsPage() {
     if (await switchAddons([...was], library.filter((a) => isOn(a, s!) && !was.has(a.path)).map((a) => a.path))) setUndo(null);
   };
 
+  if (scenery.communityOnly)
+    return (
+      <Page place title="Add-ons">
+        <Empty title="Kronos Flight leaves your add-ons alone">
+          You chose to only read your Community folder. To switch add-ons on and off here, choose the folder you keep them in.
+          <Link to="/settings/scenery" className="press mx-auto mt-5 flex h-11 w-fit items-center rounded-full bg-solid px-6 text-[14px] font-medium text-[var(--on-solid)]">
+            Choose your folder
+          </Link>
+        </Empty>
+      </Page>
+    );
+
   if (!s)
     return (
       <Page place title="Add-ons">

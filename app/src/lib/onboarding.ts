@@ -8,15 +8,15 @@ import { hasTracker } from "./tracker";
  */
 const KEY = "kronos.onboarded";
 /** The steps that came later, and since which version. */
-const SINCE: Record<string, number> = { scenery: 2, motion: 3, view: 4 };
-const VERSION = 4;
+const SINCE: Record<string, number> = { scenery: 2, motion: 3, view: 4, import: 5, addons: 6 };
+const VERSION = 6;
 
 /** Closed, every step, or only what is new since the pilot did the wizard. */
 export type WelcomeMode = "closed" | "full" | "new";
 
 let done = 0;
 /** Whether a step is new for this pilot. Sceneries are about this PC's simulator: nothing to ask on the web. */
-export const isNewStep = (id: string) => done < (SINCE[id] ?? 0) && (id !== "scenery" || hasTracker);
+export const isNewStep = (id: string) => done < (SINCE[id] ?? 0) && (hasTracker || (id !== "scenery" && id !== "addons"));
 
 function first(): WelcomeMode {
   try {

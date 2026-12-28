@@ -8,6 +8,8 @@ export interface AppSettings {
   closeToTray: boolean;
   /** Start Kronos Flight in the tray when you sign in to Windows. */
   startAtLogin: boolean;
+  /** Claude may set up the controls (Controls page). */
+  claude: boolean;
 }
 
 export const appShell = {

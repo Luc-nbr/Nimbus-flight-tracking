@@ -219,7 +219,7 @@ function liftoff(pts: Point[]): { before: number; at: number } | null {
 const CLEAN_TYPES: [RegExp, string][] = [
   [/^MD-?11F?$/, "MD11"], [/PHENOM ?300/, "E55P"], [/PHENOM ?100/, "E50P"], [/CARAVAN/, "C208"], [/HA-?420|HONDAJET/, "HDJT"], [/TWIN OTTER|DHC-?6/, "DHC6"],
   [/ISLANDER/, "BN2P"], [/COMANCHE/, "PA24"], [/MODEL 407|BELL 407/, "B407"], [/CABRI/, "G2CA"], [/^72-?[2-6]00$/, "AT76"], [/^42-?[2-6]00$/, "AT46"], [/A320-2[57]1/, "A20N"], [/CRJ-?550/, "CRJ7"],
-  [/A-?300-?600|A306|A-?300/, "A306"], [/727/, "B722"], [/FOKKER F-?28/, "F28"], [/KING ?AIR.*350/, "B350"], [/DA-?40/, "DA40"], [/DA-?42/, "DA42"], [/\bCJ4\b/, "C25C"], [/C750/, "C750"], [/SR-?22T/, "S22T"], [/SR-?22/, "SR22"], [/H145/, "EC45"],
+  [/A-?300-?600|A306|A-?300/, "A306"], [/727/, "B722"], [/FOKKER F-?28/, "F28"], [/KING ?AIR.*350/, "B350"], [/DA-?40/, "DA40"], [/DA-?42/, "DA42"], [/\bCJ4\b/, "C25C"], [/C750/, "C750"], [/SR-?22T/, "S22T"], [/SR-?22/, "SR22"], [/H145/, "EC45"], [/CESSNA.*152/, "C152"], [/CESSNA.*172|SKYHAWK/, "C172"], [/CESSNA.*182|SKYLANE/, "C182"], [/BARON/, "BE58"], [/BONANZA/, "BE36"],
 ];
 
 /** Volanta often keeps the simulator's own name for the type ("ATCCOMACMODELA320", "72-600"). */

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { ChevronUp, CloseIcon } from "../components/icons";
-import { placeOf } from "./places";
+import { placeOf, usePlaces } from "./places";
 
 /**
  * Floating card over the map: the heading, and the content below it. With
@@ -39,7 +39,8 @@ export function Panel({
   // A change of screen moves the panels itself (styles.css): then they do not slide in as well.
   const [enter] = useState(() => (document.documentElement.dataset.change ? "" : "panel-enter"));
   const { pathname } = useLocation();
-  const screens = place ? (placeOf(pathname)?.screens ?? []) : [];
+  const { places } = usePlaces();
+  const screens = place ? (placeOf(pathname, places)?.screens ?? []) : [];
   const over = Boolean(hero);
   const icon = over
     ? "press pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm hover:bg-black/55 hover:text-white"

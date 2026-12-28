@@ -13,7 +13,7 @@ import { hasTracker, type TrackerStatus } from "../lib/tracker";
 import { change } from "../lib/motion";
 import { setPref, useExtended } from "../lib/prefs";
 import { Segmented } from "../pages/settings/controls";
-import { PLACES, SCREENS, SETTINGS, placeOf, type MenuItem } from "./places";
+import { SETTINGS, placeOf, usePlaces, type MenuItem } from "./places";
 
 type Result = { to: string; title: string; sub: string };
 
@@ -66,14 +66,15 @@ function Search({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
   const found = useFound(q);
+  const { screens: all } = usePlaces();
   const navigate = useNavigate();
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const results = useMemo<Result[]>(() => {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const screens = SCREENS.filter((s) => (words.length ? words.every((w) => `${s.title} ${s.where} ${s.words}`.toLowerCase().includes(w)) : !s.to.startsWith("/settings/")));
+    const screens = all.filter((s) => (words.length ? words.every((w) => `${s.title} ${s.where} ${s.words}`.toLowerCase().includes(w)) : !s.to.startsWith("/settings/")));
     return [...screens.slice(0, words.length ? 5 : 12).map((s) => ({ to: s.to, title: s.title, sub: s.where })), ...found];
-  }, [q, found]);
+  }, [q, found, all]);
   useEffect(() => setAt(0), [q]);
   useEffect(() => {
     // In braces: it gives back a promise, and an effect may not.
@@ -138,7 +139,7 @@ function Clock() {
   const utc = getPrefs().time === "utc";
   const text = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...(utc ? { timeZone: "UTC" } : {}) });
   return (
-    <span className="tabular text-[13px] max-lg:hidden" title={utc ? "The time in UTC" : "The time on this PC"}>
+    <span className="tabular whitespace-nowrap text-[13px] max-[1160px]:hidden" title={utc ? "The time in UTC" : "The time on this PC"}>
       {text} {utc && <span className="text-muted">UTC</span>}
     </span>
   );
@@ -180,7 +181,7 @@ function Now({ status }: { status: TrackerStatus | null }) {
     );
   if (!status?.sim) return null;
   return (
-    <span className="flex items-center gap-2 text-[13px] text-muted max-lg:hidden" title={status.simDescription ?? undefined}>
+    <span className="flex items-center gap-2 whitespace-nowrap text-[13px] text-muted max-lg:hidden" title={status.simDescription ?? undefined}>
       <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
       {status.sim === "xplane" ? "X-Plane" : status.sim === "replay" ? "Demo" : "MSFS"} connected
     </span>
@@ -216,7 +217,8 @@ const GEAR = "Settings";
 
 /** What is behind a word in the title bar: its pages, and in the extended view what you can go straight to. */
 function Menu({ of, extended, onClose }: { of: string; extended: boolean; onClose: () => void }) {
-  const place = PLACES.find((p) => p.label === of);
+  const { places } = usePlaces();
+  const place = places.find((p) => p.label === of);
   const { profile } = useAuth();
   const item = (m: MenuItem, small = false) => (
     <li key={m.to}>
@@ -268,12 +270,13 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
   const { profile, session } = useAuth();
   const { pathname, search: query } = useLocation();
   const [search, setSearch] = useState(false);
-  const here = placeOf(pathname);
+  const { places } = usePlaces();
+  const here = placeOf(pathname, places);
   const extended = useExtended();
   const [menu, setMenu] = useState<string | null>(null);
   const bar = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const words = [...PLACES.map((p) => p.label), GEAR];
+  const words = [...places.map((p) => p.label), GEAR];
   const word = (of: string) => bar.current?.querySelector<HTMLElement>(`[data-menu="${of}"]`);
   // Under its word, and never off the window.
   useLayoutEffect(() => {
@@ -338,7 +341,7 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
       </Link>
       {session && (
         <nav className="bar-places" aria-label="Main">
-          {PLACES.map((p) => (
+          {places.map((p) => (
             <button key={p.label} {...opens(p.label)} aria-current={p === here ? "page" : undefined}>
               {p.label}
               <Down />

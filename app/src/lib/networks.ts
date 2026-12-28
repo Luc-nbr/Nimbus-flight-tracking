@@ -214,7 +214,7 @@ export interface LayerSettings {
   /** The 3D view: the globe, with terrain and the flight path at altitude. Off: the flat 2D chart. */
   terrain3d: boolean;
   basemap: BaseMap;
-  /** Night side shaded, with the terminator and the sun (map/DayNight). */
+  /** Night side shaded, with the terminator (map/DayNight). */
   dayNight: boolean;
 }
 

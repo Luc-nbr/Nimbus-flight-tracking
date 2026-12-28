@@ -7,8 +7,8 @@ import type { Flight } from "./types";
 /**
  * Export and import of a pilot's data. The JSON export is a complete backup
  * (flights with their events and track, profile, preferences) that imports
- * back into any account; the CSV is the logbook for spreadsheets, and CSV
- * logbooks (ours or with similar columns) can be imported as flights.
+ * back into any account; the CSV is the logbook for spreadsheets. Reading
+ * logbooks, ours and those of other trackers, is in logbooks.ts.
  */
 
 export const EXPORT_FORMAT = "kronos-flight-export";
@@ -128,56 +128,6 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-/** Header names other logbooks use for our columns. */
-const ALIASES: Record<string, keyof Flight> = {
-  date: "started_at", start: "started_at", started: "started_at", departure_time: "block_off_at", off_block: "block_off_at", out: "block_off_at",
-  on_block: "block_on_at", in: "block_on_at", arrival_time: "block_on_at", takeoff: "takeoff_at", landing: "landing_at",
-  from: "departure_icao", origin: "departure_icao", departure: "departure_icao", dep: "departure_icao",
-  to: "arrival_icao", destination: "arrival_icao", arrival: "arrival_icao", arr: "arrival_icao",
-  aircraft: "aircraft_icao", type: "aircraft_icao", aircraft_type: "aircraft_icao", reg: "registration", tail: "registration",
-  flight: "flight_number", distance: "distance_nm", landing_rate: "landing_rate_fpm", fpm: "landing_rate_fpm", simulator: "sim",
-};
-
-const NUMERIC = new Set<keyof Flight>(["distance_nm", "max_altitude_ft", "fuel_used_kg", "landing_rate_fpm", "landing_g", "bounces"]);
-const INTEGER = new Set<keyof Flight>(["max_altitude_ft", "landing_rate_fpm", "bounces"]);
-const TIMES = new Set<keyof Flight>(["started_at", "block_off_at", "takeoff_at", "landing_at", "block_on_at", "ended_at"]);
-
-/** Flights from a CSV logbook; rows without a usable start time are reported, not guessed. */
-export function flightsFromCsv(text: string): { flights: Row[]; problems: string[] } {
-  const [head, ...rows] = parseCsv(text.replace(/^﻿/, ""));
-  if (!head) return { flights: [], problems: ["The file is empty."] };
-  const cols = head.map((h) => {
-    const k = h.trim().toLowerCase().replace(/[\s-]+/g, "_");
-    return (CSV_COLUMNS as string[]).includes(k) ? (k as keyof Flight) : (ALIASES[k] ?? null);
-  });
-  if (!cols.includes("started_at") && !cols.includes("block_off_at")) return { flights: [], problems: ["No date or start time column found (for example started_at or date)."] };
-  const problems: string[] = [];
-  const flights: Row[] = [];
-  rows.forEach((r, i) => {
-    const f: Row = {};
-    cols.forEach((c, j) => {
-      const v = (r[j] ?? "").trim();
-      if (!c || !v) return;
-      if (NUMERIC.has(c)) {
-        const x = Number(v.replace(",", "."));
-        if (Number.isFinite(x)) f[c] = INTEGER.has(c) ? Math.round(x) : x;
-      } else if (TIMES.has(c)) {
-        const d = new Date(v);
-        if (!Number.isNaN(d.getTime())) f[c] = d.toISOString();
-      } else f[c] = ["departure_icao", "arrival_icao", "aircraft_icao", "registration", "callsign"].includes(c) ? v.toUpperCase() : v;
-    });
-    f.started_at ??= f.block_off_at;
-    if (!f.started_at) return problems.push(`Row ${i + 2}: no valid date.`);
-    if (!["msfs", "xplane", "replay", "other"].includes(String(f.sim ?? ""))) f.sim = "other";
-    if (!["completed", "aborted"].includes(String(f.status ?? ""))) f.status = "completed";
-    f.ended_at ??= f.block_on_at ?? f.landing_at ?? f.started_at;
-    f.phase = f.status === "completed" ? "arrived" : "preflight";
-    f.notes = "Imported from a CSV logbook.";
-    flights.push(f);
-  });
-  return { flights, problems };
-}
-
 // ---------------------------------------------------------------------------
 // Import
 
@@ -203,12 +153,16 @@ export type ImportFlight = Row & {
   positions?: Row[];
   /** Events and track read only when this flight's turn comes (large exports). */
   details?: () => Promise<{ events: Row[]; positions: Row[] }>;
+  /** The logbook has the day of this flight, not the time. */
+  dayOnly?: boolean;
 };
 
 export interface ImportOptions {
   signal?: AbortSignal;
   /** Another tracker's logbook: a flight Kronos Flight recorded itself at the same time is the same flight. */
   otherTracker?: boolean;
+  /** The last line of the notes of these flights: what came from the same logbook before is known by its start time. */
+  source?: string;
 }
 
 /** Flights written at the same time. */
@@ -222,21 +176,32 @@ const PARALLEL = 4;
  */
 export async function importFlights(userId: string, flights: ImportFlight[], progress: (text: string, done?: number) => void, opts: ImportOptions = {}): Promise<ImportResult> {
   progress("Checking your logbook…");
-  type Mine = { id: string; started_at: string; ended_at: string | null; departure_icao: string | null };
-  const mine = await all<Mine>((a, b) => supabase.from("flights").select("id, started_at, ended_at, departure_icao").eq("user_id", userId).order("id").range(a, b));
+  type Mine = { id: string; started_at: string; ended_at: string | null; departure_icao: string | null; arrival_icao: string | null; notes: string | null };
+  const mine = await all<Mine>((a, b) => supabase.from("flights").select("id, started_at, ended_at, departure_icao, arrival_icao, notes").eq("user_id", userId).order("id").range(a, b));
   const ms = (x: unknown) => new Date(String(x)).getTime();
   const keyOf = (f: Row | Mine) => `${ms(f.started_at)}|${f.departure_icao ?? ""}`;
   const ids = new Set(mine.map((f) => f.id));
   const keys = new Set(mine.map(keyOf));
   const incoming = new Set(flights.map((f) => String(f.id ?? "")));
-  const recorded = opts.otherTracker ? mine.filter((f) => !incoming.has(f.id)).map((f) => ({ from: ms(f.started_at), to: ms(f.ended_at ?? f.started_at), dep: f.departure_icao })) : [];
+  const recorded = opts.otherTracker
+    ? mine
+        .filter((f) => !incoming.has(f.id) && !(opts.source && f.notes?.endsWith(opts.source)))
+        .map((f) => ({ from: ms(f.started_at), to: ms(f.ended_at ?? f.started_at), dep: f.departure_icao, arr: f.arrival_icao, day: f.started_at.slice(0, 10) }))
+    : [];
+  // Without a time of day: the same airports on the same day.
+  const same = (src: ImportFlight, from: number, to: number) =>
+    recorded.some((r) =>
+      src.dayOnly
+        ? r.day === String(src.started_at).slice(0, 10) && r.dep === src.departure_icao && r.arr === src.arrival_icao
+        : r.from < to && r.to > from && (!r.dep || !src.departure_icao || r.dep === src.departure_icao),
+    );
   const result: ImportResult = { imported: 0, skipped: 0, failed: [] };
 
   const one = async (src: ImportFlight) => {
     const key = keyOf(src);
     const from = ms(src.started_at);
     const to = ms(src.ended_at ?? src.started_at);
-    if ((src.id && ids.has(String(src.id))) || keys.has(key) || recorded.some((r) => r.from < to && r.to > from && (!r.dep || !src.departure_icao || r.dep === src.departure_icao))) {
+    if ((src.id && ids.has(String(src.id))) || keys.has(key) || same(src, from, to)) {
       result.skipped++;
       return;
     }

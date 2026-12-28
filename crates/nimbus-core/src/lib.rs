@@ -7,6 +7,8 @@
 //! binary both drive it through [`tracker::Tracker`].
 
 pub mod addons;
+pub mod claude;
+pub mod controls;
 pub mod geo;
 pub mod hangar;
 pub mod local_api;

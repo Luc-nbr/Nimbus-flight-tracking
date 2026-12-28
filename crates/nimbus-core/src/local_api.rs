@@ -11,6 +11,14 @@
 //!   POST /v1/pa/<action>       cabin PA: ptt-down, ptt-up, record, replay,
 //!                              music, mute, stop, chime, reset, play/<phase>,
 //!                              volume/<percent> or music-volume/<percent>
+//!   POST /v1/controls/press/<key>/<down|up>   a key that the pilot gave a
+//!                              function on the Controls page
+//!   POST /v1/controls/turn/<key>/<clicks>     the same for a dial; negative is
+//!                              to the left
+//!   GET  /v1/controls/text/<text>  a text with values of the aircraft in it:
+//!                              "{altitude} ft"
+//!   POST /v1/claude/<tool>     a tool for Claude, with its arguments as JSON
+//!                              (see claude.rs); has a switch of its own
 //!
 //! Browsers are refused (any request with an Origin header), so a web page
 //! cannot print or start flights through it.
@@ -22,11 +30,20 @@ use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
+use crate::claude::Claude;
+use crate::controls::runtime::Controls;
+use crate::controls::{Input, STREAM_DECK};
 use crate::receipts;
 use crate::receipts::printer::{Connection, Prepared, Printing};
 use crate::tracker::Tracker;
 
 pub const PORT: u16 = 47815;
+
+/// Another one while developing, next to a Kronos Flight that is already open.
+pub fn port() -> u16 {
+    let own = if cfg!(debug_assertions) { std::env::var("KRONOS_PORT").ok().and_then(|p| p.parse().ok()) } else { None };
+    own.unwrap_or(PORT)
+}
 
 /// Told about every print job (the app shows it to the pilot).
 pub type Notify = Arc<dyn Fn(Value) + Send + Sync>;
@@ -46,16 +63,19 @@ pub struct Api {
     pub tracker: Tracker,
     pub notify: Option<Notify>,
     pub pa: Option<PaBridge>,
+    pub controls: Option<Arc<Controls>>,
+    pub claude: Option<Arc<Claude>>,
 }
 
 /// PA commands a key may send.
 const PA_ACTIONS: &[&str] = &["ptt-down", "ptt-up", "record", "replay", "music", "mute", "stop", "chime", "reset"];
 
 pub async fn serve(api: Api) {
-    let listener = match TcpListener::bind(("127.0.0.1", PORT)).await {
+    let port = port();
+    let listener = match TcpListener::bind(("127.0.0.1", port)).await {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("Stream Deck API: port {PORT} is in use ({e})");
+            eprintln!("Stream Deck API: port {port} is in use ({e})");
             return;
         }
     };
@@ -76,7 +96,11 @@ struct Request {
     method: String,
     path: String,
     browser: bool,
+    body: Vec<u8>,
 }
+
+/// The most that is read of what comes with a request.
+const LONGEST: usize = 1 << 20;
 
 async fn read_request(sock: &mut TcpStream) -> Option<Request> {
     let mut buf = vec![0u8; 8 * 1024];
@@ -91,17 +115,23 @@ async fn read_request(sock: &mut TcpStream) -> Option<Request> {
             break;
         }
     }
-    let head = String::from_utf8_lossy(&buf[..n]).to_string();
+    let end = buf[..n].windows(4).position(|w| w == b"\r\n\r\n").map_or(n, |i| i + 4);
+    let mut body = buf[end..n].to_vec();
+    let head = String::from_utf8_lossy(&buf[..end]).to_string();
     let mut lines = head.lines();
     let mut first = lines.next()?.split_whitespace();
     let method = first.next()?.to_string();
     let path = first.next()?.split('?').next().unwrap_or("/").to_string();
     let mut browser = false;
     let mut local_host = false;
+    let mut length = 0;
     for l in lines.map(str::to_ascii_lowercase) {
         // Browsers send these; local tools (the Stream Deck plugin) do not.
         if l.starts_with("origin:") || l.starts_with("sec-fetch-site:") {
             browser = true;
+        }
+        if let Some(l) = l.strip_prefix("content-length:") {
+            length = l.trim().parse::<usize>().ok()?;
         }
         // A web page that renamed its own domain to 127.0.0.1 (DNS rebinding) still sends its own name.
         if let Some(host) = l.strip_prefix("host:") {
@@ -109,7 +139,23 @@ async fn read_request(sock: &mut TcpStream) -> Option<Request> {
             local_host = matches!(name, "127.0.0.1" | "localhost" | "[::1]");
         }
     }
-    Some(Request { method, path, browser: browser || !local_host })
+    let browser = browser || !local_host;
+    // Nothing that is refused anyway is read.
+    if !browser && path.starts_with("/v1/claude/") {
+        if length > LONGEST {
+            return None;
+        }
+        while body.len() < length {
+            let mut more = [0u8; 8 * 1024];
+            let r = tokio::time::timeout(Duration::from_secs(5), sock.read(&mut more)).await.ok()?.ok()?;
+            if r == 0 {
+                return None;
+            }
+            body.extend_from_slice(&more[..r]);
+        }
+        body.truncate(length);
+    }
+    Some(Request { method, path, browser, body })
 }
 
 async fn respond(sock: &mut TcpStream, status: u16, body: &Value) {
@@ -145,6 +191,14 @@ fn err(status: u16, msg: impl Into<String>) -> (u16, Value) {
 }
 
 async fn route(req: &Request, api: &Api) -> (u16, Value) {
+    if let ("POST", Some(tool)) = (req.method.as_str(), req.path.strip_prefix("/v1/claude/")) {
+        let Some(claude) = &api.claude else { return err(503, "The controls are not available.") };
+        let Ok(args) = serde_json::from_slice(&req.body) else { return err(400, "The arguments are not JSON.") };
+        return match claude.call(tool, args).await {
+            Ok(result) => (200, json!({ "ok": true, "result": result })),
+            Err(e) => (200, json!({ "ok": false, "error": e })),
+        };
+    }
     let settings = api.printing.settings().await;
     if !settings.api_enabled {
         return err(503, "The Stream Deck connection is off in Kronos Flight (Settings → Printer).");
@@ -182,6 +236,7 @@ async fn route(req: &Request, api: &Api) -> (u16, Value) {
             Ok(()) => (200, json!({ "ok": true })),
             Err(e) => err(500, e),
         },
+        (_, ["v1", "controls", rest @ ..]) => controls(&req.method, rest, api),
         ("GET", ["v1", "pa"]) => match pa_state(api) {
             Ok(s) => (200, s),
             Err(e) => e,
@@ -214,6 +269,52 @@ async fn route(req: &Request, api: &Api) -> (u16, Value) {
         (_, ["v1", ..]) => err(405, "Use GET for status and POST for actions."),
         _ => err(404, "Not found."),
     }
+}
+
+fn controls(method: &str, rest: &[&str], api: &Api) -> (u16, Value) {
+    let Some(controls) = &api.controls else { return err(503, "The controls are not available.") };
+    let press = |control: String, down| controls.press(Input { device: STREAM_DECK.into(), control }, down);
+    match (method, rest) {
+        ("POST", ["press", key, how @ ("down" | "up")]) => match decode(key) {
+            Some(key) => press(key, *how == "down"),
+            None => return err(400, "This key has no valid name."),
+        },
+        ("POST", ["turn", key, clicks]) => match (decode(key), clicks.parse::<i32>()) {
+            (Some(key), Ok(n)) => {
+                let control = format!("{key} {}", if n < 0 { "left" } else { "right" });
+                for _ in 0..n.unsigned_abs().min(20) {
+                    press(control.clone(), true);
+                    press(control.clone(), false);
+                }
+            }
+            _ => return err(400, "This dial has no valid name or number."),
+        },
+        ("GET", ["text", text]) => {
+            return match decode(text) {
+                Some(text) => (200, json!({ "ok": true, "text": controls.text(&text) })),
+                None => err(400, "This text cannot be read."),
+            };
+        }
+        _ => return err(404, "Unknown controls action."),
+    }
+    (200, json!({ "ok": true }))
+}
+
+/// A part of an address as it was meant: "%20" is a space.
+fn decode(part: &str) -> Option<String> {
+    let b = part.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            out.push(u8::from_str_radix(part.get(i + 1..i + 3)?, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok().filter(|s| !s.trim().is_empty() && s.len() <= 200 && !s.chars().any(|c| c.is_control() && c != '\n'))
 }
 
 /// The PA's state with `ok`, or the reason it cannot be used.
@@ -294,7 +395,9 @@ mod tests {
             send: Arc::new(move |v| log.lock().unwrap().push(v)),
             state: Arc::new(|| Some(json!({ "recording": null, "playing": null, "phases": [{ "id": "boarding", "name": "Boarding / welcome", "sounds": 1 }] }))),
         };
-        tokio::spawn(serve_on(listener, Api { printing, tracker, notify: None, pa: Some(pa) }));
+        let controls = Arc::new(Controls::start(dir.join("controls.json"), tracker.watch_status(), Arc::new(Default::default)));
+        let claude = Arc::new(Claude::new(controls.clone(), tracker.watch_status(), Arc::new(|| true)));
+        tokio::spawn(serve_on(listener, Api { printing, tracker, notify: None, pa: Some(pa), controls: Some(controls.clone()), claude: Some(claude) }));
 
         let ok = call(port, "GET /v1/status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
         assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
@@ -333,6 +436,25 @@ mod tests {
         }
         let bad = call(port, "POST /v1/pa/explode HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
         assert!(bad.starts_with("HTTP/1.1 404"), "{bad}");
+        // Keys with a function of the pilot's own choice.
+        for path in ["press/Gear%20key/down", "press/Gear%20key/up", "turn/Heading/-2"] {
+            let ok = call(port, &format!("POST /v1/controls/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")).await;
+            assert!(ok.starts_with("HTTP/1.1 200"), "{path}: {ok}");
+        }
+        let deck = controls.state().devices.into_iter().find(|d| d.key == STREAM_DECK).unwrap();
+        assert_eq!(deck.buttons, ["Gear key", "Heading left"]);
+        let text = call(port, "GET /v1/controls/text/Alt%20%7Baltitude%7D HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(text.contains("\"text\":\"Alt "), "{text}");
+        let bad = call(port, "POST /v1/controls/press/%zz/down HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").await;
+        assert!(bad.starts_with("HTTP/1.1 400"), "{bad}");
+
+        // Claude: longer than one read, and never from a web page.
+        let args = json!({ "search": "gear", "more": "é".repeat(20_000) }).to_string();
+        let found = call(port, &format!("POST /v1/claude/find_functions HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\n\r\n{args}", args.len())).await;
+        assert!(found.starts_with("HTTP/1.1 200") && found.contains("\"id\":\"gear\""), "{found}");
+        let web = call(port, "POST /v1/claude/find_functions HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nContent-Length: 2\r\n\r\n{}").await;
+        assert!(web.starts_with("HTTP/1.1 403"), "{web}");
+
         let web_pa = call(port, "POST /v1/pa/ptt-down HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\n\r\n").await;
         assert!(web_pa.starts_with("HTTP/1.1 403"), "{web_pa}");
         assert_eq!(*sent.lock().unwrap(), vec![json!({ "action": "record" }), json!({ "action": "play", "phase": "boarding" }), json!({ "action": "volume", "value": 85 })]);

@@ -1,0 +1,1281 @@
+/* Your controls: a piece of cockpit at the top with the control in your hand, and what you chose under it. */
+.controls-on {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin: 0 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.console {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: 292px;
+  overflow: clip;
+  border-radius: 20px;
+  background: #1b1a1d;
+  scroll-margin-top: 20px;
+}
+.console-drawn {
+  display: grid;
+  place-items: center;
+  align-items: safe center;
+  background: #232226;
+}
+/* Next to a long text it stays with the title. */
+.console:has(.does-steps, .does-script) .console-drawn {
+  align-items: start;
+  padding-top: 72px;
+}
+.console-text > .does-when {
+  margin-left: 0;
+}
+.console-text {
+  align-self: center;
+  max-width: 680px;
+  padding: 34px 40px;
+}
+.console-text h3 {
+  font-size: clamp(26px, 2.6vw, 36px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.console-text h4 {
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.console-text > p {
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
+.console-text > p.console-warn,
+.console-text > p.console-msfs {
+  margin-top: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.console-text > p.console-warn {
+  color: #f0cf7a;
+}
+.console-do,
+.console-how {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+.console-how small {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+/* The chosen one is light here: dark on dark does not show. */
+.console-how .segmented {
+  --card: #f0eff2;
+  flex-wrap: wrap;
+}
+.console-how .segmented button {
+  min-height: 32px;
+}
+.console-how .segmented button[aria-checked="true"] {
+  color: #161616;
+}
+.console-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.console .is-go {
+  height: 46px;
+  padding-inline: 24px;
+  background: #d9f064;
+  color: #161616;
+  font-size: 15px;
+}
+.console [role="switch"][aria-checked="true"] {
+  background: #d9f064;
+}
+.console [role="switch"][aria-checked="true"] span {
+  background: #161616;
+}
+.console-result {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.console-result.text-bad {
+  color: #ff8f8a;
+}
+.console-next {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--hair-strong);
+}
+.quiet {
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.quiet:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.console.is-small {
+  min-height: 212px;
+}
+.is-small .console-do,
+.is-small .console-how,
+.is-small .console-curve,
+.is-small .console-next {
+  display: none;
+}
+
+/* The button: a cap in its ring. It goes in when yours does. */
+.cap {
+  display: grid;
+  place-items: center;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  background: #131215;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+}
+.cap span {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: #3a393e;
+  box-shadow: 0 7px 0 #29282c, inset 0 1px 0 rgb(255 255 255 / 0.16);
+  font-size: 38px;
+  font-weight: 500;
+  letter-spacing: -0.04em;
+  translate: 0 -4px;
+  transition: translate 90ms var(--ease-out), box-shadow 90ms var(--ease-out), background-color 160ms ease;
+}
+.cap.is-down span {
+  background: #d9f064;
+  box-shadow: 0 1px 0 #29282c, inset 0 1px 0 rgb(255 255 255 / 0.3);
+  color: #161616;
+  translate: 0 2px;
+  transition-duration: 20ms;
+}
+.cap.is-waiting span {
+  animation: cap-asks 2.8s var(--ease-out) infinite;
+}
+@keyframes cap-asks {
+  0%,
+  72%,
+  100% {
+    box-shadow: 0 7px 0 #29282c, inset 0 1px 0 rgb(255 255 255 / 0.16);
+    translate: 0 -4px;
+  }
+  82% {
+    box-shadow: 0 1px 0 #29282c, inset 0 1px 0 rgb(255 255 255 / 0.16);
+    translate: 0 2px;
+  }
+}
+.reduce-motion .cap.is-waiting span {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cap.is-waiting span {
+    animation: none;
+  }
+}
+.keycaps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+}
+.keycaps kbd,
+.key-catch kbd {
+  display: grid;
+  place-items: center;
+  min-width: 68px;
+  height: 68px;
+  padding: 0 16px;
+  border-radius: 13px;
+  background: #3a393e;
+  box-shadow: 0 5px 0 #131215, inset 0 1px 0 rgb(255 255 255 / 0.16);
+  font-family: inherit;
+  font-size: 21px;
+  font-weight: 500;
+  color: #f5f5f5;
+}
+.keycaps kbd.is-down {
+  background: #d9f064;
+  box-shadow: 0 1px 0 #131215;
+  color: #161616;
+  translate: 0 4px;
+}
+.key-catch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 18px;
+  font-size: 14px;
+}
+.key-catch kbd {
+  height: 52px;
+  font-size: 16px;
+}
+
+/* The lever, exactly where yours is. */
+.lever {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 22px 0;
+  font-size: 13px;
+  color: #a6a6ab;
+}
+.lever.is-across {
+  flex-direction: row;
+  gap: 12px;
+}
+.lever-slot {
+  position: relative;
+  width: 14px;
+  height: 172px;
+  border-radius: 7px;
+  background: #0f0e11;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.lever-slot b {
+  position: absolute;
+  left: 50%;
+  width: 74px;
+  height: 26px;
+  border-radius: 8px;
+  background: #d9f064;
+  box-shadow: 0 5px 14px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.4);
+  translate: -50% 50%;
+}
+.lever-slot i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 2px;
+  background: rgb(255 255 255 / 0.22);
+  translate: -50% -50%;
+}
+.is-across .lever-slot {
+  width: 136px;
+  height: 14px;
+}
+.is-across .lever-slot b {
+  top: 50%;
+  width: 26px;
+  height: 74px;
+  translate: -50% -50%;
+}
+.is-across .lever-slot i {
+  width: 2px;
+  height: 40px;
+}
+.lever.is-asleep .lever-slot b {
+  background: #3a393e;
+}
+.hat {
+  width: 158px;
+}
+.hat-base {
+  fill: #131215;
+  stroke: rgb(255 255 255 / 0.08);
+}
+.hat-top {
+  fill: #3a393e;
+}
+.hat path {
+  fill: #3a393e;
+  transition: fill 120ms ease;
+}
+.hat path.is-this {
+  fill: #a6a6ab;
+}
+.hat path.is-down {
+  fill: #d9f064;
+  transition-duration: 20ms;
+}
+.console-curve {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  max-width: 480px;
+  margin-top: 20px;
+}
+.curve rect {
+  fill: #131215;
+}
+.curve path {
+  fill: none;
+  stroke: #d9f064;
+  stroke-width: 2.5;
+}
+.curve .curve-plain {
+  stroke: rgb(255 255 255 / 0.16);
+  stroke-width: 1;
+}
+.curve circle {
+  fill: #fff;
+}
+.console-curve label {
+  display: block;
+  margin-block: 8px;
+  font-size: 13px;
+}
+.console-curve label span {
+  display: flex;
+  justify-content: space-between;
+}
+.console-curve output {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.console-curve input {
+  width: 100%;
+  accent-color: #d9f064;
+}
+
+.controls-note {
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+/* Which aircraft. */
+.controls-aircraft {
+  margin: 32px 0 26px;
+}
+.controls-aircraft > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.controls-aircraft [aria-pressed],
+.controls-aircraft .is-new {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 40px;
+  padding: 9px 18px;
+  border-radius: 9999px;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.controls-aircraft [aria-pressed] {
+  background: var(--muted);
+}
+.controls-aircraft [aria-pressed]:hover {
+  background: var(--primary-hover);
+}
+.controls-aircraft [aria-pressed="true"],
+.controls-aircraft [aria-pressed="true"]:hover {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+.controls-aircraft small {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.controls-aircraft .is-new {
+  color: var(--muted-foreground);
+}
+.controls-aircraft .is-new:hover {
+  color: var(--foreground);
+}
+.controls-aircraft form {
+  display: flex;
+  gap: 8px;
+}
+.controls-aircraft form input {
+  width: 170px;
+}
+.controls-aircraft p {
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
+/* What each device does. */
+.controls-more + .controls-first,
+.controls-more + .controls-device,
+.controls-first + .controls-device,
+.controls-device + .controls-device {
+  margin-top: 34px;
+}
+.controls-device h3,
+.controls-first h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.controls-device h3 small {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--warn);
+}
+.controls-device ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  column-gap: 52px;
+}
+.controls-device li {
+  border-top: 1px solid var(--hair);
+}
+.controls-device li button {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: calc(100% + 24px);
+  min-height: 52px;
+  margin-inline: -12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  text-align: left;
+}
+.controls-device li button:hover,
+.controls-device li button[aria-pressed="true"] {
+  background: var(--muted);
+}
+.controls-device li small {
+  display: block;
+  font-size: 12.5px;
+  letter-spacing: 0;
+  color: var(--muted-foreground);
+}
+.controls-device li small:empty {
+  display: none;
+}
+.controls-device li .is-from {
+  color: var(--muted-foreground);
+}
+.controls-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted-foreground);
+}
+.light {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-inline: 8px;
+  border-radius: 50%;
+  background: var(--hair-strong);
+}
+.light.is-on {
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--foreground);
+}
+.light-bar {
+  flex: none;
+  width: 25px;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--hair-strong);
+}
+.light-bar i {
+  display: block;
+  height: 100%;
+  background: var(--foreground);
+  transform-origin: left;
+}
+.controls-free {
+  margin-top: 28px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.controls-first ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.controls-first button {
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: var(--muted);
+  font-size: 15px;
+}
+.controls-first button:hover {
+  background: var(--primary-hover);
+}
+.board {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.board button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 38px;
+  height: 34px;
+  padding: 0 9px;
+  border-radius: 8px;
+  background: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.board button.is-used {
+  background: var(--primary-hover);
+  color: var(--foreground);
+}
+.board button:hover,
+.board button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--foreground);
+}
+.board button.is-down {
+  background: var(--accent);
+  color: var(--on-accent);
+  transition-duration: 20ms;
+}
+.controls-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 40px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.controls-files label {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 20px;
+  border-radius: 9999px;
+  background: var(--primary);
+  font-weight: 500;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.controls-files label:hover {
+  background: var(--primary-hover);
+}
+.controls-files label:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Choosing a function. */
+.picker {
+  margin-top: 30px;
+}
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.picker-head h3 {
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+.picker input.picker-find {
+  padding-block: 14px;
+  border-radius: 14px;
+  font-size: 17px;
+}
+.picker-find::-webkit-search-cancel-button {
+  filter: grayscale(1);
+}
+.picker-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.picker-more button {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  background: var(--muted);
+  font-size: 14px;
+}
+.picker-more button:hover {
+  background: var(--primary-hover);
+}
+.picker .key-catch {
+  margin-top: 12px;
+}
+.picker-body {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 72px);
+}
+.picker-body nav {
+  position: sticky;
+  top: 16px;
+  align-self: start;
+  margin-top: 24px;
+}
+.picker-body nav button {
+  display: block;
+  width: calc(100% + 28px);
+  margin-inline: -14px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  color: var(--muted-foreground);
+  text-align: left;
+}
+.picker-body nav button:hover {
+  color: var(--foreground);
+}
+.picker-body nav button[aria-current] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+.picker-groups {
+  margin-top: 24px;
+}
+.picker-groups section {
+  margin-bottom: 28px;
+}
+.picker-groups ul {
+  columns: 2 280px;
+  column-gap: 48px;
+}
+.picker h4 {
+  margin-bottom: 4px;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  break-after: avoid;
+}
+.picker-groups li {
+  border-top: 1px solid var(--hair);
+  break-inside: avoid;
+}
+.picker-groups li button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: calc(100% + 20px);
+  min-height: 40px;
+  margin-inline: -10px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  font-size: 14.5px;
+  text-align: left;
+}
+.picker-groups li button:hover,
+.picker-groups li button.is-first {
+  background: var(--muted);
+}
+.picker-groups small {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.picker-none {
+  font-size: 15px;
+  color: var(--muted-foreground);
+}
+.by-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 10px;
+}
+.by-name label {
+  display: grid;
+  gap: 6px;
+  width: 190px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.by-name label.is-wide {
+  flex: 1 1 280px;
+}
+.by-name ul {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.by-name li button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--muted);
+  font-size: 13px;
+}
+/* What a button does, when that takes more than one choice. */
+.does-row,
+.does-when,
+.does-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.does-row {
+  margin-top: 18px;
+  align-items: end;
+}
+.does-when {
+  margin: 10px 0 10px 12px;
+  font-size: 14px;
+}
+.does-text {
+  flex: 1 1 420px;
+}
+.does-when small,
+.does-text small {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.does-text small {
+  flex-basis: 100%;
+}
+.does-row select,
+.does-when select,
+.does-text select,
+.console-check select {
+  width: auto;
+  max-width: 250px;
+}
+/* The colour of a field is that of the console itself. */
+.console :is(.does-field input, textarea, select) {
+  background-color: #323136;
+}
+.console :is(.does-field input, textarea):focus {
+  border-color: #d9f064;
+}
+.does-field {
+  display: grid;
+  gap: 5px;
+  width: 200px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.does-field.is-number {
+  width: 92px;
+}
+.does-field.is-wide {
+  flex: 1 1 240px;
+}
+.does-field.is-inline {
+  display: flex;
+  align-items: center;
+  width: auto;
+}
+.does-field.is-inline input {
+  width: 72px;
+  padding: 5px 12px;
+}
+.does-id {
+  align-self: center;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+}
+.does-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+}
+.does-steps {
+  margin-top: 16px;
+}
+.does-steps li {
+  padding: 12px 0;
+  border-top: 1px solid var(--hair-strong);
+}
+.does-steps .does-row {
+  margin-top: 8px;
+}
+.does-steps .does-when {
+  margin-left: 0;
+}
+.does-steps > li > .quiet {
+  margin-left: -12px;
+}
+.does-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 38px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.does-step b {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+.does-order {
+  margin: 0 -12px 0 auto;
+}
+.does-script {
+  margin-top: 16px;
+}
+.does-script textarea,
+.does-script dt {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.does-script textarea {
+  width: 100%;
+  resize: vertical;
+}
+.does-script p {
+  margin: 6px 0;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.does-script p.text-bad {
+  color: #ff8f8a;
+}
+.does-script dl {
+  font-size: 13px;
+}
+.does-script dl div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  padding: 6px 0;
+  border-top: 1px solid var(--hair);
+}
+.does-script dt {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.does-script dd {
+  color: var(--muted-foreground);
+}
+.zone {
+  position: relative;
+  height: 108px;
+  border-radius: 10px;
+  background: #131215;
+}
+.zone > i {
+  position: absolute;
+  inset-inline: 0;
+  min-height: 3px;
+  border-radius: 6px;
+  background: rgb(217 240 100 / 0.28);
+  box-shadow: inset 0 0 0 1px #d9f064;
+}
+.zone .light-bar {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100px;
+  translate: -50% -50%;
+  rotate: -90deg;
+  background: rgb(255 255 255 / 0.14);
+}
+
+/* The panel as it stands on the desk. */
+.deck-around {
+  margin-top: 10px;
+}
+.deck-around > ul {
+  margin-top: 14px;
+}
+.deck-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.deck-do .console-check {
+  margin-left: 6px;
+}
+.deck-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  order: 1;
+  flex-basis: 100%;
+}
+.deck-setup label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+.deck-setup p {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.deck-note {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.deck {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 30px 44px;
+  margin-top: 14px;
+  padding: 30px 32px 34px;
+  border-radius: 20px;
+  background: #232226;
+  color: #f5f5f5;
+}
+.deck h4 {
+  margin-bottom: 9px;
+  font-size: 13px;
+  color: #a6a6ab;
+}
+.deck h5 {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: #a6a6ab;
+}
+.deck-keys > .deck-window {
+  min-width: 104px;
+  height: 40px;
+  font-size: 22px;
+}
+.deck section {
+  max-width: 100%;
+}
+.deck-dials,
+.deck-group,
+.deck-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.deck-dials {
+  flex-basis: 100%;
+  align-items: end;
+  gap: 24px 30px;
+}
+.deck-group {
+  align-items: end;
+  gap: 14px 22px;
+}
+.deck-keys {
+  max-width: 620px;
+}
+.deck-keys.is-letters {
+  max-width: 440px;
+}
+.deck-dial {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  font-size: 13px;
+  color: #a6a6ab;
+}
+.deck-dial > div {
+  display: flex;
+  gap: 5px;
+}
+.deck-window {
+  min-width: 100%;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: #0d0c0f;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+  font-size: 27px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  text-align: right;
+  white-space: pre;
+  color: #ffc861;
+}
+.deck-key {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #3a393e;
+  box-shadow: 0 3px 0 #17161a, inset 0 1px 0 rgb(255 255 255 / 0.13);
+  font-size: 13px;
+  white-space: nowrap;
+  color: #a6a6ab;
+  touch-action: manipulation;
+  transition: translate 90ms var(--ease-out), box-shadow 90ms var(--ease-out), background-color 160ms ease;
+}
+.deck-key.is-used {
+  color: #f5f5f5;
+}
+.deck-key:has(i) {
+  padding-top: 9px;
+}
+.deck-key i {
+  position: absolute;
+  top: 6px;
+  width: 20px;
+  height: 3px;
+  border-radius: 2px;
+  background: #1b1a1d;
+}
+.deck-key i.is-on {
+  background: #7bea6a;
+}
+.deck-key:hover {
+  background: #47464c;
+}
+.deck-key[aria-pressed="true"],
+.deck-window[aria-pressed="true"] {
+  outline: 2px solid #d9f064;
+  outline-offset: 2px;
+}
+.deck-key.is-down,
+.deck-key:active {
+  box-shadow: 0 0 0 #17161a, inset 0 1px 0 rgb(255 255 255 / 0.13);
+  translate: 0 3px;
+  transition-duration: 20ms;
+}
+.deck-key.is-down {
+  background: #d9f064;
+  color: #161616;
+}
+.deck-cdu {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 480px) 58px;
+  gap: 14px;
+  flex-basis: 100%;
+}
+.deck-cdu > div:not(.deck-screen) {
+  display: grid;
+  align-content: space-between;
+  padding-block: 26px 6px;
+}
+.deck-screen {
+  padding: 14px 12px;
+  border-radius: 10px;
+  background: #0d0c0f;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: clamp(14px, 1.75vw, 18px);
+  font-variant-ligatures: none;
+}
+.deck-screen button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 1.5em;
+  padding: 0 8px;
+  border-radius: 4px;
+  white-space: pre;
+  overflow: hidden;
+  color: #7bea6a;
+}
+.deck-screen button:first-child {
+  color: #f5f5f5;
+}
+.deck-screen button:nth-child(even) {
+  align-items: end;
+  font-size: 0.82em;
+  min-height: 1.83em;
+  color: #6fdcee;
+}
+.deck-screen button:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+.deck-screen button[aria-pressed="true"] {
+  background: rgb(217 240 100 / 0.2);
+}
+.deck-bright {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin-top: 14px;
+}
+.deck-bright label {
+  width: 200px;
+  font-size: 13px;
+}
+.deck-bright span {
+  display: flex;
+  justify-content: space-between;
+}
+.deck-bright output {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.deck-bright input {
+  width: 100%;
+  accent-color: var(--foreground);
+}
+
+.controls-more {
+  margin-top: 48px;
+}
+.controls-more h3 {
+  margin-bottom: 6px;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.controls-more li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--hair);
+  font-size: 14px;
+}
+.controls-more li > div {
+  flex: 1 1 360px;
+}
+.controls-more b {
+  font-size: 15px;
+  font-weight: 500;
+}
+.controls-more p {
+  max-width: 64ch;
+  color: var(--muted-foreground);
+}
+.controls-more select {
+  width: auto;
+}
+.controls-more p.is-asking {
+  color: var(--foreground);
+}
+.claude-command {
+  display: block;
+  margin-top: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.controls-more .claude-try {
+  margin-top: 14px;
+}
+#controls-msfs {
+  scroll-margin-top: 24px;
+}
+.controls-more li select {
+  max-width: 350px;
+}
+/* The one thing Kronos cannot do by itself. */
+.msfs-off {
+  margin-top: 18px;
+  padding: 22px 26px 24px;
+  border-radius: 16px;
+  background: var(--muted);
+  font-size: 14px;
+}
+.msfs-off h4 {
+  margin-bottom: 4px;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+.msfs-off ol {
+  max-width: 68ch;
+  margin: 12px 0 0 20px;
+  list-style: decimal;
+}
+.controls-more .msfs-off ol li {
+  display: list-item;
+  padding: 3px 0 3px 4px;
+  border: 0;
+}
+.msfs-off button {
+  margin-top: 16px;
+  background: var(--card);
+}
+.controls-aircraft .controls-crafts {
+  gap: 8px;
+  margin-top: 12px;
+}
+.controls-crafts select {
+  width: auto;
+  max-width: 260px;
+}
+.controls-crafts button.quiet {
+  background: var(--muted);
+}
+.controls-board {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 14px;
+}
+.controls-share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.controls-share input {
+  flex: 0 1 340px;
+}
+
+@media (width < 52rem) {
+  .deck {
+    padding: 22px 18px 26px;
+  }
+  .picker-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .picker-body nav {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .picker-body nav button {
+    width: auto;
+    margin: 0;
+  }
+  .console {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .console-text {
+    padding: 26px 24px;
+  }
+}
+@media (width < 40rem) {
+  .console {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .console-drawn {
+    min-height: 210px;
+  }
+}

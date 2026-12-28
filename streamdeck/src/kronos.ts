@@ -69,6 +69,11 @@ export const kronos = {
   print: (what: string) => call<{ printed: string[]; flight: string }>("POST", `/v1/print/${encodeURIComponent(what)}`, 45_000),
   reloadSimbrief: () => call<{ plan: { origin: string; destination: string; callsign: string | null } }>("POST", "/v1/simbrief/reload", 20_000),
   startFlight: () => call<object>("POST", "/v1/flight/start", 10_000),
+  /** A key of the pilot's own; what it does is chosen on the Controls page. */
+  press: (name: string, down: boolean) => call<object>("POST", `/v1/controls/press/${encodeURIComponent(name)}/${down ? "down" : "up"}`, 2_000),
+  turn: (name: string, clicks: number) => call<object>("POST", `/v1/controls/turn/${encodeURIComponent(name)}/${clicks}`, 2_000),
+  /** A text with values of the aircraft in it: "{altitude} ft". */
+  text: (text: string) => call<{ text: string }>("GET", `/v1/controls/text/${encodeURIComponent(text)}`, 2_000),
   paState: () => call<PaState>("GET", "/v1/pa", 2_000),
   /** ptt-down, ptt-up, record, replay, music, mute, stop, chime, reset, play/<phase>, volume/<percent> or music-volume/<percent>. */
   pa: (action: string) => call<object>("POST", `/v1/pa/${action.split("/").map(encodeURIComponent).join("/")}`, 3_000),

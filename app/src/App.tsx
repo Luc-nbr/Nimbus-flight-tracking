@@ -8,6 +8,7 @@ import "./shell/shell.css";
 import { useLiftOff } from "./components/Loading";
 import { ScreenshotPrompt } from "./components/ScreenshotPrompt";
 import { PasswordRecoveryDialog, PilotNameDialog } from "./components/Account";
+import { ControlsVoice } from "./components/ControlsVoice";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { WelcomeWizard } from "./components/WelcomeWizard";
@@ -38,6 +39,7 @@ import { Omroep } from "./pages/Omroep";
 import { AddonsPage } from "./pages/Addons";
 import { Fly } from "./pages/Fly";
 import { ProgramsPage } from "./pages/Programs";
+import { ControlsPage } from "./pages/Controls";
 import { SceneryPage } from "./pages/Scenery";
 import { memo, useEffect, useMemo, useState } from "react";
 import { change } from "./lib/motion";
@@ -105,6 +107,7 @@ const Screens = memo(function Screens() {
         <Route path="/scenery" element={<SceneryPage />} />
         <Route path="/addons" element={hasTracker ? <AddonsPage /> : <LiveMap />} />
         <Route path="/programs" element={hasTracker ? <ProgramsPage /> : <LiveMap />} />
+        <Route path="/controls" element={hasTracker ? <ControlsPage /> : <LiveMap />} />
         <Route path="/fly" element={hasTracker ? <LiveFly /> : <LiveMap />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/settings/:section" element={<Settings />} />
@@ -176,6 +179,7 @@ export default function App() {
           {/* Anything outside the screens (title bar, sidebar, the map itself): a message and Reload instead of a white window. */}
           <ErrorBoundary label="app" fullScreen>
             <Shell />
+            <ControlsVoice />
           </ErrorBoundary>
         </HashRouter>
       </AuthProvider>

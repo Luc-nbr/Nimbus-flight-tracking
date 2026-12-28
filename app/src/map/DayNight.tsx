@@ -6,8 +6,8 @@ import { useMapInstance } from "./MapProvider";
 
 /**
  * Day and night on the map: the night side shaded darker, with the twilight
- * bands (civil, nautical, astronomical) as a soft gradient, a crisp line where
- * the sun is on the horizon, and the sun where it stands overhead. Computed
+ * bands (civil, nautical, astronomical) as a soft gradient, and a crisp line
+ * where the sun is on the horizon. Computed
  * from the sun's position now (UTC) and moved on every minute. The shading is
  * made as raster tiles in the page (protocol "daynight://"), so it lines up on
  * the flat map, its world copies and the globe alike. All its tiles are made
@@ -17,7 +17,6 @@ import { useMapInstance } from "./MapProvider";
 const PROTOCOL = "daynight";
 const SHADE = "nimbus-daynight";
 const LINE = "nimbus-terminator";
-const SUN = "nimbus-sun";
 const TILE = 512;
 /** Few, large tiles: 21 in all (zoom 0-2), all made up front, so panning never waits for one. */
 const MAX_Z = 2;
@@ -109,19 +108,12 @@ function addDayNightProtocol() {
   });
 }
 
-function lineData(t: number) {
-  const sun = subsolarPoint(t);
-  return {
-    line: { type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: terminator(sun) } },
-    sun: { type: "Feature" as const, properties: {}, geometry: { type: "Point" as const, coordinates: [sun.lon, sun.lat] } },
-  };
-}
+const lineData = (t: number) => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: terminator(subsolarPoint(t)) } });
 
 /** The moment the shading shows, in whole minutes (one tile set per minute). */
 const minute = (ms: number) => Math.floor(ms / REFRESH_MS) * REFRESH_MS;
 
 function add(map: MlMap, light: boolean, t: number) {
-  const { line, sun } = lineData(Date.now());
   // Under the map labels and under the app's own lines and aircraft (added later, on top).
   const firstSymbol = map.getStyle().layers?.find((l) => l.type === "symbol")?.id;
   if (!map.getSource(SHADE)) {
@@ -140,7 +132,7 @@ function add(map: MlMap, light: boolean, t: number) {
       firstSymbol,
     );
   }
-  if (!map.getSource(LINE)) map.addSource(LINE, { type: "geojson", data: line });
+  if (!map.getSource(LINE)) map.addSource(LINE, { type: "geojson", data: lineData(Date.now()) });
   if (!map.getLayer(LINE)) {
     map.addLayer(
       {
@@ -154,26 +146,10 @@ function add(map: MlMap, light: boolean, t: number) {
       firstSymbol,
     );
   }
-  if (!map.getSource(SUN)) map.addSource(SUN, { type: "geojson", data: sun });
-  if (!map.getLayer(SUN)) {
-    map.addLayer({
-      id: SUN,
-      type: "circle",
-      source: SUN,
-      maxzoom: 7,
-      paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 5, 6, 8],
-        "circle-color": "#fde047",
-        "circle-stroke-color": light ? "#b45309" : "rgba(253,224,71,0.35)",
-        "circle-stroke-width": light ? 1.5 : 6,
-        "circle-blur": 0.15,
-      },
-    });
-  }
 }
 
 function remove(map: MlMap) {
-  for (const id of [SUN, LINE, SHADE]) {
+  for (const id of [LINE, SHADE]) {
     if (map.getLayer(id)) map.removeLayer(id);
     if (map.getSource(id)) map.removeSource(id);
   }
@@ -194,9 +170,7 @@ export function DayNightLayer() {
     void prepare(shown, light).then(() => alive && add(map, light, shown));
     const refresh = async () => {
       const next = minute(Date.now());
-      const { line, sun } = lineData(Date.now());
-      (map.getSource(LINE) as GeoJSONSource | undefined)?.setData(line);
-      (map.getSource(SUN) as GeoJSONSource | undefined)?.setData(sun);
+      (map.getSource(LINE) as GeoJSONSource | undefined)?.setData(lineData(Date.now()));
       if (next === shown) return;
       // The next minute's tiles first, then swap: no tile has to wait.
       await prepare(next, light);

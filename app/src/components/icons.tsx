@@ -106,6 +106,10 @@ export const CabinPaIcon = (p: SVGProps<SVGSVGElement>) => (
     <path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11" />
   </svg>
 );
+/** A stick on its base. */
+export const ControlsIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base(p)}><circle cx="12" cy="5.5" r="2.5" /><path d="M12 8v7.5M4.5 20v-1.5a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3V20h-15Z" /></svg>
+);
 export const TeamIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}>
     <path d="M12 3l7 3v5c0 4.4-3 8.2-7 10-4-1.8-7-5.6-7-10V6l7-3z" />

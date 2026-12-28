@@ -41,6 +41,7 @@ interface State {
   folders: SceneryFolder[];
   packages: SceneryPackage[];
   scannedAtMs: number | null;
+  communityOnly: boolean;
 }
 
 export interface AirportScenery {
@@ -57,12 +58,14 @@ export interface Sceneries {
   airports: Map<string, AirportScenery>;
   /** Sceneries that belong to no airport (libraries, landmarks, ground handling). */
   other: SceneryPackage[];
+  /** Only Community counts: Kronos Flight does not manage the add-ons. */
+  communityOnly: boolean;
   scanning: boolean;
   scannedAtMs: number | null;
   error: string | null;
 }
 
-let current: Sceneries = { ready: false, folders: [], airports: new Map(), other: [], scanning: false, scannedAtMs: null, error: null };
+let current: Sceneries = { ready: false, folders: [], airports: new Map(), other: [], communityOnly: false, scanning: false, scannedAtMs: null, error: null };
 const subs = new Set<() => void>();
 const set = (next: Partial<Sceneries>) => {
   current = { ...current, ...next };
@@ -74,6 +77,8 @@ const subscribe = (f: () => void) => {
 };
 
 export const useScenery = () => useSyncExternalStore(subscribe, () => current);
+/** The pilot switches add-ons elsewhere, or not at all. */
+export const useCommunityOnly = () => useSyncExternalStore(subscribe, () => current.communityOnly);
 /** Changes only when the sceneries do (not while scanning), for the map. */
 export const useSceneryAirports = () => useSyncExternalStore(subscribe, () => current.airports);
 export const sceneryAt = (ident: string) => current.airports.get(ident);
@@ -156,7 +161,7 @@ export function airportsOf(p: Pick<SceneryPackage, "named" | "found">, exists: (
 }
 
 async function show(state: State) {
-  set({ ready: true, folders: state.folders, scannedAtMs: state.scannedAtMs });
+  set({ ready: true, folders: state.folders, scannedAtMs: state.scannedAtMs, communityOnly: state.communityOnly });
   const known = await airportsFor([...new Set(state.packages.flatMap((p) => [...p.found, ...p.named]))]);
   const airports = new Map<string, AirportScenery>();
   const other: SceneryPackage[] = [];
@@ -197,16 +202,23 @@ function run(command: string, args?: Record<string, unknown>) {
 
 export const scanScenery = () => run("scenery_scan");
 
-const save = (folders: SceneryFolder[]) => {
-  set({ folders }); // the switch moves at once
-  return run("scenery_save", { settings: { folders: folders.filter((f) => f.custom).map((f) => f.path), off: folders.filter((f) => f.off).map((f) => f.path) } });
+const save = (folders: SceneryFolder[], communityOnly = current.communityOnly) => {
+  set({ folders, communityOnly }); // the switch moves at once
+  const paths = (which: (f: SceneryFolder) => boolean) => folders.filter(which).map((f) => f.path);
+  return run("scenery_save", {
+    settings: { folders: paths((f) => f.custom && f.kind === "library"), communities: paths((f) => f.custom && f.kind === "community"), off: paths((f) => f.off), communityOnly },
+  });
 };
+export const setCommunityOnly = (only: boolean) => save(current.folders, only);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-export function addSceneryFolder(path: string) {
-  const known = current.folders.find((f) => same(f.path, path));
-  if (known) return known.off ? switchSceneryFolder(known.path, true) : Promise.resolve();
-  return save([...current.folders, { path, kind: "library", sim: null, custom: true, off: false, exists: true }]);
+/** Use this folder; `old` no longer counts. */
+export function replaceSceneryFolder(old: string | null, path: string, kind: SceneryFolder["kind"]) {
+  const known = current.folders.some((f) => same(f.path, path));
+  const rest = current.folders
+    .filter((f) => !(f.custom && f.path === old) || same(f.path, path))
+    .map((f) => (same(f.path, path) ? { ...f, off: false } : f.path === old ? { ...f, off: true } : f));
+  return save(known ? rest : [...rest, { path, kind, sim: null, custom: true, off: false, exists: true }]);
 }
 export const removeSceneryFolder = (path: string) => save(current.folders.filter((f) => f.path !== path));
 export const switchSceneryFolder = (path: string, on: boolean) => save(current.folders.map((f) => (f.path === path ? { ...f, off: !on } : f)));

@@ -1,25 +1,19 @@
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useId, useRef, useState } from "react";
 import { timeAgo } from "../lib/format";
 import { openLink } from "../lib/links";
 import { DEFAULT_PREFS, setPref, usePrefs } from "../lib/prefs";
 import {
-  addSceneryFolder,
   findSceneryUrl,
   openSceneryFolder,
   readScenerySite,
-  removeSceneryFolder,
   scanScenery,
   sceneryImage,
   scenerySiteName,
   sceneryTitle,
-  switchSceneryFolder,
   useScenery,
-  type SceneryFolder,
   type SceneryPackage,
 } from "../lib/scenery";
 import { hasTracker } from "../lib/tracker";
-import { Toggle } from "../pages/settings/controls";
 import { Button, inputClass } from "./ui";
 
 /** The gold airport marker of the map: filled when the simulator loads the scenery, a ring when it is only in your library. */
@@ -214,44 +208,6 @@ export function ScenerySummary() {
       </div>
       <Button variant="secondary" className="!h-8 shrink-0 !px-3.5" disabled={s.scanning} onClick={() => void scanScenery()}>
         {s.scanning ? "Searching…" : "Search again"}
-      </Button>
-    </div>
-  );
-}
-
-const kindOf = (f: SceneryFolder) =>
-  !f.exists ? "Not found on this PC" : f.kind === "community" ? `Community folder${f.sim ? `, ${f.sim}` : ""}` : f.custom ? "Added by you" : "Addons Linker library";
-
-/** The folders Kronos Flight searches: found by itself, switched on or off, and the pilot's own. */
-export function SceneryFolders() {
-  const s = useScenery();
-  const add = async () => {
-    const picked = await openDialog({ directory: true, multiple: false, title: "Folder with sceneries" });
-    if (typeof picked === "string") await addSceneryFolder(picked);
-  };
-  return (
-    <div>
-      <ul className="divide-y divide-hair rounded-xl border border-hair text-[12px]">
-        {!s.folders.length && <li className="px-4 py-3 text-muted">{s.ready ? "No Community folder or Addons Linker found. Add the folder your sceneries are in." : "Looking for your folders…"}</li>}
-        {s.folders.map((f) => (
-          <li key={f.path} className="flex items-center gap-3 px-4 py-2.5">
-            <div className={`min-w-0 flex-1 ${f.off ? "opacity-55" : ""}`}>
-              <div className="text-text">{kindOf(f)}</div>
-              <div className="selectable truncate text-[11px] text-muted" title={f.path}>
-                {f.path}
-              </div>
-            </div>
-            {f.custom && (
-              <button onClick={() => void removeSceneryFolder(f.path)} className="press shrink-0 rounded-sm px-2 py-0.5 text-muted hover:bg-panel-3 hover:text-text">
-                Remove
-              </button>
-            )}
-            <Toggle checked={!f.off} onChange={(v) => void switchSceneryFolder(f.path, v)} label={`Search ${f.path}`} />
-          </li>
-        ))}
-      </ul>
-      <Button variant="secondary" className="mt-3" onClick={() => void add()}>
-        Add folder…
       </Button>
     </div>
   );

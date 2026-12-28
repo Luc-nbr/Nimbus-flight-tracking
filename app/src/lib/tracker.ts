@@ -334,6 +334,8 @@ export const tracker = {
   findScreenshots: (sinceMs: number) => (hasTracker ? invoke<FoundScreenshot[]>("find_screenshots", { sinceMs }) : Promise.resolve([] as FoundScreenshot[])),
   /** Raw bytes of a screenshot (only from a watched folder). */
   readScreenshot: (path: string) => invoke<ArrayBuffer>("read_screenshot", { path }),
+  /** A page of FsHub's API, read with the pilot's own access token (FsHub does not allow it from a web page). */
+  fshub: (path: string, token: string) => invoke<unknown>("fshub", { path, token }),
   saveTextFile: (defaultName: string, contents: string) =>
     hasTracker ? invoke<string | null>("save_text_file", { defaultName, contents }) : Promise.resolve(downloadInBrowser(defaultName, contents)),
 };

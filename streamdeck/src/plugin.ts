@@ -1,4 +1,5 @@
 import streamDeck from "@elgato/streamdeck";
+import { ControlAction } from "./actions/control.js";
 import { PaChimeAction, PaLiveAction, PaMusicAction, PaPlayAction, PaRecordAction, PaReplayAction, PaResetAction, PaStopAction } from "./actions/pa.js";
 import { PaVolumeAction } from "./actions/volume.js";
 import { PrintAction } from "./actions/print.js";
@@ -21,4 +22,6 @@ streamDeck.actions.registerAction(new PaStopAction());
 streamDeck.actions.registerAction(new PaChimeAction());
 streamDeck.actions.registerAction(new PaResetAction());
 streamDeck.actions.registerAction(new PaVolumeAction());
+// Whatever the pilot chose for it on the Controls page.
+streamDeck.actions.registerAction(new ControlAction());
 await streamDeck.connect();

@@ -458,6 +458,7 @@ textarea,
   font-size: 14px;
   font-weight: 500;
   letter-spacing: -0.01em;
+  white-space: nowrap;
   color: var(--muted-foreground);
 }
 .bar-places button > svg {
@@ -470,6 +471,13 @@ textarea,
 .bar-places button:hover,
 .bar-places [aria-expanded="true"] {
   color: var(--foreground);
+}
+/* Six words on the smallest window of the app. */
+@media (width < 1160px) {
+  .bar-places button {
+    gap: 5px;
+    padding-inline: 9px;
+  }
 }
 /* A phone has these at the bottom (BottomBar). */
 @media (width < 48rem) {

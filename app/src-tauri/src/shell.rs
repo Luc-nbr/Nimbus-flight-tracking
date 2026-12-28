@@ -22,11 +22,13 @@ pub struct ShellSettings {
     pub close_to_tray: bool,
     /// Start Kronos Flight (in the tray) when you sign in to Windows.
     pub start_at_login: bool,
+    /// Claude may set up the controls (claude.rs).
+    pub claude: bool,
 }
 
 impl Default for ShellSettings {
     fn default() -> Self {
-        Self { close_to_tray: true, start_at_login: false }
+        Self { close_to_tray: true, start_at_login: false, claude: false }
     }
 }
 

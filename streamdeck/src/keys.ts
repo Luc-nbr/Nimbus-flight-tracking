@@ -74,7 +74,7 @@ export function reloadKey(top: string, bottom: string, tone: Tone = "accent"): s
 }
 
 /** Cabin PA glyphs, drawn in a 40 x 40 box at the top of the key. */
-export type PaGlyph = "mic" | "rec" | "replay" | "stop" | "chime" | "speaker" | "muted" | "reset" | "music";
+export type PaGlyph = "mic" | "rec" | "replay" | "stop" | "chime" | "speaker" | "muted" | "reset" | "music" | "dial";
 const paGlyph = (g: PaGlyph, color: string) => {
   const line = `fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"`;
   const body: Record<PaGlyph, string> = {
@@ -86,6 +86,7 @@ const paGlyph = (g: PaGlyph, color: string) => {
     speaker: `<g ${line}><path d="M4 15h7l10-8v26l-10-8H4z"/><path d="M27 13a9 9 0 0 1 0 14M31 8a15 15 0 0 1 0 24"/></g>`,
     muted: `<g ${line}><path d="M4 15h7l10-8v26l-10-8H4z"/><path d="M27 15l10 10M37 15L27 25"/></g>`,
     music: `<g ${line}><path d="M14 31V8l20-4v23"/><circle cx="9.5" cy="31" r="4.5"/><circle cx="29.5" cy="27" r="4.5"/></g>`,
+    dial: `<circle cx="20" cy="20" r="15" fill="none" stroke="${color}" stroke-width="3.5"/><path d="M20 20V9" ${line}/>`,
     reset: `<g ${line}><path d="M34 20a14 14 0 1 1-4.1-9.9"/><path d="M34 4v8h-8"/></g><circle cx="20" cy="20" r="3.5" fill="${color}"/>`,
   };
   return `<g transform="translate(52 18)">${body[g]}</g>`;
@@ -105,6 +106,13 @@ export function paKey(glyph: PaGlyph, top: string, bottom: string, tone: Tone = 
     tone,
     lit,
   );
+}
+
+/** A key of the pilot's own: its name, and a value of the aircraft when there is one. */
+export function controlKey(label: string, value: string): string {
+  if (!value) return svg(paGlyph("dial", ACCENT) + text(label, 96, fit(label, 22), TEXT, { bold: true }));
+  const lines = value.split("\n").slice(0, 2);
+  return svg(text(label, 42, fit(label, 18), MUTED) + lines.map((l, i) => text(l, (lines.length > 1 ? 80 : 94) + i * 36, fit(l, lines.length > 1 ? 30 : 38), TEXT, { bold: true })).join(""));
 }
 
 /** Start flight: a play triangle. */

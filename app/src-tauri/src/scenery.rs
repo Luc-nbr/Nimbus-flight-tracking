@@ -30,6 +30,7 @@ pub struct SceneryState {
     folders: Vec<SceneryFolder>,
     packages: Vec<SceneryPackage>,
     scanned_at_ms: Option<i64>,
+    community_only: bool,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -60,7 +61,7 @@ impl Scenery {
             let s = lock(&self.stored);
             (s.settings.clone(), s.scan.packages.clone(), s.scan.scanned_at_ms)
         };
-        SceneryState { folders: scenery::folders(&settings), packages, scanned_at_ms }
+        SceneryState { folders: scenery::folders(&settings), packages, scanned_at_ms, community_only: settings.community_only }
     }
 
     fn scan(&self) -> Result<SceneryState, String> {
@@ -69,7 +70,7 @@ impl Scenery {
             let s = lock(&self.stored);
             (s.settings.clone(), s.scan.clone())
         };
-        let scan = scenery::scan(&scenery::folders(&settings), &before, nimbus_core::now_ms());
+        let scan = scenery::scan(&scenery::used_folders(&settings), &before, nimbus_core::now_ms());
         {
             let mut s = lock(&self.stored);
             s.scan = scan;

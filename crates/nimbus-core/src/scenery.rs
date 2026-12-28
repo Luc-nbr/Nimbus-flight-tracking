@@ -26,12 +26,16 @@ const MAX_BGL: usize = 400;
 /// A package with more airports than this holds navigation data, not sceneries.
 const MAX_AIRPORTS: usize = 40;
 
-/// The pilot's choice: extra folders, and found folders that are switched off.
+/// The pilot's choice: extra folders, found folders that are switched off, and whether libraries count.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ScenerySettings {
     pub folders: Vec<String>,
+    /// Added folders that are Community folders, whatever they are called.
+    pub communities: Vec<String>,
     pub off: Vec<String>,
+    /// Only what is in Community counts: no library, and nothing is switched on or off.
+    pub community_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -208,12 +212,13 @@ fn list_folders(found: Vec<Found>, settings: &ScenerySettings) -> Vec<SceneryFol
     let off: HashSet<String> = settings.off.iter().map(|p| key(Path::new(p))).collect();
     let mut seen = HashSet::new();
     let mut out = Vec::new();
-    let custom = settings.folders.iter().map(|p| {
+    let own = |p: &String, community: bool| {
         let path = PathBuf::from(p);
-        let kind = if is_community(&path) { FolderKind::Community } else { FolderKind::Library };
+        let kind = if community || is_community(&path) { FolderKind::Community } else { FolderKind::Library };
         let sim = sim_of(&path);
         ((path, kind, sim), true)
-    });
+    };
+    let custom = settings.communities.iter().map(|p| own(p, true)).chain(settings.folders.iter().map(|p| own(p, false)));
     for ((path, kind, sim), custom) in found.into_iter().map(|f| (f, false)).chain(custom) {
         let exists = path.is_dir();
         // A found folder that is not there is no news; an added one stays listed.
@@ -228,6 +233,18 @@ fn list_folders(found: Vec<Found>, settings: &ScenerySettings) -> Vec<SceneryFol
 /// The folders that are searched: found ones and the pilot's own.
 pub fn folders(settings: &ScenerySettings) -> Vec<SceneryFolder> {
     list_folders(detected(), settings)
+}
+
+/// The same, with the libraries off when only Community counts.
+pub fn used_folders(settings: &ScenerySettings) -> Vec<SceneryFolder> {
+    without_libraries(folders(settings), settings)
+}
+
+fn without_libraries(mut folders: Vec<SceneryFolder>, settings: &ScenerySettings) -> Vec<SceneryFolder> {
+    for f in folders.iter_mut().filter(|f| settings.community_only && f.kind == FolderKind::Library) {
+        f.off = true;
+    }
+    folders
 }
 
 // ---------------------------------------------------------------- packages
@@ -680,10 +697,32 @@ mod tests {
         fs::create_dir_all(&a).unwrap();
         fs::create_dir_all(&b).unwrap();
         let s = |p: &Path| p.display().to_string();
-        let settings = ScenerySettings { folders: vec![s(&a), s(&b), s(&d.join("gone"))], off: vec![s(&a)] };
+        let settings = ScenerySettings { folders: vec![s(&a), s(&b), s(&d.join("gone"))], off: vec![s(&a)], ..Default::default() };
         let found = vec![(a.clone(), FolderKind::Community, None), (d.join("missing"), FolderKind::Library, None)];
         let got: Vec<_> = list_folders(found, &settings).into_iter().map(|f| (PathBuf::from(f.path), f.custom, f.off, f.exists)).collect();
         assert_eq!(got, [(a, false, true, true), (b, true, false, true), (d.join("gone"), true, false, false)]);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn only_community_leaves_the_library_alone() {
+        let d = temp_dir("only");
+        let (a, b) = (d.join("My simulator"), d.join("Mine"));
+        package(&a, "maker-airport-eham-amsterdam", "SCENERY", "EHAM", &[("EHAM", 0x56)]);
+        package(&b, "maker-airport-ehrd-rotterdam", "SCENERY", "EHRD", &[("EHRD", 0x56)]);
+        let s = |p: &Path| p.display().to_string();
+        let mut settings = ScenerySettings { communities: vec![s(&a)], folders: vec![s(&b)], ..Default::default() };
+        let found = |x: &ScenerySettings| {
+            let folders = without_libraries(list_folders(vec![], x), x);
+            let mut all: Vec<_> = scan(&folders, &SceneryScan::default(), 0).packages.into_iter().map(|p| (p.found[0].clone(), p.active)).collect();
+            all.sort();
+            all
+        };
+        assert_eq!(found(&settings), [("EHAM".to_string(), true), ("EHRD".to_string(), false)]);
+        settings.community_only = true;
+        assert_eq!(found(&settings), [("EHAM".to_string(), true)]);
+        // The library is not forgotten, for when the pilot changes their mind.
+        assert_eq!(list_folders(vec![], &settings).len(), 2);
         fs::remove_dir_all(d).unwrap();
     }
 

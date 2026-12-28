@@ -3,6 +3,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { altScale } from "../lib/map";
 import { prefersReducedMotion } from "../lib/prefs";
 import type { SimSample } from "../lib/tracker";
+import type { Position } from "../lib/types";
 import type { FlightPathLayer } from "./FlightPath3D";
 
 /** Goes with every camera move made here, so that what listens to the pilot's own moves can tell. */
@@ -15,6 +16,12 @@ const PITCH = 66;
 const FRAME_MS = 30;
 /** How long the camera takes to reach the aircraft. */
 const ARRIVE_MS = 2400;
+
+/**
+ * In a replay: room for the path around the aircraft. Not below 12: there the
+ * map turns into the globe, and draws the aircraft above the middle.
+ */
+const CHASE_ZOOM = 12.1;
 
 const FT = 0.3048;
 const RAD = Math.PI / 180;
@@ -167,6 +174,72 @@ export function useFlyAlong(map: MlMap | null, sample: SimSample | null, on: boo
       backToGround(map);
     };
   }, [map, on, press, tilted, layer]);
+}
+
+/**
+ * The same behind an aircraft in a replay, which moves from one recorded
+ * position to the next. Zooming and tilting stay the pilot's.
+ */
+export function useChase3D(map: MlMap | null, at: Position | undefined, on: boolean) {
+  const goal = useRef(at);
+  goal.current = at;
+  const ready = Boolean(at);
+  useEffect(() => {
+    if (!map || !on || !ready) return;
+    const from = { ...map.getCenter(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
+    let height = map.getCenterElevation();
+    let begin: number | null = null;
+    let arrived = false;
+    let then = 0;
+    let request = 0;
+    const frame = (now: number) => {
+      request = requestAnimationFrame(frame);
+      const dt = (now - then) / 1000;
+      if (dt * 1000 < FRAME_MS - 2) return;
+      then = now;
+      const p = goal.current;
+      if (!p) return;
+      // The pilot zooms, tilts or looks around: the camera waits for that.
+      if (arrived && (map.isZooming() || map.dragRotate.isActive() || map.touchZoomRotate.isActive())) return;
+      begin ??= now;
+      const t = prefersReducedMotion() ? 1 : clamp((now - begin) / ARRIVE_MS);
+      const e = smooth(t);
+      const zoom = arrived ? map.getZoom() : mix(from.zoom, CHASE_ZOOM, e * e);
+      const relief = map.queryTerrainElevation([p.longitude, p.latitude]) ?? 0;
+      const metres = Math.max(p.altitude_ft * FT * altScale(zoom), relief + Math.max(0, p.altitude_agl_ft ?? 0) * FT);
+      const heading = p.heading_deg ?? map.getBearing();
+      if (!arrived) {
+        const over = smooth(clamp(t / 0.6));
+        height = mix(height, metres, e);
+        map.jumpTo(
+          {
+            center: [from.lng + turn(p.longitude - from.lng) * over, mix(from.lat, p.latitude, over)],
+            zoom,
+            pitch: mix(from.pitch, PITCH, e),
+            bearing: from.bearing + turn(heading - from.bearing) * e,
+            elevation: height,
+          },
+          FLY_ALONG,
+        );
+        arrived = t === 1;
+        return;
+      }
+      const c = map.getCenter();
+      const [north, east, behind] = [p.latitude - c.lat, turn(p.longitude - c.lng), turn(heading - map.getBearing())];
+      if (Math.abs(north) < 1e-6 && Math.abs(east) < 1e-6 && Math.abs(behind) < 0.02 && Math.abs(metres - map.getCenterElevation()) < 0.5) return;
+      // A fast replay: never so far behind that the aircraft leaves the picture.
+      const cos = Math.max(0.05, Math.cos(p.latitude * RAD));
+      const px = (Math.hypot(north, east * cos) * 512 * 2 ** zoom) / (360 * cos);
+      const step = Math.max(1 - Math.exp(-dt / 0.12), px > 30 ? 1 - 30 / px : 0);
+      height += (metres - height) * step;
+      map.jumpTo({ center: [c.lng + east * step, c.lat + north * step], bearing: map.getBearing() + behind * (1 - Math.exp(-dt / 0.4)), elevation: height }, FLY_ALONG);
+    };
+    request = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(request);
+      backToGround(map);
+    };
+  }, [map, on, ready]);
 }
 
 /**

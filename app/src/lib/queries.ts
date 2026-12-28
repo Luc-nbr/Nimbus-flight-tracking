@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import type { Flight, FlightEvent, FlightWithPilot, PilotStats, Position, Profile } from "./types";
 
@@ -153,6 +153,39 @@ export interface LiveFlight
 const LIVE_COLUMNS =
   "id, user_id, callsign, flight_number, aircraft_icao, departure_icao, planned_arrival_icao, phase, latitude, longitude, altitude_ft, heading_deg, ground_speed_kt, vertical_speed_fpm, last_update_at, status, pilot:profiles!flights_user_id_fkey(username, display_name)";
 
+/*
+ * One connection for every screen that shows live traffic: the map and a
+ * pilot's panel are open together, and Supabase refuses a second subscription
+ * under the same name. Each connection gets a name of its own, since the last
+ * one may still be closing when the next screen opens.
+ */
+let watching = 0;
+let opened = 0;
+let channel: RealtimeChannel | null = null;
+
+function listenLive(qc: QueryClient) {
+  watching++;
+  channel ??= supabase
+    .channel(`live-traffic-${++opened}`)
+    .on("postgres_changes", { event: "*", schema: "public", table: "flights" }, (payload) => {
+      qc.setQueryData<LiveFlight[]>(["live"], (old = []) => {
+        if (payload.eventType === "DELETE") return old.filter((f) => f.id !== (payload.old as { id: string }).id);
+        const row = payload.new as LiveFlight;
+        const rest = old.filter((f) => f.id !== row.id);
+        if (row.status !== "active" || row.latitude === null) return rest;
+        const existing = old.find((f) => f.id === row.id);
+        if (!existing) void qc.invalidateQueries({ queryKey: ["live"] }); // fetch pilot name
+        return [...rest, { ...row, pilot: existing?.pilot ?? null }];
+      });
+    })
+    .subscribe();
+  return () => {
+    if (--watching > 0 || !channel) return;
+    void supabase.removeChannel(channel);
+    channel = null;
+  };
+}
+
 /** Everyone flying right now, kept current with Supabase Realtime. */
 export function useLiveTraffic() {
   const qc = useQueryClient();
@@ -168,25 +201,7 @@ export function useLiveTraffic() {
     },
   });
 
-  useEffect(() => {
-    const channel = supabase
-      .channel("live-traffic")
-      .on("postgres_changes", { event: "*", schema: "public", table: "flights" }, (payload) => {
-        qc.setQueryData<LiveFlight[]>(["live"], (old = []) => {
-          if (payload.eventType === "DELETE") return old.filter((f) => f.id !== (payload.old as { id: string }).id);
-          const row = payload.new as LiveFlight;
-          const rest = old.filter((f) => f.id !== row.id);
-          if (row.status !== "active" || row.latitude === null) return rest;
-          const existing = old.find((f) => f.id === row.id);
-          if (!existing) void qc.invalidateQueries({ queryKey: ["live"] }); // fetch pilot name
-          return [...rest, { ...row, pilot: existing?.pilot ?? null }];
-        });
-      })
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [qc]);
+  useEffect(() => listenLive(qc), [qc]);
 
   return query;
 }

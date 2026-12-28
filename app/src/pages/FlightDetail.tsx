@@ -107,7 +107,7 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
   const markers = events.filter((e) => ["takeoff", "touchdown", "go_around", "bounce"].includes(e.type));
 
   return (
-    <div className="pointer-events-auto absolute bottom-4 left-[calc(var(--beside)+16px)] right-14 z-10 max-md:hidden rounded-2xl border border-edge bg-panel p-3">
+    <div className="replay-bar is-narrow pointer-events-auto absolute bottom-4 left-[calc(var(--beside)+16px)] right-14 z-10 max-md:hidden rounded-2xl border border-edge bg-panel p-3">
       <div className="flex flex-wrap items-center gap-3">
         <Button
           onClick={() => {
@@ -121,7 +121,7 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
           value={speed}
           onChange={(e) => setSpeed(Number(e.target.value))}
           aria-label="Replay speed"
-          className={`${inputClass} h-8 w-[76px] px-2 tabular`}
+          className="tabular h-9 shrink-0 rounded-full bg-panel-3 px-3 text-[13px] text-text"
         >
           {REPLAY_SPEEDS.map((s) => (
             <option key={s} value={s}>
@@ -156,7 +156,7 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
           {p.phase && <span>{PHASE_LABEL[p.phase]}</span>}
         </div>
       </div>
-      <div className="mt-2 h-40">
+      <div className="mt-2 h-28">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} onClick={(s) => s?.activeTooltipIndex != null && setCursor(Number(s.activeTooltipIndex))}>
             <defs>
@@ -183,7 +183,7 @@ function ProfileChart({ positions, events, cursor, setCursor, chase, setChase }:
                 x={(new Date(e.occurred_at).getTime() - start) / 60_000}
                 stroke={palette.muted}
                 strokeDasharray="2 3"
-                label={{ value: EVENT_LABEL[e.type], position: "insideTopLeft", fill: palette.muted, fontSize: 10 }}
+                label={{ value: EVENT_LABEL[e.type], position: new Date(e.occurred_at).getTime() - start > (times[times.length - 1] - start) / 2 ? "insideTopRight" : "insideTopLeft", fill: palette.muted, fontSize: 10 }}
               />
             ))}
             <ReferenceLine yAxisId="alt" x={cursorT} stroke={palette.text} />
@@ -264,14 +264,14 @@ export function FlightDetail() {
 
   if (isLoading) {
     return (
-      <Page beside title="Flight">
+      <Page beside narrow title="Flight">
         <Loading what="Getting the flight" />
       </Page>
     );
   }
   if (error || !flight) {
     return (
-      <Page beside title="Flight not found">
+      <Page beside narrow title="Flight not found">
         <Empty title="This flight does not exist or is private." />
       </Page>
     );
@@ -353,6 +353,7 @@ export function FlightDetail() {
       <MediaLayer media={media} onOpen={setOpenMedia} />
       <Page
         beside
+        narrow
         title={
           <span className="flex items-center gap-2.5">
             <AirlineMark code={airlineCode(f.callsign, f.flight_number)} size={26} />

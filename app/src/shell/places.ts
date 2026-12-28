@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { useCommunityOnly } from "../lib/scenery";
 import { hasTracker } from "../lib/tracker";
 
 /** Something in a menu of the title bar: a page, or straight to one thing on it. */
@@ -10,7 +12,7 @@ export interface MenuItem {
 }
 
 /**
- * Where everything is: five places, each with at most a few screens. The title
+ * Where everything is: six places, each with at most a few screens. The title
  * bar has a menu for every place, the heading of a screen names the others
  * beside it (`place` of Page and Panel), and the search finds all of them,
  * settings too.
@@ -94,6 +96,21 @@ const ALL: Place[] = [
     desktop: true,
   },
   {
+    label: "Controls",
+    screens: [{ to: "/controls", label: "Controls" }],
+    pages: [
+      { to: "/controls", label: "Buttons and levers", hint: "What your joystick, throttle and panels do" },
+      { to: "/controls?do=function", label: "Find a function", hint: "Choose it, then press the button for it" },
+      { to: "/controls?do=try", label: "Try out", hint: "Press everything and watch your cockpit" },
+      { to: "/controls?do=msfs", label: "Take over from MSFS", hint: "Use what you set up there, per aircraft" },
+    ],
+    direct: [
+      { to: "/controls?do=key", label: "Use a key of the keyboard" },
+      { to: "/settings/simulator", label: "Simulator connection" },
+    ],
+    desktop: true,
+  },
+  {
     label: "Cabin",
     screens: [{ to: "/cabin", label: "Cabin" }],
     pages: [
@@ -139,7 +156,7 @@ export const SETTINGS: MenuItem[] = [
   { to: "/settings/about", label: "App and data", hint: "Updates and import" },
 ];
 
-export const placeOf = (path: string) => PLACES.find((p) => p.screens.some((s) => s.to === path) || p.also?.test(path));
+export const placeOf = (path: string, places = PLACES) => places.find((p) => p.screens.some((s) => s.to === path) || p.also?.test(path));
 
 /** Every screen by name, with the words a pilot may look for. */
 export const SCREENS: { to: string; title: string; where: string; words: string }[] = [
@@ -151,6 +168,7 @@ export const SCREENS: { to: string; title: string; where: string; words: string 
   { to: "/stats", title: "Statistics", where: "Logbook", words: "hours records countries export csv" },
   ...(hasTracker
     ? [
+        { to: "/controls", title: "Controls", where: "Joystick, throttle, panels and keys", words: "keybinds bindings buttons axis axes hotas yoke pedals rudder keyboard shortcuts spad hardware assign" },
         { to: "/addons", title: "Add-ons", where: "Aircraft, liveries and tools in MSFS", words: "community folder linker presets" },
         { to: "/scenery", title: "Sceneries", where: "Add-ons", words: "airports gold" },
         { to: "/programs", title: "Programs", where: "Add-ons", words: "start launch open along with simulator external apps tools exe autostart" },
@@ -169,3 +187,13 @@ export const SCREENS: { to: string; title: string; where: string; words: string 
   { to: "/settings/data", title: "Import and export", where: "Settings", words: "volanta csv data" },
   { to: "/settings/about", title: "Updates and about", where: "Settings", words: "version setup wizard credits" },
 ];
+
+const manages = (x: { to: string }) => x.to.startsWith("/addons");
+/** The places as this pilot uses them: without the add-ons manager when only Community counts. */
+export function usePlaces() {
+  const without = useCommunityOnly();
+  return useMemo(() => {
+    const left = <T extends { to: string }>(list: T[]) => (without ? list.filter((x) => !manages(x)) : list);
+    return { places: PLACES.map((p) => ({ ...p, screens: left(p.screens), pages: left(p.pages), direct: left(p.direct) })), screens: left(SCREENS) };
+  }, [without]);
+}

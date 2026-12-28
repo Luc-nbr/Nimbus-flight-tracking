@@ -123,7 +123,7 @@ impl Addons {
     }
 
     fn look(scenery: &Scenery) -> Overview {
-        addons::overview(&scenery::folders(&scenery.settings()))
+        addons::overview(&scenery::used_folders(&scenery.settings()))
     }
 
     /// The chosen Community folder, or the plain one of the newest simulator.

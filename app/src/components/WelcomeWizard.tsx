@@ -9,18 +9,21 @@ import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type Screenshot
 import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs, fmtWeight } from "../lib/units";
 import { Segmented, StatusPill, Toggle, useTrackerSettings } from "../pages/settings/controls";
 import { useProfileField } from "../pages/settings/ConnectionsPane";
+import { AddonFolders } from "./AddonFolders";
 import { PlaneSolid } from "./icons";
+import { ImportLogbook } from "./ImportLogbook";
 import { Logo } from "./Logo";
-import { SceneryFolders, ScenerySite, ScenerySummary } from "./Scenery";
+import { ScenerySite, ScenerySummary } from "./Scenery";
 import { Button, inputClass } from "./ui";
 
-type StepId = "welcome" | "view" | "sim" | "scenery" | "simbrief" | "screenshots" | "units" | "look" | "motion" | "done";
+type StepId = "welcome" | "view" | "sim" | "addons" | "scenery" | "simbrief" | "import" | "screenshots" | "units" | "look" | "motion" | "done";
 
 const ALL: { id: StepId; title: string }[] = [
   { id: "welcome", title: "Welcome" },
   { id: "view", title: "View" },
-  ...(hasTracker ? [{ id: "sim" as const, title: "Simulator" }, { id: "scenery" as const, title: "Sceneries" }] : []),
+  ...(hasTracker ? [{ id: "sim" as const, title: "Simulator" }, { id: "addons" as const, title: "Add-ons" }, { id: "scenery" as const, title: "Sceneries" }] : []),
   { id: "simbrief", title: "SimBrief" },
+  { id: "import", title: "Your flights" },
   ...(hasTracker ? [{ id: "screenshots" as const, title: "Screenshots" }] : []),
   { id: "units", title: "Units and time" },
   { id: "look", title: "Appearance" },
@@ -29,7 +32,7 @@ const ALL: { id: StepId; title: string }[] = [
 ];
 
 /**
- * First-run setup: how much to see, simulator, sceneries, SimBrief, screenshot folders, units,
+ * First-run setup: how much to see, simulator, where the add-ons are, sceneries, SimBrief, flights from another tracker, screenshot folders, units,
  * time, theme and animations (only the new step for pilots who did it before). Every step
  * saves straight away and can be skipped; everything is also in Settings.
  */
@@ -94,8 +97,10 @@ export function WelcomeWizard() {
           {step.id === "welcome" && <Welcome name={profile.display_name || profile.username} />}
           {step.id === "view" && <ViewStep />}
           {step.id === "sim" && <SimStep />}
+          {step.id === "addons" && <AddonsStep />}
           {step.id === "scenery" && <SceneryStep />}
           {step.id === "simbrief" && <SimBriefStep setBeforeNext={setBeforeNext} />}
+          {step.id === "import" && <ImportStep />}
           {step.id === "screenshots" && <ScreenshotsStep />}
           {step.id === "units" && <UnitsStep />}
           {step.id === "look" && <LookStep />}
@@ -105,7 +110,7 @@ export function WelcomeWizard() {
 
         <footer className="flex items-center gap-2 border-t border-hair px-6 py-4">
           <span className="text-[12px] text-muted">
-            {steps.length === 1 ? `Later in Settings, under ${step.id === "scenery" ? "Simulator" : "Display"}` : `${i + 1} of ${steps.length}, ${step.title}`}
+            {steps.length === 1 ? `Later in Settings, under ${{ addons: "Simulator", scenery: "Simulator", import: "App and data" }[step.id as string] ?? "Display"}` : `${i + 1} of ${steps.length}, ${step.title}`}
           </span>
           <div className="ml-auto flex gap-2">
             {i > 0 && (!last || mode === "new") && (
@@ -228,16 +233,23 @@ function SimStep() {
   );
 }
 
+function AddonsStep() {
+  return (
+    <>
+      <Heading title="Where are your add-ons?">Your extra aircraft, sceneries and tools for Microsoft Flight Simulator. Kronos Flight looks only in the folders below.</Heading>
+      <AddonFolders />
+    </>
+  );
+}
+
 function SceneryStep() {
   const p = usePrefs();
   return (
     <>
       <Heading title="Your sceneries, in gold">
-        Airports you have a scenery for get a gold marker on the map, and their page shows what you have. Kronos Flight finds your Community folder and Addons Linker library by itself; it only reads them.
+        Airports you have a scenery for get a gold marker on the map, and their page shows what you have.
       </Heading>
       <ScenerySummary />
-      <div className="label mb-1.5 mt-4">Folders Kronos Flight looks in</div>
-      <SceneryFolders />
       <div className="label mb-1.5 mt-4">Website to find more: search for EHAM there and paste the address</div>
       <ScenerySite />
       <div className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-panel-2 px-4 py-3">
@@ -308,6 +320,17 @@ function SimBriefStep({ setBeforeNext }: { setBeforeNext: (f: (() => Promise<boo
         </span>
         <Toggle checked={p.simbriefAutoAttach} onChange={(v) => setPref("simbriefAutoAttach", v)} label="Attach my latest SimBrief plan automatically" />
       </div>
+    </>
+  );
+}
+
+function ImportStep() {
+  return (
+    <>
+      <Heading title="Bring your flights along">
+        Did you fly with another flight tracker? Add those flights to your logbook, so your hours, airports and routes go on where you were. Nothing changes in the other tracker.
+      </Heading>
+      <ImportLogbook />
     </>
   );
 }
@@ -478,10 +501,12 @@ function Done() {
   const { profile } = useAuth();
   const p = usePrefs();
   const [s] = useTrackerSettings();
-  const airports = useScenery().airports.size;
+  const { airports: { size: airports }, communityOnly, folders } = useScenery();
+  const library = folders.find((f) => f.kind === "library" && !f.off);
   const sim = { auto: "MSFS and X-Plane, automatically", msfs: "Microsoft Flight Simulator", xplane: "X-Plane", off: "Off" }[s?.sim ?? "auto"];
   const rows: [string, string][] = [
     ...(hasTracker ? ([["Simulator", sim]] as [string, string][]) : []),
+    ...(hasTracker ? ([["Add-ons", communityOnly ? "Community folder only" : (library?.path ?? "Not set up")]] as [string, string][]) : []),
     ...(hasTracker ? ([["Sceneries", airports ? `${airports} ${airports === 1 ? "airport" : "airports"} in gold` : "None found yet"]] as [string, string][]) : []),
     ["SimBrief", profile?.simbrief_username || "Not connected"],
     ...(hasTracker && s ? ([["Screenshots", s.screenshotDetection ? "Offered after flights" : "Off"]] as [string, string][]) : []),
@@ -500,7 +525,7 @@ function Done() {
         {rows.map(([k, v], n) => (
           <div key={k} className="pop-enter flex items-center justify-between gap-4 px-4 py-2.5" style={{ animationDelay: `${n * 35}ms` }}>
             <dt className="text-[12px] text-muted">{k}</dt>
-            <dd className="text-right text-body text-text">{v}</dd>
+            <dd className="min-w-0 truncate text-right text-body text-text" title={v}>{v}</dd>
           </div>
         ))}
       </dl>

@@ -57,6 +57,14 @@ impl Packet {
         self.buf.extend_from_slice(&v.to_le_bytes());
         self
     }
+    fn u64(mut self, v: u64) -> Self {
+        self.buf.extend_from_slice(&v.to_le_bytes());
+        self
+    }
+    fn f64(mut self, v: f64) -> Self {
+        self.buf.extend_from_slice(&v.to_le_bytes());
+        self
+    }
     fn u8(mut self, v: u8) -> Self {
         self.buf.push(v);
         self
@@ -158,6 +166,75 @@ pub fn subscribe_to_system_event(event_id: u32, name: &str, send_id: u32) -> Vec
     Packet::new(0x17).u32(event_id).string(name, 256).build(send_id)
 }
 
+/// Give an event of the simulator a number, to send it with.
+pub fn map_client_event(event_id: u32, name: &str, send_id: u32) -> Vec<u8> {
+    Packet::new(0x04).u32(event_id).string(name, 256).build(send_id)
+}
+
+/// Send an event to the user's aircraft, before anything else in the simulator gets to it.
+pub fn transmit_client_event(event_id: u32, data: u32, send_id: u32) -> Vec<u8> {
+    const HIGHEST: u32 = 1;
+    const GROUP_IS_PRIORITY: u32 = 0x10;
+    Packet::new(0x05).u32(OBJECT_ID_USER).u32(event_id).u32(data).u32(HIGHEST).u32(GROUP_IS_PRIORITY).build(send_id)
+}
+
+/// Write one number to a definition of one variable.
+pub fn set_number(define_id: u32, value: f64, send_id: u32) -> Vec<u8> {
+    Packet::new(0x10).u32(define_id).u32(OBJECT_ID_USER).u32(0).u32(1).u32(8).f64(value).build(send_id)
+}
+
+/// The controls in the cockpit of the current aircraft (input events).
+pub fn enumerate_input_events(request_id: u32, send_id: u32) -> Vec<u8> {
+    Packet::new(0x4f).u32(request_id).build(send_id)
+}
+
+pub fn set_input_event(hash: u64, value: f64, send_id: u32) -> Vec<u8> {
+    Packet::new(0x51).u64(hash).u32(8).f64(value).build(send_id)
+}
+
+/// Give a block of memory that an aircraft shares a number.
+pub fn map_client_data(data_id: u32, name: &str, send_id: u32) -> Vec<u8> {
+    Packet::new(0x37).string(name, 256).u32(data_id).build(send_id)
+}
+
+/// A definition of the first `size` bytes of such a block.
+pub fn add_to_client_data_definition(define_id: u32, size: u32, send_id: u32) -> Vec<u8> {
+    Packet::new(0x39).u32(define_id).u32(0).u32(size).f32(0.0).u32(0).build(send_id)
+}
+
+/// Have it sent every time the aircraft writes it, when something in it is new.
+pub fn request_client_data(data_id: u32, request_id: u32, define_id: u32, send_id: u32) -> Vec<u8> {
+    const ON_SET: u32 = 3;
+    Packet::new(0x3b).u32(data_id).u32(request_id).u32(define_id).u32(ON_SET).u32(DATA_REQUEST_FLAG_CHANGED).u32(0).u32(0).u32(0).build(send_id)
+}
+
+/// One control in the cockpit.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InputEvent {
+    pub name: String,
+    pub hash: u64,
+}
+
+/// A part of the answer to [`enumerate_input_events`], and whether it was the last part.
+pub fn decode_input_events(body: &[u8]) -> Option<(Vec<InputEvent>, bool)> {
+    const LIST: u32 = 34;
+    let mut r = Reader::new(body);
+    let _protocol = r.u32();
+    if r.u32() != LIST {
+        return None;
+    }
+    let (_request, count, entry, out_of) = (r.u32(), r.u32() as usize, r.u32(), r.u32());
+    let rest = &body[r.pos..];
+    let last = entry + 1 >= out_of;
+    // An entry is a name of 64, a hash of 8 and a type of 4, and longer in newer versions.
+    let size = rest.len().checked_div(count).unwrap_or(0);
+    if size < 76 {
+        return Some((Vec::new(), last));
+    }
+    let one = |e: &[u8]| InputEvent { name: Reader::new(e).string(64), hash: u64::from_le_bytes(e[64..72].try_into().unwrap()) };
+    Some((rest.chunks_exact(size).take(count).map(one).filter(|e| !e.name.is_empty()).collect(), last))
+}
+
 /// Messages from the simulator that the tracker uses.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Recv {
@@ -223,8 +300,8 @@ pub fn decode(body: &[u8]) -> Option<Recv> {
         }
         3 => Recv::Quit,
         4 => Recv::Event { group_id: r.u32(), event_id: r.u32(), data: r.u32() },
-        // 8 = SIMOBJECT_DATA, 9 = SIMOBJECT_DATA_BYTYPE (same layout)
-        8 | 9 => {
+        // 8 = SIMOBJECT_DATA, 9 = SIMOBJECT_DATA_BYTYPE, 16 = CLIENT_DATA (same layout)
+        8 | 9 | 16 => {
             let request_id = r.u32();
             let object_id = r.u32();
             let define_id = r.u32();

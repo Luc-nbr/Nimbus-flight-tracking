@@ -43,7 +43,7 @@ export function Toggle({ checked, onChange, label, disabled }: { checked: boolea
       onClick={() => onChange(!checked)}
       className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40 ${checked ? "bg-solid" : "bg-panel-3 ring-1 ring-inset ring-hair-strong"}`}
     >
-      <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full shadow transition-transform ${checked ? "translate-x-[22px] bg-[var(--on-solid)]" : "translate-x-0.5 bg-white"}`} />
+      <span className={`absolute left-0 top-0.5 h-5 w-5 rounded-full shadow transition-transform ${checked ? "translate-x-[1.375rem] bg-[var(--on-solid)]" : "translate-x-0.5 bg-white"}`} />
     </button>
   );
 }

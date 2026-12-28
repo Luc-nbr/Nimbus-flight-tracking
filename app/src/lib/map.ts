@@ -6,6 +6,31 @@ import { palette } from "./palette";
 export const MAP_STYLE = "https://tiles.openfreemap.org/styles/dark";
 
 
+/**
+ * How to show places on the globe: the middle of the smallest circle around
+ * them, and its radius in degrees. A box of longitudes and latitudes says
+ * little about a long route there: it can lie behind the horizon.
+ */
+export function circleAround(points: [number, number][]): { center: [number, number]; radius: number } {
+  const R = Math.PI / 180;
+  const v = points.map(([lon, lat]) => [Math.cos(lat * R) * Math.cos(lon * R), Math.cos(lat * R) * Math.sin(lon * R), Math.sin(lat * R)]);
+  let c = v[0];
+  let nearest = 1;
+  // Each time a smaller step towards the place that is furthest away.
+  for (let i = 1; i <= 60; i++) {
+    let far = c;
+    nearest = 1;
+    for (const p of v) {
+      const dot = p[0] * c[0] + p[1] * c[1] + p[2] * c[2];
+      if (dot < nearest) [nearest, far] = [dot, p];
+    }
+    const next = c.map((x, k) => x + (far[k] - x) / (i + 1));
+    const length = Math.hypot(...next) || 1;
+    c = next.map((x) => x / length);
+  }
+  return { center: [Math.atan2(c[1], c[0]) / R, Math.asin(c[2]) / R], radius: Math.acos(Math.min(1, Math.max(-1, nearest))) / R };
+}
+
 /** Make a longitude series continuous so lines crossing 180° do not wrap the globe. */
 export function unwrap(coords: [number, number][]): [number, number][] {
   const out: [number, number][] = [];

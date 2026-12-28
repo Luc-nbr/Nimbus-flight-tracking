@@ -3,6 +3,8 @@
 //! status back as events.
 
 mod addons;
+mod claude;
+mod controls;
 mod oauth;
 mod omroep;
 mod programs;
@@ -138,6 +140,58 @@ async fn attach_plan(state: State<'_, AppState>, mut plan: nimbus_core::simbrief
     Ok(state.tracker.import_plan(plan).await)
 }
 
+/// A page of FsHub's API for the import of a pilot's flights (fetched here: it
+/// has no CORS headers). Only the pilot's own details and flights.
+#[tauri::command]
+async fn fshub(path: String, token: String) -> Result<serde_json::Value, String> {
+    if !fshub_path(&path) {
+        return Err("Not a page of FsHub that Kronos Flight reads.".into());
+    }
+    let http = reqwest_client();
+    for _ in 0..4 {
+        let answer = http
+            .get(format!("https://fshub.io/api/v3/{path}"))
+            .header("X-Pilot-Token", token.as_str())
+            .header("Accept", "application/json")
+            .timeout(std::time::Duration::from_secs(30))
+            .send()
+            .await
+            .map_err(|e| if e.is_builder() { "This is not a valid access token.".to_string() } else { "Could not reach FsHub. Check your internet connection.".to_string() })?;
+        match answer.status().as_u16() {
+            200 => return answer.json().await.map_err(|_| "FsHub gave an answer Kronos Flight cannot read.".to_string()),
+            401 | 403 => return Err("FsHub does not accept this access token. Create a new one and paste all of it.".into()),
+            // Too many questions in a short time: wait as long as FsHub asks.
+            429 => {
+                let wait = answer.headers().get("retry-after").and_then(|v| v.to_str().ok()?.parse::<u64>().ok()).unwrap_or(20);
+                tokio::time::sleep(std::time::Duration::from_secs(wait.clamp(1, 60))).await;
+            }
+            code => return Err(format!("FsHub cannot give your flights now (error {code}). Try again later.")),
+        }
+    }
+    Err("FsHub is too busy now. Try again in a few minutes.".into())
+}
+
+fn fshub_path(path: &str) -> bool {
+    let number = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if path == "user" {
+        return true;
+    }
+    let Some((pilot, query)) = path.strip_prefix("pilot/").and_then(|p| p.split_once("/flight?limit=")) else { return false };
+    number(pilot) && query.split_once("&cursor=").is_some_and(|(limit, cursor)| number(limit) && number(cursor))
+}
+
+#[cfg(test)]
+mod fshub_tests {
+    #[test]
+    fn reads_only_the_pilot_and_their_flights() {
+        assert!(super::fshub_path("user"));
+        assert!(super::fshub_path("pilot/2/flight?limit=100&cursor=0"));
+        for other in ["", "airline/1/pirep/2/approve", "../v2/user", "pilot/2/flight", "pilot/x/flight?limit=1&cursor=0", "pilot/2/flight?limit=1&cursor=0&x=1"] {
+            assert!(!super::fshub_path(other), "{other}");
+        }
+    }
+}
+
 /// The latest surface wind (METAR) at these airports, for the runways in use on the map.
 #[tauri::command]
 async fn airport_winds(icaos: Vec<String>) -> Vec<receipts::wx::AirportWind> {
@@ -243,7 +297,7 @@ fn emitter(app: &tauri::AppHandle) -> api::Notify {
 }
 
 fn api_for(app: &tauri::AppHandle, state: &AppState) -> api::Api {
-    api::Api { printing: state.printing.clone(), tracker: state.tracker.clone(), notify: Some(emitter(app)), pa: None }
+    api::Api { printing: state.printing.clone(), tracker: state.tracker.clone(), notify: Some(emitter(app)), pa: None, controls: None, claude: None }
 }
 
 fn resolve(state: &AppState, request: &str) -> Result<Vec<receipts::DocKind>, String> {
@@ -448,11 +502,14 @@ pub fn run() {
             let printing = Printing::load(data_dir.clone(), reqwest_client());
             auto_print(app.handle().clone(), tracker.watch_status());
             let notify = emitter(app.handle());
+            let own_controls = controls::setup(app.handle(), &data_dir, settings_path.clone(), tracker.watch_status());
             tauri::async_runtime::spawn(api::serve(api::Api {
                 printing: printing.clone(),
                 tracker: tracker.clone(),
                 notify: Some(notify),
                 pa: Some(omroep::bridge(app.handle())),
+                claude: Some(claude::tools(app.handle(), own_controls.clone(), tracker.watch_status())),
+                controls: Some(own_controls),
             }));
 
             // Cabin announcements (Omroep): follows the tracker, reads joystick buttons.
@@ -476,6 +533,7 @@ pub fn run() {
             end_flight,
             save_text_file,
             fetch_simbrief,
+            fshub,
             import_simbrief,
             attach_plan,
             airport_winds,
@@ -528,6 +586,25 @@ pub fn run() {
             addons::flight_needs,
             addons::flight_start,
             addons::flight_start_cancel,
+            claude::claude_state,
+            claude::claude_switch,
+            claude::claude_connect,
+            controls::controls_state,
+            controls::controls_functions,
+            controls::controls_save,
+            controls::controls_stage,
+            controls::controls_test,
+            controls::controls_inputs,
+            controls::controls_msfs,
+            controls::controls_values,
+            controls::controls_look,
+            controls::controls_press,
+            controls::controls_sync,
+            controls::controls_sound,
+            controls::controls_script,
+            controls::controls_usual,
+            controls::controls_panels,
+            controls::controls_ports,
             programs::programs_state,
             programs::programs_add,
             programs::programs_change,
@@ -559,6 +636,8 @@ pub fn run() {
         if let RunEvent::Exit = event {
             // Keep the running flight for the next run and give uploads a chance to finish.
             let tracker = handle.state::<AppState>().tracker.clone();
+            // No key stays down and X-Plane gets its axes back.
+            tauri::async_runtime::block_on(handle.state::<Arc<nimbus_core::controls::runtime::Controls>>().stop());
             let _ = tauri::async_runtime::block_on(tracker.shutdown());
             handle.state::<Arc<Shell>>().log("Kronos Flight closed.");
         }

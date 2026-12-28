@@ -6,7 +6,7 @@ import { accentColor, routeColor } from "../lib/accent";
 import { palette } from "../lib/palette";
 import { altitudeColorExpr, useAltitudeStops } from "../lib/altitudeColors";
 import { useOwnTrack } from "../lib/ownTrack";
-import { EMPTY_FC, altScale, altitudeSegments, boundsOf, deadReckon, greatCircle, unwrap } from "../lib/map";
+import { EMPTY_FC, altitudeSegments, boundsOf, circleAround, deadReckon, greatCircle, unwrap } from "../lib/map";
 import { RECENTER_EVENT } from "./ThreeD";
 import { useLayers } from "../lib/networks";
 import type { TrafficTarget } from "../lib/networks";
@@ -17,7 +17,7 @@ import { useMapInstance } from "./MapProvider";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
 import { useFlightPath3D } from "./FlightPath3D";
 import { AircraftHover } from "./AircraftHover";
-import { backToGround, useFlyAlong } from "./useFlyAlong";
+import { backToGround, useChase3D, useFlyAlong } from "./useFlyAlong";
 import { useTilted } from "./useTilted";
 import { usePlaneColor } from "../lib/planeColor";
 import { prefersReducedMotion, usePrefs } from "../lib/prefs";
@@ -30,7 +30,8 @@ const LABEL_FONT = ["Noto Sans Regular"];
 
 const label = (f: LiveFlight) => f.callsign || f.flight_number || f.pilot?.username || "";
 
-/** Other pilots, moved along their heading between updates so they glide smoothly. */
+const NO_PADDING = { top: 0, bottom: 0, left: 0, right: 0 };
+
 /**
  * Map padding that keeps a route clear of the panels: beside the panel on a
  * desktop, above the bottom sheet (the lower 70%) on a phone.
@@ -43,6 +44,7 @@ function fitPadding(map: MapLibreMap, desktop: { top: number; bottom: number; le
   return { top: 24, left: 24, right: 24, bottom: Math.round(el.clientHeight * 0.7) + 16 };
 }
 
+/** Other pilots, moved along their heading between updates so they glide smoothly. */
 export function TrafficLayer({
   flights,
   selectedId,
@@ -741,25 +743,33 @@ export function TrackLayer({
 
   // Chase cam during replay.
   useEffect(() => {
-    if (!map || !chase || !p) return;
-    map.easeTo({
-      center: [p.longitude, p.latitude],
-      elevation: terrain3d ? Math.max(0, p.altitude_ft * 0.3048 * altScale(11)) : 0,
-      bearing: terrain3d ? p.heading_deg ?? 0 : 0,
-      pitch: terrain3d ? 72 : 0,
-      zoom: terrain3d ? 11 : Math.max(map.getZoom(), 8),
-      duration: 300,
-    });
+    if (!map || !chase || !p || terrain3d) return;
+    map.easeTo({ center: [p.longitude, p.latitude], elevation: 0, bearing: 0, pitch: 0, zoom: Math.max(map.getZoom(), 8), duration: 300 });
   }, [map, chase, p, terrain3d]);
+  useChase3D(map, p, chase && terrain3d);
 
   const key = positions.length ? `${positions[0].recorded_at}-${positions.length > 0}` : "";
   useEffect(() => {
     if (!map || !positions.length) return;
-    const b = boundsOf([...positions.map((x) => [x.longitude, x.latitude] as [number, number]), ...(planned ?? [])]);
-    if (b) map.fitBounds(b, { padding: fitPadding(map, { top: 60, bottom: 300, left: 480, right: 60 }), maxZoom: 10, duration: 800 });
+    const points = [...positions.map((x) => [x.longitude, x.latitude] as [number, number]), ...(planned ?? [])];
+    const padding = fitPadding(map, { top: 60, bottom: (document.querySelector<HTMLElement>(".replay-bar")?.offsetHeight ?? 220) + 50, left: 480, right: 70 });
+    map.setPadding(NO_PADDING);
+    const { center, radius } = circleAround(points);
+    if (terrain3d && radius > 8) {
+      // A long flight on the globe: straight above the middle of the route, with the globe itself in the free part.
+      const el = map.getContainer();
+      const half = Math.min(el.clientWidth - padding.left - padding.right, el.clientHeight - padding.top - padding.bottom) / 2;
+      const globe = Math.max(100, half) / Math.sin((Math.min(radius, 90) * Math.PI) / 180);
+      map.easeTo({ center, zoom: Math.log2((globe * 2 * Math.PI * Math.cos((center[1] * Math.PI) / 180)) / 512), bearing: 0, pitch: 0, padding, duration: 800 });
+      return;
+    }
+    const b = boundsOf(points);
+    if (b) map.fitBounds(b, { padding, maxZoom: 10, duration: 800 });
     // fit once per flight
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, key]);
+  // The rest of the app uses the whole map again.
+  useEffect(() => () => void map?.setPadding(NO_PADDING), [map]);
   return null;
 }
 

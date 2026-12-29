@@ -1,9 +1,8 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { log } from "./log";
 
 /**
  * The last frontend errors, kept on this device (localStorage) and in the
- * desktop app's log file (command app_log_error), so a crash
- * that froze the window can still be read after a restart: from the console
+ * desktop app's log file (lib/log), so a crash that froze the window can still be read after a restart: from the console
  * (`kronosErrors()`) or the crash screen's "Copy details".
  */
 export interface RecordedError {
@@ -43,17 +42,8 @@ export function recordError(where: string, error: unknown, extra = "") {
   } catch {
     /* storage full or unavailable */
   }
-  // Also into the desktop app's log file (Settings → open log), a limited number per session.
-  if (isTauri() && sentToLog < LOG_MAX) {
-    sentToLog++;
-    const at = (e.stack ?? "").split("\n").find((l) => l.trim().startsWith("at "))?.trim() ?? "";
-    const component = extra.split("\n").find((l) => l.trim())?.trim() ?? "";
-    void invoke("app_log_error", { message: [`${where}: ${entry.message}`, at, component].filter(Boolean).join(" | ") }).catch(() => {});
-  }
+  log("error", "window", `${where}: ${entry.message}\n${entry.stack}`);
 }
-
-let sentToLog = 0;
-const LOG_MAX = 20;
 
 /** The errors as plain text, for a bug report. */
 export function errorReport(): string {

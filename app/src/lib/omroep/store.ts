@@ -3,7 +3,7 @@
 // in the desktop app, so announcements play on every screen and while the
 // window sits in the tray. Screens read it through useOmroep().
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../log";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { hasTracker, tracker, type TrackerStatus } from "../tracker";

@@ -1,6 +1,6 @@
 // Add-ons for MSFS: which are on, presets, and getting a flight ready in the
 // simulator. The desktop side does the work (src-tauri/src/addons.rs).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./log";
 import { listen } from "@tauri-apps/api/event";
 import { useSyncExternalStore } from "react";
 import { scanScenery } from "./scenery";
@@ -231,6 +231,8 @@ export interface Preparing {
   /** "stand G 12", once ready. */
   place?: string;
   missing?: string | null;
+  /** Add-ons that could not be switched on. */
+  without?: { name: string; reason: string }[];
   error?: string;
 }
 
@@ -260,7 +262,7 @@ export async function prepareFlight({ conditions: { weather, at }, ...rest }: Fl
   try {
     await tracker.holdRecording(!record);
     stop = await listen<StartStep>("msfs-start", (e) => setPreparing({ step: e.payload, airport, since }));
-    const ready = await invoke<{ place: string; missing: string | null } | null>("flight_start", { flight });
+    const ready = await invoke<Pick<Preparing, "place" | "missing" | "without"> | null>("flight_start", { flight });
     setPreparing(ready ? { step: "ready", airport, since, ...ready } : null);
     // Only now: in the menu of the simulator there is no flight to record yet. It may have started by itself.
     if (ready && record) await tracker.startFlight().catch(() => {});

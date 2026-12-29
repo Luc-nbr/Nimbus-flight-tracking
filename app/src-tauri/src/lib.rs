@@ -5,6 +5,7 @@
 mod addons;
 mod claude;
 mod controls;
+mod logfile;
 mod oauth;
 mod omroep;
 mod programs;
@@ -418,19 +419,69 @@ fn window_quiet(shell: State<'_, Arc<Shell>>) -> bool {
 /// Open the log file in the default text editor.
 #[tauri::command]
 fn open_log_file(app: tauri::AppHandle, shell: State<'_, Arc<Shell>>) -> Result<(), String> {
-    let path = shell.log_path();
-    if !path.exists() {
-        shell.log("Log file opened.");
-    }
-    app.opener().open_path(path.display().to_string(), None::<&str>).map_err(|e| e.to_string())
+    shell.log("Log file opened.");
+    app.opener().open_path(shell.log_file().path().display().to_string(), None::<&str>).map_err(|e| e.to_string())
 }
 
-/// A frontend error (app/src/lib/errorLog.ts), as one line in the log file, so a
-/// crash that froze or blanked the window can be traced afterwards.
+#[derive(serde::Deserialize)]
+struct WindowLog {
+    time: i64,
+    level: String,
+    area: String,
+    message: String,
+}
+
+/// What the window did (app/src/lib/log.ts), in the log file.
 #[tauri::command]
-fn app_log_error(shell: State<'_, Arc<Shell>>, message: String) {
-    let line: String = message.replace(['\r', '\n'], " | ").chars().filter(|c| !c.is_control()).take(800).collect();
-    shell.log(&format!("Frontend error: {line}"));
+fn app_log(shell: State<'_, Arc<Shell>>, entries: Vec<WindowLog>) {
+    for e in entries {
+        let time = chrono::DateTime::from_timestamp_millis(e.time).unwrap_or_else(chrono::Utc::now);
+        shell.log_file().write_at(time, e.level.parse().unwrap_or(log::Level::Info), &e.area, &e.message);
+    }
+}
+
+/// Everything to look into a problem, in one file where the pilot wants it:
+/// `details` of the window, this PC and the log. False when cancelled.
+#[tauri::command]
+async fn save_log_report(app: tauri::AppHandle, shell: State<'_, Arc<Shell>>, details: String) -> Result<bool, String> {
+    let name = format!("kronos-flight-report-{}.txt", chrono::Local::now().format("%Y-%m-%d-%H%M"));
+    let Some(path) = app.dialog().file().set_file_name(&name).blocking_save_file() else { return Ok(false) };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    let mut report = format!("{details}\n{}\n\n", this_pc()).into_bytes();
+    report.extend(shell.log_file().report());
+    std::fs::write(&path, report).map_err(|e| e.to_string())?;
+    shell.log("Report saved.");
+    Ok(true)
+}
+
+fn this_pc() -> String {
+    let memory = memory_line().unwrap_or_else(|| "memory unknown".into());
+    format!("{}, {} processor threads, WebView2 {}, {memory}", nimbus_core::pc::system(), std::thread::available_parallelism().map_or(0, |n| n.get()), tauri::webview_version().unwrap_or_else(|_| "unknown".into()))
+}
+
+fn memory_line() -> Option<String> {
+    nimbus_core::pc::memory().map(|m| format!("{:.1} of {:.0} GB memory free, {:.1} GB left to ask for", m.free, m.total, m.to_ask))
+}
+
+/// What changed in the tracker, for the log: the parts it does not tell itself.
+fn changes(was: &TrackerStatus, now: &TrackerStatus) -> Vec<String> {
+    let mut out = Vec::new();
+    let phase = |s: &TrackerStatus| s.flight.as_ref().and_then(|f| f.summary.as_ref()).map(|x| x.phase);
+    let flight = |s: &TrackerStatus| s.flight.as_ref().map(|f| f.id);
+    if flight(was) != flight(now) {
+        out.push(flight(now).map_or("No flight in progress.".into(), |id| format!("Flight {id}.")));
+    }
+    if let (Some(p), true) = (phase(now), phase(was) != phase(now)) {
+        let at = now.sample.as_ref().map(|s| format!(" at {:.0} ft, {:.0} kt, {:.3} {:.3}", s.altitude_ft, s.ground_speed_kt, s.latitude, s.longitude)).unwrap_or_default();
+        out.push(format!("Phase {p:?}{at}."));
+    }
+    if was.signed_in != now.signed_in {
+        out.push(if now.signed_in { "Signed in." } else { "Signed out." }.into());
+    }
+    if (was.pending_uploads > 20) != (now.pending_uploads > 20) {
+        out.push(format!("{} uploads are waiting.", now.pending_uploads));
+    }
+    out
 }
 
 /// Ask where to save, then write the text there. Returns the path, or None if cancelled.
@@ -457,15 +508,25 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
+            // First: from here on everything is written down.
+            let log_file = logfile::LogFile::new(&data_dir);
+            log_file.listen();
+            let shell = Arc::new(Shell::load(&data_dir, log_file));
+            shell.log(&format!("Kronos Flight {} started. {}.", app.package_info().version, this_pc()));
+            // Still there from the last time: that run did not come to its end.
+            let running = data_dir.join("logs").join("running");
+            if running.exists() {
+                log::warn!("The last time, Kronos Flight did not close normally (a crash, or the PC went off).");
+            }
+            let _ = std::fs::write(&running, "");
             let settings_path = data_dir.join("settings.json");
             let settings = load_settings(&settings_path);
             // Tracker::start spawns tasks, so create it inside the async runtime.
             let tracker = tauri::async_runtime::block_on(async { Tracker::start(settings, None, Some(data_dir.clone())) });
 
-            // Tray, start-with-Windows and the log file.
-            let shell = Arc::new(Shell::load(&data_dir));
-            shell.log(&format!("Kronos Flight {} started.", app.package_info().version));
+            // Tray and start-with-Windows.
             shell::build_tray(app.handle())?;
+            shell::watch_web_view(app.handle());
             let minimized = std::env::args().any(|a| a == shell::MINIMIZED_ARG);
             if minimized && shell.settings().close_to_tray {
                 if let Some(w) = app.get_webview_window("main") {
@@ -477,10 +538,27 @@ pub fn run() {
 
             let handle = app.handle().clone();
             let mut status = tracker.watch_status();
+            let file = shell.clone();
             tauri::async_runtime::spawn(async move {
+                let mut was = TrackerStatus::default();
                 while status.changed().await.is_ok() {
                     let s = status.borrow_and_update().clone();
+                    for line in changes(&was, &s) {
+                        file.log_file().write(log::Level::Info, "tracker", &line);
+                    }
+                    was = s.clone();
                     let _ = handle.emit("tracker://status", s);
+                }
+            });
+            // How the PC is doing: a map or a flight that goes wrong is often short of memory.
+            tauri::async_runtime::spawn(async {
+                let mut every = tokio::time::interval(std::time::Duration::from_secs(300));
+                every.tick().await;
+                loop {
+                    every.tick().await;
+                    if let Some(m) = memory_line() {
+                        log::debug!("{m}");
+                    }
                 }
             });
             let handle = app.handle().clone();
@@ -489,7 +567,7 @@ pub fn run() {
                 loop {
                     match logs.recv().await {
                         Ok(line) => {
-                            shell.log(&line.message);
+                            shell.log_file().write(log::Level::Info, "tracker", &line.message);
                             let _ = handle.emit("tracker://log", line);
                         }
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
@@ -557,7 +635,8 @@ pub fn run() {
             app_save_settings,
             window_quiet,
             open_log_file,
-            app_log_error,
+            app_log,
+            save_log_report,
             omroep::omroep_load_config,
             omroep::omroep_save_config,
             omroep::omroep_import_sound,
@@ -640,6 +719,9 @@ pub fn run() {
             tauri::async_runtime::block_on(handle.state::<Arc<nimbus_core::controls::runtime::Controls>>().stop());
             let _ = tauri::async_runtime::block_on(tracker.shutdown());
             handle.state::<Arc<Shell>>().log("Kronos Flight closed.");
+            if let Ok(dir) = handle.path().app_data_dir() {
+                let _ = std::fs::remove_file(dir.join("logs").join("running"));
+            }
         }
     });
 }

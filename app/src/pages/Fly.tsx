@@ -114,6 +114,7 @@ function Progress({ p, onGo, onOwn }: { p: Preparing; onGo: () => void; onOwn: (
           <h2>You are at {p.place}</h2>
           <p>Press "Ready to fly" in the simulator.</p>
           {p.missing && <p>This airport has no {p.missing} in the simulator, so another place was chosen.</p>}
+          {p.without?.map((w) => <p key={w.name}>Without {w.name}: {w.reason}.</p>)}
         </div>
         <div className="fly-strip is-end">
           <div className="fly-box"><span>Your flight</span><span>Ready</span></div>

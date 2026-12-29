@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./log";
 import { useEffect, useState } from "react";
 import { hasTracker } from "./tracker";
 
@@ -16,6 +16,8 @@ export const appShell = {
   settings: () => invoke<AppSettings>("app_settings"),
   save: (settings: AppSettings) => invoke<void>("app_save_settings", { settings }),
   openLog: () => invoke<void>("open_log_file"),
+  /** Everything needed to look into a problem, in one file. False when cancelled. */
+  saveReport: (details: string) => invoke<boolean>("save_log_report", { details }),
 };
 
 /** The window settings and a saver; null in the browser or while loading. */

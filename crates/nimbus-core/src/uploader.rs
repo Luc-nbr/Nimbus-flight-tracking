@@ -37,6 +37,18 @@ pub enum Op {
     DeleteFlight { id: Uuid },
 }
 
+impl Op {
+    /// For the log: which kind, how much, and of which flight.
+    fn name(&self) -> String {
+        match self {
+            Op::CreateFlight { id, .. } => format!("new flight {id}"),
+            Op::UpdateFlight { id, live, .. } => format!("{} of flight {id}", if *live { "live state" } else { "changes" }),
+            Op::Insert { table, rows } => format!("{} row(s) for {table}", rows.as_array().map_or(1, Vec::len)),
+            Op::DeleteFlight { id } => format!("removal of flight {id}"),
+        }
+    }
+}
+
 /// Results the tracker shows in the UI.
 #[allow(clippy::large_enum_variant)] // short-lived channel messages, not stored
 #[derive(Debug, Clone)]
@@ -151,6 +163,9 @@ impl Uploader {
 
             match self.run(&backend, &session.access_token, &op).await {
                 Ok(()) => {
+                    if !matches!(op, Op::UpdateFlight { live: true, .. }) || attempts > 0 {
+                        log::debug!("Uploaded: {}{}", op.name(), if attempts > 0 { format!(" (after {attempts} failed tries)") } else { String::new() });
+                    }
                     let mut q = self.queue.lock().await;
                     q.pop_front();
                     self.persist(&q).await;
@@ -159,6 +174,7 @@ impl Uploader {
                 }
                 Err(e) => {
                     attempts += 1;
+                    log::warn!("Upload of {} failed, try {attempts}: {e}", op.name());
                     if !e.is_transient() && attempts >= 3 {
                         let _ = self.notices.send(UploadNotice::Log(format!("Upload dropped: {e}")));
                         let mut q = self.queue.lock().await;

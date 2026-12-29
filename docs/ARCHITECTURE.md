@@ -129,7 +129,7 @@ Eigen commands hebben geen aparte permission nodig, want ze zijn geregistreerd i
 | Inloggen | `oauth_start`, `oauth_finish` |
 | Screenshots | `screenshot_folders`, `find_screenshots`, `read_screenshot` (leest alleen uit bewaakte mappen) |
 | Printer | `printer_settings`, `printer_save_settings`, `printer_set_simbrief`, `printer_list`, `printer_preview`, `printer_print`, `printer_sample`, `printer_print_sample`, `printer_test`, `printer_open_logos`, `streamdeck_install` |
-| Desktop | `app_settings`, `app_save_settings`, `open_log_file`, `save_text_file` |
+| Desktop | `app_settings`, `app_save_settings`, `open_log_file`, `app_log` (regels van het venster, `lib/log.ts`), `save_log_report` (alles voor een foutmelding in één bestand), `save_text_file` |
 | Cabin PA (`omroep.rs`) | `omroep_load_config`, `omroep_save_config`, `omroep_import_sound`, `omroep_read_sound`, `omroep_delete_sound`, `omroep_open_folder`, `omroep_reset_flight`, `omroep_phase`, `omroep_joy_devices`. Events: `omroep://trigger`, `omroep://telemetry`, `omroep://joy-devices`, `omroep://joy-button` |
 
 ### Bestanden op schijf

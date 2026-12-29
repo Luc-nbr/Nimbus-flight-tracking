@@ -13,6 +13,7 @@ pub mod geo;
 pub mod hangar;
 pub mod local_api;
 pub mod msfs_flight;
+pub mod pc;
 pub mod programs;
 pub mod receipts;
 pub mod recorder;

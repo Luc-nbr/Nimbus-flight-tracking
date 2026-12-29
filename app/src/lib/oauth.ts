@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./log";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import { COMPANION_URL, SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from "./supabase";

@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ConfirmHost } from "./components/ConfirmDialog";
 // Keeps the last errors on this device, also uncaught ones (lib/errorLog).
 import "./lib/errorLog";
+import { describe, log } from "./lib/log";
 import "./shell/shell.css";
 import { useLiftOff } from "./components/Loading";
 import { ScreenshotPrompt } from "./components/ScreenshotPrompt";
@@ -48,7 +49,10 @@ import { usePilotFlights } from "./lib/queries";
 import { useTick } from "./lib/useTick";
 import { useLiveFlight } from "./lib/liveFlight";
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } } });
+const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: (e, q) => log("warn", "data", `${String(q.queryKey[0])} could not be loaded: ${describe(e)}`) }),
+  defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } },
+});
 
 // Only these screens follow the tracker's reports (twice a second while a
 // simulator runs); the slow tick keeps "3 min ago" and flight times current.

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../../lib/log";
 import { useEffect, useState } from "react";
 import { Toggle } from "../../pages/settings/controls";
 import { Button } from "../ui";

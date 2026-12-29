@@ -227,15 +227,23 @@ pub fn flight_is_over(app: &tauri::AppHandle) -> bool {
     if lock(&addons.starting).is_some() {
         return false;
     }
-    undo_flight(app);
+    undo_flight(app, "The simulator closed");
     true
 }
 
-fn undo_flight(app: &tauri::AppHandle) {
+/// Whether an add-on that could not be switched on keeps the flight from
+/// starting: only the aircraft itself. Without a livery or a scenery there is
+/// still a flight, and MSFS says at the end when it misses something.
+fn stops_flight<'a>(failed: &'a [Failure], aircraft_addon: Option<&str>) -> Option<&'a Failure> {
+    let folder = Path::new(aircraft_addon?).file_name()?.to_string_lossy();
+    failed.iter().find(|f| f.name == folder)
+}
+
+fn undo_flight(app: &tauri::AppHandle, why: &str) {
     let shell = app.state::<Arc<crate::shell::Shell>>();
     let (off, failed) = app.state::<Arc<Addons>>().switch_off_after_flight(&app.state::<Arc<Scenery>>());
     if off > 0 {
-        shell.log(&format!("The simulator closed: {off} add-on(s) of the flight switched off."));
+        shell.log(&format!("{why}: {off} add-on(s) of the flight switched off."));
         let _ = app.emit("addons-changed", ());
     }
     for f in failed {
@@ -553,6 +561,8 @@ pub struct Ready {
     place: String,
     /// The place that was asked for, when the airport does not have it.
     missing: Option<String>,
+    /// Add-ons that could not be switched on, and why.
+    without: Vec<Failure>,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -604,7 +614,7 @@ fn place(places: &Places, wish: Option<&Wish>) -> Option<(Start, Ready)> {
     });
     let missing = wish.filter(|_| !matches!(found, Some((_, true)))).map(|w| w.name.clone());
     let (place, start) = found.map(|(p, _)| p).or_else(|| any_stand(places).map(stand)).or_else(|| places.runways.first().cloned().map(runway))?;
-    Some((start, Ready { place, missing }))
+    Some((start, Ready { place, missing, without: Vec::new() }))
 }
 
 /// Everything up to the button "Ready to fly" of the simulator.
@@ -628,19 +638,24 @@ async fn start_flight(app: &tauri::AppHandle, addons: Arc<Addons>, scenery: Arc<
     })
     .await
     .map_err(|e| e.to_string())??;
-    if let Some(f) = failed.first() {
+    for f in &failed {
+        log::warn!("{} could not be switched on for the flight: {}.", f.name, f.reason);
+    }
+    let own = lock(&addons.known).hangar.values().flat_map(|(_, h)| &h.aircraft).find(|a| a.title == r.aircraft).map(|a| a.addon.clone());
+    if let Some(f) = stops_flight(&failed, own.as_deref()) {
         if !running {
-            undo_flight(app);
+            undo_flight(app, "The flight was not started");
         }
         return Err(format!("{} could not be switched on: {}.", f.name, f.reason));
     }
-    if running && missing > 0 {
+    // What cannot be switched on is no reason to restart for.
+    if running && missing > failed.len() {
         return Err("The add-ons for this flight are on now, but the simulator only sees them after a restart. Close it and press Start again.".into());
     }
     if !running {
         step(Step::Simulator);
         msfs::start_simulator().map_err(|e| {
-            undo_flight(app);
+            undo_flight(app, "The simulator did not start");
             e.to_string()
         })?;
     }
@@ -682,7 +697,8 @@ async fn start_flight(app: &tauri::AppHandle, addons: Arc<Addons>, scenery: Arc<
         }
     }
     let places = sim.places(&r.airport).await.map_err(|e| e.to_string())?;
-    let (start, ready) = place(&places, r.start.as_ref()).ok_or("This airport has no place to start.")?;
+    let (start, mut ready) = place(&places, r.start.as_ref()).ok_or("This airport has no place to start.")?;
+    ready.without = failed;
     let file = addons.dir.join("Kronos Flight.flt");
     let flight = Flight { aircraft: r.aircraft, livery: r.livery, tail: r.tail, airport: r.airport.clone(), start, altitude_m: places.altitude_m, conditions: r.conditions };
     if let Some(icao) = airport_code(&r.airport) {
@@ -732,6 +748,14 @@ mod tests {
         assert_eq!(airport_code(" eham ").as_deref(), Some("EHAM"));
         assert_eq!(airport_code("..\\x"), None);
         assert_eq!(airport_code("a/b"), None);
+    }
+
+    #[test]
+    fn only_the_aircraft_itself_stops_a_flight() {
+        let failed = [Failure { name: "plane-liveries".into(), reason: "x".into() }, Failure { name: "plane".into(), reason: "y".into() }];
+        assert_eq!(stops_flight(&failed[..1], Some("C:/Library/plane")), None);
+        assert_eq!(stops_flight(&failed, Some("C:/Library/plane")).unwrap().reason, "y");
+        assert_eq!(stops_flight(&failed, None), None);
     }
 
     /// In folders made for this test, never in those of a simulator on this PC.
@@ -792,9 +816,9 @@ mod tests {
         let runway = msfs::RunwayStart { name: "04".into(), number: 4, designator: "NONE".into(), latitude: 0.0, longitude: 0.0, heading: 40.0, altitude_m: 0.0 };
         let places = Places { altitude_m: 0.0, stands: vec![Stand { name: "A 1".into(), radius_m: 30.0, ..stand.clone() }, stand], runways: vec![runway], ..Default::default() };
         let go = |runway: bool, name: &str| place(&places, Some(&Wish { runway, name: name.into(), near: None })).unwrap().1;
-        assert_eq!(go(false, "g12"), Ready { place: "stand G 12".into(), missing: None });
-        assert_eq!(go(true, "4"), Ready { place: "runway 04".into(), missing: None });
-        assert_eq!(go(false, "Z 99"), Ready { place: "stand A 1".into(), missing: Some("Z 99".into()) });
+        assert_eq!(go(false, "g12"), Ready { place: "stand G 12".into(), missing: None, without: vec![] });
+        assert_eq!(go(true, "4"), Ready { place: "runway 04".into(), missing: None, without: vec![] });
+        assert_eq!(go(false, "Z 99"), Ready { place: "stand A 1".into(), missing: Some("Z 99".into()), without: vec![] });
         assert_eq!(place(&places, None).unwrap().1.place, "stand A 1");
         assert!(place(&Places::default(), None).is_none());
     }
@@ -805,10 +829,10 @@ mod tests {
         let places = Places { stands: vec![at("Gate 7", "gate", 52.3000), at("Parking 8", "ramp", 52.3100), at("Fuel", "fuel", 52.3101)], ..Default::default() };
         let go = |name: &str, near: f64| place(&places, Some(&Wish { runway: false, name: name.into(), near: Some((near, 4.76)) })).unwrap().1;
         // Called differently, but the same place.
-        assert_eq!(go("D 12", 52.3101), Ready { place: "stand Parking 8".into(), missing: None });
+        assert_eq!(go("D 12", 52.3101), Ready { place: "stand Parking 8".into(), missing: None, without: vec![] });
         // The same name elsewhere on the airport is not the one that was chosen.
         assert_eq!(go("Gate 7", 52.3099).place, "stand Parking 8");
         // Nothing there: the nearest, and say so.
-        assert_eq!(go("D 12", 52.3060), Ready { place: "stand Parking 8".into(), missing: Some("D 12".into()) });
+        assert_eq!(go("D 12", 52.3060), Ready { place: "stand Parking 8".into(), missing: Some("D 12".into()), without: vec![] });
     }
 }

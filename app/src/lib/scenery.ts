@@ -1,7 +1,7 @@
 // The sceneries installed on this PC, per airport. The desktop side searches the
 // Community folders and the Addons Linker library (crates/nimbus-core/scenery);
 // here the ICAO codes it found are matched with the airports we know.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./log";
 import { useSyncExternalStore } from "react";
 import { getPrefs } from "./prefs";
 import type { Airport } from "./queries";

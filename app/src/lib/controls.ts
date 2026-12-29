@@ -1,7 +1,7 @@
 // The pilot's own controls: which button, lever or key does what in the
 // simulator. The desktop side reads the devices and sends the functions
 // (crates/nimbus-core/src/controls); this keeps what the page shows.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./log";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { hasTracker } from "./tracker";

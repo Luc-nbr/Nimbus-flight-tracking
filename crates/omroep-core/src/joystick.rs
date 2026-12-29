@@ -241,7 +241,7 @@ mod win {
             }
         });
         if let Err(e) = started {
-            eprintln!("omroep: could not start the joystick thread: {e}");
+            log::error!("could not start the joystick thread: {e}");
         }
     }
 

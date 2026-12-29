@@ -75,7 +75,7 @@ pub async fn serve(api: Api) {
     let listener = match TcpListener::bind(("127.0.0.1", port)).await {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("Stream Deck API: port {port} is in use ({e})");
+            log::warn!("Stream Deck API: port {port} is in use ({e})");
             return;
         }
     };

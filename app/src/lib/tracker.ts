@@ -1,4 +1,5 @@
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { isTauri } from "@tauri-apps/api/core";
+import { invoke } from "./log";
 import { listen } from "@tauri-apps/api/event";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";

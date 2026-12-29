@@ -1,3 +1,5 @@
+// First: it writes down what the rest does (lib/log).
+import "./lib/log";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";

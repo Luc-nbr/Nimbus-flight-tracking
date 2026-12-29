@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./log";
 import { useQuery } from "@tanstack/react-query";
 import { hasTracker } from "./tracker";
 

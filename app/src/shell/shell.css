@@ -163,6 +163,27 @@ main:has(> .own-flight) .page {
   padding-bottom: 104px;
 }
 
+/* The map is on its way back (map/MapProvider). */
+.map-back {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  z-index: 10;
+  max-width: min(300px, calc(100% - 48px));
+  padding: 12px 20px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  /* Back within a moment: then there was nothing to say. */
+  animation: map-back 300ms 900ms both;
+}
+@keyframes map-back {
+  from {
+    opacity: 0;
+  }
+}
+
 /* ---- The web version: your flight, live. A card at the left; on a phone a sheet you pull up (shell/Sheet). */
 .sheet {
   --profile: #7fb800;

@@ -627,11 +627,12 @@ fn start_command() -> Option<(String, &'static str)> {
 pub fn start_simulator() -> anyhow::Result<()> {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     let (what, args) = start_command().ok_or_else(|| anyhow::anyhow!("MSFS 2024 was not found on this PC."))?;
+    log::info!("Starting MSFS: {what} {args}");
     let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
     let (verb, file, args) = (wide("open"), wide(&what), wide(args));
     // SAFETY: the strings end with a zero and live until the call returns.
     let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), args.as_ptr(), std::ptr::null(), 1) };
-    anyhow::ensure!(r as usize > 32, "Windows could not start MSFS 2024.");
+    anyhow::ensure!(r as usize > 32, "Windows could not start MSFS 2024 (error {}).", r as usize);
     Ok(())
 }
 

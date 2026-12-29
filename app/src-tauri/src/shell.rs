@@ -2,15 +2,16 @@
 //! with Windows, and a log file for support. Kept apart from the tracker
 //! settings because it is about the window, not about flights.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
+
+use crate::logfile::LogFile;
 
 /// Passed by the Windows login entry, so the app starts in the tray.
 pub const MINIMIZED_ARG: &str = "--minimized";
@@ -35,23 +36,16 @@ impl Default for ShellSettings {
 pub struct Shell {
     path: PathBuf,
     settings: Mutex<ShellSettings>,
-    log: Mutex<Option<std::fs::File>>,
-    log_path: PathBuf,
+    log: Arc<LogFile>,
     /// Nobody can see the window: it is in the tray or minimized.
     quiet: AtomicBool,
 }
 
-/// Start a new log file once it passes this size (the old one is kept as .old).
-const LOG_LIMIT: u64 = 2 * 1024 * 1024;
-
 impl Shell {
-    pub fn load(data_dir: &Path) -> Self {
+    pub fn load(data_dir: &Path, log: Arc<LogFile>) -> Self {
         let path = data_dir.join("app.json");
         let settings = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let log_dir = data_dir.join("logs");
-        let _ = std::fs::create_dir_all(&log_dir);
-        let log_path = log_dir.join("kronos-flight.log");
-        Self { path, settings: Mutex::new(settings), log: Mutex::new(None), log_path, quiet: AtomicBool::new(false) }
+        Self { path, settings: Mutex::new(settings), log, quiet: AtomicBool::new(false) }
     }
 
     pub fn settings(&self) -> ShellSettings {
@@ -69,28 +63,13 @@ impl Shell {
         self.quiet.load(Ordering::Relaxed)
     }
 
-    pub fn log_path(&self) -> &Path {
-        &self.log_path
+    pub fn log_file(&self) -> &LogFile {
+        &self.log
     }
 
-    /// Append one line to the log file, with the time in UTC.
+    /// One line in the log file.
     pub fn log(&self, message: &str) {
-        let mut guard = self.log.lock().unwrap();
-        if guard.is_none() {
-            if std::fs::metadata(&self.log_path).is_ok_and(|m| m.len() > LOG_LIMIT) {
-                let _ = std::fs::rename(&self.log_path, self.log_path.with_extension("log.old"));
-            }
-            *guard = std::fs::OpenOptions::new().create(true).append(true).open(&self.log_path).ok();
-        }
-        let Some(file) = guard.as_mut() else { return };
-        let time = chrono::Utc::now().format("%Y-%m-%d %H:%M:%SZ");
-        if writeln!(file, "{time}  {message}").is_err() {
-            *guard = None;
-            return;
-        }
-        if file.metadata().is_ok_and(|m| m.len() > LOG_LIMIT) {
-            *guard = None; // rotate on the next line
-        }
+        self.log.write(log::Level::Info, "app", message);
     }
 }
 
@@ -127,6 +106,66 @@ pub fn update_quiet(app: &AppHandle) {
             }
         }
     });
+}
+
+/// The web view runs in processes of its own. When one falls over it goes in
+/// the log, and a window that is left empty is loaded again: the flight itself
+/// is kept here, in the program.
+pub fn watch_web_view(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    #[cfg(windows)]
+    let _ = w.with_webview(|view| {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2ProcessFailedEventArgs2, COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED,
+            COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE, COREWEBVIEW2_PROCESS_FAILED_REASON,
+        };
+        use windows_core::Interface;
+        let last = Mutex::new(None::<std::time::Instant>);
+        let handler = webview2_com::ProcessFailedEventHandler::create(Box::new(move |core, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            let mut reason = COREWEBVIEW2_PROCESS_FAILED_REASON::default();
+            let mut code = 0;
+            // SAFETY: called by the web view on its own thread, with arguments that live through the call.
+            unsafe {
+                args.ProcessFailedKind(&mut kind)?;
+                if let Ok(more) = args.cast::<ICoreWebView2ProcessFailedEventArgs2>() {
+                    let _ = more.Reason(&mut reason);
+                    let _ = more.ExitCode(&mut code);
+                }
+            }
+            let what = match kind {
+                COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => "The web view itself stopped",
+                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => "The process of the window stopped",
+                COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => "The window does not answer",
+                COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED => "The graphics process stopped",
+                _ => "A helper process of the web view stopped",
+            };
+            log::error!("{what} (kind {}, reason {}, exit code {code:#x}).", kind.0, reason.0);
+            if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                let mut last = last.lock().unwrap_or_else(|e| e.into_inner());
+                // Not round and round.
+                if last.is_none_or(|t| t.elapsed().as_secs() > 30) {
+                    *last = Some(std::time::Instant::now());
+                    log::info!("The window is loaded again.");
+                    if let Some(core) = core {
+                        // SAFETY: as above.
+                        unsafe { core.Reload()? };
+                    }
+                }
+            }
+            Ok(())
+        }));
+        let mut token = 0;
+        // SAFETY: on the thread of the window; the web view keeps the handler.
+        unsafe {
+            if let Ok(core) = view.controller().CoreWebView2() {
+                let _ = core.add_ProcessFailed(&handler, &mut token);
+            }
+        }
+    });
+    #[cfg(not(windows))]
+    let _ = w;
 }
 
 /// The tray icon: click to open, menu to open or quit.

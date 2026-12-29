@@ -2,7 +2,7 @@
 // share a sound from the cabin PA library, find other pilots' sounds, and add
 // them to your own library.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../log";
 import { supabase } from "../supabase";
 import { keepSound, soundById } from "./store";
 

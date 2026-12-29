@@ -2,7 +2,7 @@
 // cabin-sounds): share a complete profile, find other pilots' profiles and load
 // one with all its sounds.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../log";
 import { supabase } from "../supabase";
 import type { Fx } from "./engine";
 import { PHASES, TIME_SLOTS, defaultPhaseConfig, type PhaseConfig, type TimeSlot } from "./phases";

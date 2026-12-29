@@ -13,7 +13,7 @@
 // 4. In the tray or minimized there is nothing to draw: the map shrinks to a
 //    postage stamp and lets its kept tiles go. They are on disk (tilecache.ts),
 //    so they are back at once when the window opens.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./log";
 import { listen } from "@tauri-apps/api/event";
 import type { Map as MlMap } from "maplibre-gl";
 import { GLOW_LAYER } from "../map/GlobeGlow";

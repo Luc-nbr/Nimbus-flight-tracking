@@ -56,6 +56,14 @@ export function AboutPane() {
       .filter(Boolean)
       .join("\n");
 
+  const saveReport = async () => {
+    try {
+      if (await appShell.saveReport(diagnostics())) setMsg({ ok: true, text: "Report saved. You can send this file along as it is." });
+    } catch (e) {
+      setMsg({ ok: false, text: String(e) });
+    }
+  };
+
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(diagnostics());
@@ -214,13 +222,15 @@ export function AboutPane() {
           </Button>
         </Row>
         {hasTracker && (
-          <Row label="Log file" hint="Everything the tracker did: connections, flights, landings and upload problems. Useful to attach to a bug report.">
-            <Button
-              variant="secondary"
-              onClick={() => void appShell.openLog().catch((e) => setMsg({ ok: false, text: String(e) }))}
-            >
-              Open log file
-            </Button>
+          <Row label="Log file" hint="Everything Kronos Flight does on this PC, step by step. Something went wrong? Save a report and send it along. Passwords, sign-in keys and email addresses are left out.">
+            <div className="flex items-center gap-2">
+              <Button variant="ghost" onClick={() => void appShell.openLog().catch((e) => setMsg({ ok: false, text: String(e) }))}>
+                Open
+              </Button>
+              <Button variant="secondary" onClick={() => void saveReport()}>
+                Save a report
+              </Button>
+            </div>
           </Row>
         )}
         <Row label="Setup wizard" hint="Simulator, sceneries, SimBrief, screenshots, units, time and theme, step by step.">

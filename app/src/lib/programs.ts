@@ -1,6 +1,6 @@
 // Other programs that start along with the simulator. The desktop side starts
 // them (src-tauri/src/programs.rs); only its file dialog can add one.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./log";
 import { useCallback, useEffect, useState } from "react";
 
 export type When = "simulator" | "connected" | "kronos";

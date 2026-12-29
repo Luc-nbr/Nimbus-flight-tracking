@@ -8,7 +8,7 @@ import { BackIcon, CloseIcon, LogbookIcon, PlaneSolid, RosterIcon, RouteIcon } f
 import { Action, Button } from "./ui";
 import { useAuth } from "../lib/auth";
 import { useAirports, usePilotFlights, type Airport } from "../lib/queries";
-import { DOWNLOAD_URL, supabase } from "../lib/supabase";
+import { supabase } from "../lib/supabase";
 import { hasTracker, tracker, type FlightPlan, type TrackerStatus } from "../lib/tracker";
 import { fmtDist } from "../lib/units";
 import { useTrackerSettings } from "../pages/settings/controls";
@@ -186,22 +186,6 @@ export function StartFlightPanel({ status }: { status: TrackerStatus | null }) {
   const rosterHere = nextLeg && (!here || nextLeg.dep === here.ident) ? nextLeg : null;
   const { data: airports } = useAirports([plan?.origin, plan?.destination, nextLeg?.dep, nextLeg?.arr]);
   const aircraft = status?.aircraft;
-
-  if (!hasTracker) {
-    return (
-      <Panel place title="Fly" width="w-[420px]">
-        <p className="text-body text-muted">Kronos Flight on your PC starts and records your flights. Here you follow them.</p>
-        <div className="mt-4 flex gap-2">
-          <a href={DOWNLOAD_URL} className="press flex h-10 flex-1 items-center justify-center rounded-full bg-accent px-5 text-[13px] font-medium text-accent-ink hover:bg-accent-strong">
-            Download for Windows
-          </a>
-          <Button variant="secondary" onClick={() => navigate("/plan")}>
-            Plan a flight
-          </Button>
-        </div>
-      </Panel>
-    );
-  }
 
   const choosing = step === "choose" || (step === "idle" && !plan);
   return (

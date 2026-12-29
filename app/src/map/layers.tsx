@@ -44,6 +44,23 @@ function fitPadding(map: MapLibreMap, desktop: { top: number; bottom: number; le
   return { top: 24, left: 24, right: 24, bottom: Math.round(el.clientHeight * 0.7) + 16 };
 }
 
+/** A long route on the globe or a short one on the map: all of it in the part of the map that is free. */
+export function frameRoute(map: MapLibreMap, points: [number, number][], terrain3d: boolean, padding: { top: number; bottom: number; left: number; right: number }, maxZoom = 10, above = false) {
+  if (!points.length) return;
+  map.setPadding(NO_PADDING);
+  const { center, radius } = circleAround(points);
+  if (terrain3d && radius > 8) {
+    // Straight above the middle of the route, with the globe itself in the free part.
+    const el = map.getContainer();
+    const half = Math.min(el.clientWidth - padding.left - padding.right, el.clientHeight - padding.top - padding.bottom) / 2;
+    const globe = Math.max(100, half) / Math.sin((Math.min(radius, 90) * Math.PI) / 180);
+    map.easeTo({ center, zoom: Math.log2((globe * 2 * Math.PI * Math.cos((center[1] * Math.PI) / 180)) / 512), bearing: 0, pitch: 0, padding, duration: 800 });
+    return;
+  }
+  const b = boundsOf(points);
+  if (b) map.fitBounds(b, { padding, maxZoom, duration: 800, ...(above && { bearing: 0, pitch: 0 }) });
+}
+
 /** Other pilots, moved along their heading between updates so they glide smoothly. */
 export function TrafficLayer({
   flights,
@@ -753,18 +770,7 @@ export function TrackLayer({
     if (!map || !positions.length) return;
     const points = [...positions.map((x) => [x.longitude, x.latitude] as [number, number]), ...(planned ?? [])];
     const padding = fitPadding(map, { top: 60, bottom: (document.querySelector<HTMLElement>(".replay-bar")?.offsetHeight ?? 220) + 50, left: 480, right: 70 });
-    map.setPadding(NO_PADDING);
-    const { center, radius } = circleAround(points);
-    if (terrain3d && radius > 8) {
-      // A long flight on the globe: straight above the middle of the route, with the globe itself in the free part.
-      const el = map.getContainer();
-      const half = Math.min(el.clientWidth - padding.left - padding.right, el.clientHeight - padding.top - padding.bottom) / 2;
-      const globe = Math.max(100, half) / Math.sin((Math.min(radius, 90) * Math.PI) / 180);
-      map.easeTo({ center, zoom: Math.log2((globe * 2 * Math.PI * Math.cos((center[1] * Math.PI) / 180)) / 512), bearing: 0, pitch: 0, padding, duration: 800 });
-      return;
-    }
-    const b = boundsOf(points);
-    if (b) map.fitBounds(b, { padding, maxZoom: 10, duration: 800 });
+    frameRoute(map, points, terrain3d, padding);
     // fit once per flight
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, key]);

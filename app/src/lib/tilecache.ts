@@ -37,6 +37,30 @@ async function store(url: string, res: Response) {
   await (await openCache()).put(cacheKey(url), new Response(body, { status: 200, headers }));
 }
 
+/**
+ * What is stored. A browser with a busy disk can leave this unanswered for
+ * many seconds: then the map comes from the network, and the store is left
+ * alone for a while.
+ */
+const CACHE_TIMEOUT_MS = 1500;
+const CACHE_REST_MS = 30_000;
+let restUntil = 0;
+async function stored(key: string): Promise<Response | undefined> {
+  if (Date.now() < restUntil) return undefined;
+  let timer = 0;
+  const late = new Promise<undefined>((done) => {
+    timer = window.setTimeout(() => {
+      restUntil = Date.now() + CACHE_REST_MS;
+      done(undefined);
+    }, CACHE_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([openCache().then((c) => c.match(key)), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const age = (res: Response) => Date.now() - Number(res.headers.get("x-kronos-cached") ?? 0);
 
 async function fromNetwork(url: string, signal?: AbortSignal): Promise<Response> {
@@ -58,9 +82,8 @@ function refreshLater(url: string) {
  */
 async function cachedFetch(url: string, kind: RequestParameters["type"], signal?: AbortSignal): Promise<Response> {
   if (!hasCache) return fetch(url, { signal });
-  const cache = await openCache();
   if (kind === "json") {
-    const recent = await cache.match(url);
+    const recent = await stored(url);
     if (recent && age(recent) < JSON_FRESH_MS) {
       refreshLater(url);
       return recent;
@@ -76,16 +99,23 @@ async function cachedFetch(url: string, kind: RequestParameters["type"], signal?
     } finally {
       clearTimeout(timer);
     }
-    const hit = await cache.match(url);
+    const hit = await stored(url);
     if (hit) return hit;
     return fetch(url, { signal });
   }
-  const hit = await cache.match(cacheKey(url));
+  const hit = await stored(cacheKey(url));
   if (hit) {
     if (age(hit) > REFRESH_AFTER_MS) refreshLater(url);
     return hit;
   }
-  return fromNetwork(url, signal);
+  try {
+    return await fromNetwork(url, signal);
+  } catch (e) {
+    // Offline while the store was slow: then wait for it after all.
+    const slow = !signal?.aborted && Date.now() < restUntil ? await (await openCache()).match(cacheKey(url)) : undefined;
+    if (slow) return slow;
+    throw e;
+  }
 }
 
 /** Tiles stored under a versioned folder by earlier versions: keep them under the stable key. */

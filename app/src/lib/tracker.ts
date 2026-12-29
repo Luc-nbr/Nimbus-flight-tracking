@@ -397,7 +397,14 @@ export function onTrackerStatus(f: (s: TrackerStatus | null) => void): () => voi
   return () => void off();
 }
 
-/** Live tracker status (null outside the desktop app). */
+/** On the web: the flight in progress on your PC, as if the tracker were here (lib/liveFlight). */
+export function showFlight(next: TrackerStatus | null) {
+  if (hasTracker) return;
+  if (next) setStatus(next);
+  else if (statusStore.get()) statusStore.set(null);
+}
+
+/** Live tracker status. On the web null, or only the flight you are in (lib/liveFlight). */
 export function useTrackerStatus(): TrackerStatus | null {
   return useSyncExternalStore(statusStore.subscribe, statusStore.get);
 }

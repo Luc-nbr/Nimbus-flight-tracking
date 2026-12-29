@@ -46,6 +46,7 @@ import { change } from "./lib/motion";
 import { preloadPlaces } from "./lib/addons";
 import { usePilotFlights } from "./lib/queries";
 import { useTick } from "./lib/useTick";
+import { useLiveFlight } from "./lib/liveFlight";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 } } });
 
@@ -118,7 +119,9 @@ const Screens = memo(function Screens() {
 });
 
 function Shell() {
-  const { session, loading } = useAuth();
+  const { session, loading, profile } = useAuth();
+  // On the web: the flight in progress on your PC.
+  useLiveFlight(session?.user.id, profile?.simbrief_username);
   useLiftOff(!loading);
   usePrefs(); // units, time zone: formatters read the current preferences
 

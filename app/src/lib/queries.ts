@@ -49,22 +49,22 @@ export function useFlight(id: string | undefined) {
   return useQuery({
     queryKey: ["flight", id],
     enabled: Boolean(id),
+    // In progress: it stays up to date while you watch it.
+    refetchInterval: (q) => (q.state.data?.status === "active" ? 6_000 : false),
     queryFn: async () => (await must(supabase.from("flights").select(`*, ${PILOT}`).eq("id", id!).single())) as unknown as FlightWithPilot,
   });
 }
 
-/** Every recorded position of a flight, oldest first (paged past the 1000-row limit). */
-export async function loadPositions(id: string): Promise<Position[]> {
+/** Every recorded position of a flight, oldest first (paged past the 1000-row limit). `after`: only the newer ones. */
+export async function loadPositions(id: string, after?: string): Promise<Position[]> {
   const out: Position[] = [];
   for (let from = 0; ; from += 1000) {
-    const rows = await must(
-      supabase
-        .from("flight_positions")
-        .select("recorded_at, latitude, longitude, altitude_ft, altitude_agl_ft, ground_speed_kt, indicated_airspeed_kt, vertical_speed_fpm, heading_deg, on_ground, phase")
-        .eq("flight_id", id)
-        .order("recorded_at")
-        .range(from, from + 999),
-    );
+    let ask = supabase
+      .from("flight_positions")
+      .select("recorded_at, latitude, longitude, altitude_ft, altitude_agl_ft, ground_speed_kt, indicated_airspeed_kt, vertical_speed_fpm, heading_deg, on_ground, phase")
+      .eq("flight_id", id);
+    if (after) ask = ask.gt("recorded_at", after);
+    const rows = await must(ask.order("recorded_at").range(from, from + 999));
     out.push(...(rows as Position[]));
     if ((rows as unknown[]).length < 1000) break;
   }
@@ -72,18 +72,26 @@ export async function loadPositions(id: string): Promise<Position[]> {
 }
 
 export function usePositions(id: string | undefined, live = false) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ["positions", id],
     enabled: Boolean(id),
     refetchInterval: live ? 15_000 : false,
-    queryFn: () => loadPositions(id!),
+    queryFn: async () => {
+      // A flight in progress only grows: hours of it are not fetched again every time.
+      const had = live ? qc.getQueryData<Position[]>(["positions", id]) : undefined;
+      if (!had?.length) return loadPositions(id!);
+      const more = await loadPositions(id!, had[had.length - 1].recorded_at);
+      return more.length ? [...had, ...more] : had;
+    },
   });
 }
 
-export function useEvents(id: string | undefined) {
+export function useEvents(id: string | undefined, live = false) {
   return useQuery({
     queryKey: ["events", id],
     enabled: Boolean(id),
+    refetchInterval: live ? 20_000 : false,
     queryFn: async () => (await must(supabase.from("flight_events").select("*").eq("flight_id", id!).order("occurred_at"))) as FlightEvent[],
   });
 }

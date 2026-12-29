@@ -162,6 +162,456 @@ main:has(> .own-flight) .panel-stack {
 main:has(> .own-flight) .page {
   padding-bottom: 104px;
 }
+
+/* ---- The web version: your flight, live. A card at the left; on a phone a sheet you pull up (shell/Sheet). */
+.sheet {
+  --profile: #7fb800;
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  max-height: calc(100% - 32px);
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--card);
+}
+[data-theme="dark"] .sheet {
+  --profile: var(--accent);
+}
+main:has(> .own-flight) .sheet {
+  max-height: calc(100% - 116px);
+}
+.panel-stack.is-beside {
+  left: 452px;
+}
+/* Clear of the camera and the round corners of a phone. */
+#root {
+  box-sizing: border-box;
+  padding-right: env(safe-area-inset-right);
+  padding-left: env(safe-area-inset-left);
+}
+/* A phone on its side: the card scrolls as a whole, with the round buttons beside it. */
+@media (width >= 48rem) and (height < 40rem) {
+  main .sheet,
+  main:has(> .own-flight) .sheet {
+    display: block;
+    max-height: calc(100% - 24px);
+    top: 12px;
+    width: 380px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .sheet-body {
+    overflow: visible;
+    mask: none;
+  }
+  main:has(.sheet) > .own-flight {
+    left: 412px;
+  }
+  main .route-view {
+    left: 492px;
+  }
+}
+/* The bar would say the same as the card. */
+:root:has(.sheet) .app-bar .flight-plate {
+  visibility: hidden;
+}
+.sheet-head {
+  flex: none;
+  padding: 20px 22px 18px;
+}
+.sheet-grip {
+  display: none;
+}
+.sheet-body {
+  display: grid;
+  gap: 26px;
+  min-height: 0;
+  padding: 10px 14px 24px 22px;
+  mask-image: linear-gradient(transparent, #000 12px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.sheet-body > * {
+  min-width: 0;
+}
+/* What the flight is doing: first in words, then where it is on its way, then its figures. */
+.live-about {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.live-about > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contact {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+  color: var(--good);
+  font-variant-numeric: tabular-nums;
+}
+.contact i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.contact[data-contact="live"] i {
+  animation: contact 2.4s ease-out infinite;
+}
+.contact[data-contact="quiet"] {
+  color: var(--caution);
+}
+.contact[data-contact="away"] {
+  color: var(--destructive);
+}
+@keyframes contact {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent);
+  }
+  70%,
+  to {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+.live-now {
+  margin-top: 8px;
+  font-size: 27px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.live-next {
+  min-height: 1.5em;
+  margin-top: 3px;
+  font-size: 15px;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.live-idle {
+  margin-top: 8px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  text-wrap: pretty;
+}
+.live-ways {
+  margin-top: 16px;
+}
+.live-route {
+  margin-top: 16px;
+}
+.live-route > :first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.live-route[data-away] .flight-profile {
+  opacity: 0.45;
+}
+.live-end {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.live-end:last-child {
+  flex-direction: row-reverse;
+}
+.live-end strong {
+  font-size: 24px;
+}
+/* A time that is still a plan is quieter than one that happened. */
+.live-end > span {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.live-end > span[data-sure] {
+  color: var(--foreground);
+}
+.live-schedule {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.live-schedule > span {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.live-facts {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: 12px;
+  margin: 16px 0 0;
+}
+.live-facts dt,
+.live-figures dt {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.live-facts dd {
+  margin: 1px 0 0;
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.live-notice {
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--caution) 14%, transparent);
+  line-height: 1.5;
+}
+.live-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 12px;
+  margin: 12px 0 0;
+}
+.live-figures dd {
+  margin: 1px 0 0;
+  font-size: 16px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* From gate to gate: a line that is filled as far as you are, with the aircraft on it. */
+.journey {
+  --line: 2px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.journey li {
+  position: relative;
+  padding-left: 30px;
+}
+.journey li:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  bottom: calc(100% - 13px);
+  left: 8px;
+  width: var(--line);
+  height: 32px;
+  background: var(--track);
+}
+.journey li[data-done]:not(:first-child)::before {
+  background: var(--profile);
+}
+.journey-step {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--muted-foreground);
+}
+.journey-step::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  width: 10px;
+  height: 10px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: inset 0 0 0 2px var(--track);
+}
+.journey li[data-done] .journey-step {
+  color: var(--foreground);
+}
+.journey li[data-done] .journey-step::before {
+  background: var(--profile);
+  box-shadow: none;
+}
+.journey-step small {
+  margin-left: 10px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.journey-step time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.journey-now {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 34px;
+  margin: 0 0 12px -30px;
+  padding-left: 40px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 500;
+}
+.journey-now svg {
+  position: absolute;
+  left: 9px;
+  rotate: 90deg;
+}
+/* The pill stands on the line: above it what is flown, below it what comes. */
+.journey li[data-now]:not(:first-child)::before {
+  height: 24px;
+  background: var(--profile);
+}
+.journey li[data-now] .journey-now::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 8px;
+  width: var(--line);
+  height: 20px;
+  background: var(--track);
+}
+/* All of the route: the brother of the blue aircraft. */
+.route-view {
+  position: absolute;
+  bottom: 24px;
+  left: 96px;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.route-view:hover {
+  background: var(--primary);
+}
+.bottom-bar {
+  z-index: 30;
+  display: none;
+  flex: none;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--chrome);
+}
+.bottom-bar a {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  height: 58px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.bottom-bar a[aria-current] {
+  color: var(--accent);
+}
+@media (width < 48rem) {
+  .bottom-bar {
+    display: flex;
+  }
+  .sheet {
+    inset: auto 0 0;
+    width: auto;
+    height: 86%;
+    max-height: none !important;
+    border-radius: 24px 24px 0 0;
+    transform: translateY(calc(100% - var(--sheet, 0px)));
+    transition: transform 420ms var(--ease-out);
+    will-change: transform;
+  }
+  .sheet[data-open] {
+    transform: none;
+  }
+  .sheet[data-held] {
+    transition: none;
+  }
+  .sheet-head {
+    padding: 0 20px 18px;
+    cursor: grab;
+    touch-action: none;
+  }
+  .sheet-grip {
+    display: block;
+    width: 100%;
+    height: 24px;
+  }
+  .sheet-grip::before {
+    content: "";
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 0 auto;
+    border-radius: 4px;
+    background: var(--hair-strong);
+  }
+  .sheet-body {
+    flex: 1;
+    align-content: start;
+    padding-inline: 20px;
+    overscroll-behavior: contain;
+  }
+  .live-now {
+    margin-top: 4px;
+    font-size: 25px;
+  }
+  .live-route,
+  .live-facts {
+    margin-top: 12px;
+  }
+  /* Something else was tapped on the map: that takes the place of the sheet. */
+  .panel-stack.is-beside {
+    left: 8px;
+    z-index: 25;
+  }
+  main:has(> .own-flight) .panel-stack.is-beside {
+    bottom: 8px;
+  }
+  main:has(.panel-stack.is-beside > section) :is(.sheet, .own-flight, .route-view, .map-tools) {
+    visibility: hidden;
+  }
+  /* What floats on the map stays above the sheet. */
+  .own-flight {
+    bottom: calc(var(--sheet, 0px) + 14px);
+    width: 60px;
+    height: 60px;
+  }
+  /* Pulled up, the sheet slides over it. */
+  main:has(> .own-flight):has(.sheet) > .own-flight {
+    z-index: 15;
+  }
+  .route-view {
+    bottom: calc(var(--sheet, 0px) + 18px);
+    left: 86px;
+  }
+  main .map-tools {
+    bottom: calc(var(--sheet, 0px) + 34px);
+  }
+  .map-tools button {
+    width: 44px;
+    height: 44px;
+  }
+  /* Two fingers do that. */
+  .map-tools button:nth-child(n + 4) {
+    display: none;
+  }
+  .maplibregl-ctrl-bottom-right {
+    bottom: var(--sheet, 0px);
+  }
+}
 /* Above the strip of the Fly screen. */
 main:has(.fly) .own-flight {
   bottom: 112px;
@@ -655,7 +1105,10 @@ main:has(.fly) .own-flight {
 .page:has(.loading) .page-body {
   position: static;
 }
-.reduce-motion :is(.own-flight, .bar-menu, .bar-menu-in, .page.page-enter, .light-run::after) {
+.reduce-motion .sheet {
+  transition-duration: 1ms;
+}
+.reduce-motion :is(.own-flight, .contact i, .bar-menu, .bar-menu-in, .page.page-enter, .light-run::after) {
   animation: none;
 }
 .reduce-motion .bar-menu {

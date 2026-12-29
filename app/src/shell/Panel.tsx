@@ -108,9 +108,9 @@ export function Panel({
  * Positions panels in the top-left corner of the chart. On a phone they span
  * the width as a sheet, leaving the top of the map visible.
  */
-export function PanelStack({ children }: { children: ReactNode }) {
+export function PanelStack({ children, beside = false }: { children: ReactNode; /** Next to the sheet of the web version. */ beside?: boolean }) {
   return (
-    <div className="panel-stack pointer-events-none absolute bottom-4 left-4 top-4 z-10 flex flex-col gap-3 max-md:bottom-2 max-md:left-2 max-md:right-2 max-md:top-[30%] max-md:gap-2">
+    <div className={`panel-stack ${beside ? "is-beside" : ""} pointer-events-none absolute bottom-4 left-4 top-4 z-10 flex flex-col gap-3 max-md:bottom-2 max-md:left-2 max-md:right-2 max-md:top-[30%] max-md:gap-2`}>
       {children}
     </div>
   );

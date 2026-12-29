@@ -238,7 +238,7 @@ export function FlightDetail() {
   const { data: flight, isLoading, error } = useFlight(id);
   const live = flight?.status === "active";
   const { data: positions = [] } = usePositions(id, live);
-  const { data: events = [] } = useEvents(id);
+  const { data: events = [] } = useEvents(id, live);
   const { data: airports } = useAirports([flight?.departure_icao, flight?.arrival_icao, flight?.planned_arrival_icao]);
   const [cursor, setCursor] = useState<number | null>(null);
   const [chase, setChase] = useState(false);

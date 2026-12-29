@@ -32,24 +32,18 @@ export interface Place {
 const ALL: Place[] = [
   {
     label: "Fly",
-    screens: hasTracker
-      ? [
-          { to: "/", label: "Fly" },
-          { to: "/roster", label: "Roster" },
-        ]
-      : [
-          { to: "/", label: "Fly" },
-          { to: "/plan", label: "Plan" },
-          { to: "/roster", label: "Roster" },
-        ],
+    screens: [
+      { to: "/", label: "Fly" },
+      { to: "/roster", label: "Roster" },
+    ],
     pages: [
-      { to: "/", label: "Your flight", hint: hasTracker ? "Start a flight, or follow the one you are in" : "Follow your flight on the map" },
-      ...(hasTracker ? [{ to: "/fly?free", label: "Free flight", hint: "Aircraft and gate, no flight plan" }] : []),
+      { to: "/", label: "Your flight", hint: "Start a flight, or follow the one you are in" },
+      { to: "/fly?free", label: "Free flight", hint: "Aircraft and gate, no flight plan" },
       { to: "/plan", label: "Plan a flight", hint: "With SimBrief or by hand" },
       { to: "/roster", label: "Roster", hint: "A schedule of real routes from your base" },
     ],
     direct: [
-      ...(hasTracker ? [{ to: "/?plan", label: "Fetch my SimBrief plan" }] : []),
+      { to: "/?plan", label: "Fetch my SimBrief plan" },
       { to: "/plan?by=hand", label: "Plan by hand" },
       { to: "/settings/simulator", label: "Simulator connection" },
       { to: "/settings/printer", label: "Print flight papers" },
@@ -145,7 +139,30 @@ const ALL: Place[] = [
   },
 ];
 
-export const PLACES = ALL.filter((p) => hasTracker || !p.desktop);
+/** On the web you do not start flights: you follow them, and plan the next one. */
+const WEB: Place[] = [
+  {
+    label: "Live",
+    screens: [{ to: "/", label: "Live" }],
+    pages: [{ to: "/", label: "Your flight", hint: "Follow it on the map while you fly" }],
+    direct: [],
+    also: /^\/fly$/,
+  },
+  {
+    label: "Plan",
+    screens: [
+      { to: "/plan", label: "Plan" },
+      { to: "/roster", label: "Roster" },
+    ],
+    pages: [
+      { to: "/plan", label: "Plan a flight", hint: "With SimBrief or by hand" },
+      { to: "/roster", label: "Roster", hint: "A schedule of real routes from your base" },
+    ],
+    direct: [{ to: "/plan?by=hand", label: "Plan by hand" }],
+  },
+];
+
+export const PLACES = hasTracker ? ALL : [...WEB, ...ALL.filter((p) => !p.desktop && p.label !== "Fly")];
 
 /** The menu behind the gear. */
 export const SETTINGS: MenuItem[] = [
@@ -160,10 +177,10 @@ export const placeOf = (path: string, places = PLACES) => places.find((p) => p.s
 
 /** Every screen by name, with the words a pilot may look for. */
 export const SCREENS: { to: string; title: string; where: string; words: string }[] = [
-  { to: "/", title: "Fly", where: "Your next or current flight", words: "home map start active live satellite vatsim ivao traffic layers" },
+  { to: "/", title: hasTracker ? "Fly" : "Live", where: "Your next or current flight", words: "home map start active live satellite vatsim ivao traffic layers" },
   ...(hasTracker ? [{ to: "/fly?free", title: "Free flight", where: "Aircraft and gate, no flight plan", words: "launcher start msfs without plan" }] : []),
-  { to: "/plan", title: "Plan a flight", where: "Fly", words: "simbrief route manual dispatch" },
-  { to: "/roster", title: "Roster", where: "Fly", words: "schedule career" },
+  { to: "/plan", title: "Plan a flight", where: hasTracker ? "Fly" : "Plan", words: "simbrief route manual dispatch" },
+  { to: "/roster", title: "Roster", where: hasTracker ? "Fly" : "Plan", words: "schedule career" },
   { to: "/flights", title: "Logbook", where: "Your flights", words: "history flights" },
   { to: "/stats", title: "Statistics", where: "Logbook", words: "hours records countries export csv" },
   ...(hasTracker

@@ -428,6 +428,7 @@ textarea,
 }
 .drum-wheel i {
   display: block;
+  text-align: center;
   height: 1.2em;
   font-style: normal;
 }
@@ -495,8 +496,12 @@ textarea,
 }
 /* A phone has these at the bottom (BottomBar). */
 @media (width < 48rem) {
-  .bar-places {
+  .bar-places,
+  .app-bar .flight-plate {
     display: none;
+  }
+  .app-bar.has-flight {
+    height: 48px;
   }
 }
 .bar-places button[aria-current] {

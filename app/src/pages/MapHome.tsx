@@ -1,5 +1,5 @@
 import { ChevronUp } from "../components/icons";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTrackerSettings } from "./settings/controls";
 import { Link, useSearchParams } from "react-router";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
@@ -7,10 +7,9 @@ import { FlightStatusBar } from "../components/FlightStatusBar";
 import { flightTimes } from "../lib/schedule";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
-import { FlightCard } from "../components/FlightCard";
 import { FlightPapers } from "../components/FlightPapers";
 import { cityOf, countryOf, shortCode } from "../components/FlightBits";
-import { Empty, LandingRate, Spinner, Stat } from "../components/ui";
+import { LandingRate, Stat } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { formatDuration, formatNumber } from "../lib/format";
 import { setTraffic } from "../components/LayerBar";
@@ -19,8 +18,7 @@ import { StartFlightPanel } from "../components/StartFlight";
 import { NetworkPanel, TrafficPanel } from "../components/TrafficDetail";
 import { useLayers, useNetworkTraffic, type TrafficTarget } from "../lib/networks";
 import { AirportsLayer } from "../map/AirportsLayer";
-import { AirportFocus, leaveAirport, NetworkLayer, OwnshipLayer, RoutesLayer, TrafficLayer, type RoutePair } from "../map/layers";
-import type { FlightWithPilot } from "../lib/types";
+import { AirportFocus, leaveAirport, NetworkLayer, OwnshipLayer, RoutesLayer, TrafficLayer } from "../map/layers";
 import { useAirports, useFlight, useLiveTraffic, usePilotFlights, usePositions } from "../lib/queries";
 import { useFlightMedia } from "../lib/media";
 import { screenshotTarget, useNewScreenshots } from "../lib/screenshots";
@@ -32,62 +30,23 @@ import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type TrackerSta
 import { Panel, PanelStack } from "../shell/Panel";
 import { fmtAlt, fmtSpeed, fmtVs } from "../lib/units";
 import { usePrefs } from "../lib/prefs";
+import { LiveFlight, LiveHome } from "./LiveFlight";
 
-/** Home without a flight in progress: starting a flight first, your recent flights below. */
+/** Home without a flight in progress: starting a flight, with your last ones on the map. */
 function HomePanel({ status }: { status: TrackerStatus | null }) {
   const { session } = useAuth();
-  const { data: flights, isLoading } = usePilotFlights(session?.user.id);
+  const { data: flights } = usePilotFlights(session?.user.id);
   const recent = useMemo(() => (flights ?? []).slice(0, 5), [flights]);
   const { data: airports } = useAirports(recent.flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
-  const [hover, setHover] = useState<RoutePair | null>(null);
-  const onHover = useCallback((f: FlightWithPilot | null) => setHover(f?.departure_icao && f.arrival_icao ? { from: f.departure_icao, to: f.arrival_icao } : null), []);
   const routes = useMemo(
     () => recent.filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
     [recent],
   );
-  const total = flights?.length ?? 0;
-  // On the web: your flight in progress (tracked by the desktop app on your PC).
-  const flying = !hasTracker ? (flights ?? []).find((f) => f.status === "active") : undefined;
 
   return (
     <>
-      <RoutesLayer routes={routes} airports={airports} highlight={hover} fit={false} />
-      {!flying && <StartFlightPanel status={status} />}
-      {!hasTracker && (
-      <Panel title="Your flights" width="w-[420px]" className="min-h-0">
-        <div className="space-y-2">
-          {flying && (
-            <Link to={`/flights/${flying.id}`} className="tile flex items-center gap-3 px-4 py-3 ring-1 ring-accent/40 hover:bg-panel-3">
-              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
-                <span className="absolute inset-0 rounded-full bg-accent opacity-60 motion-safe:animate-ping" />
-                <span className="relative h-2.5 w-2.5 rounded-full bg-accent" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-body font-medium">You are flying now</span>
-                <span className="block truncate text-[12px] text-muted">
-                  {[flying.flight_number || flying.callsign, `${flying.departure_icao ?? "····"} to ${flying.planned_arrival_icao ?? "…"}`].filter(Boolean).join(", ")}
-                </span>
-              </span>
-              <span className="shrink-0 text-[12px] text-accent">Follow live</span>
-            </Link>
-          )}
-          {isLoading ? (
-            <Spinner />
-          ) : recent.length === 0 ? (
-            <Empty title="No flights yet">Your flights appear here once you have flown one.</Empty>
-          ) : (
-            recent.map((f) => (
-              <FlightCard key={f.id} flight={f} airports={airports} onHover={onHover} />
-            ))
-          )}
-          {total > recent.length && (
-            <Link to="/flights" className="block rounded-xl py-2.5 text-center text-body text-muted hover:bg-panel-2 hover:text-text">
-              All {total} flights
-            </Link>
-          )}
-        </div>
-      </Panel>
-      )}
+      <RoutesLayer routes={routes} airports={airports} fit={false} />
+      <StartFlightPanel status={status} />
     </>
   );
 }
@@ -483,8 +442,9 @@ export function MapHome({ status }: { status: TrackerStatus | null }) {
       <AirportsLayer />
       <OwnshipLayer status={status} flyAlong />
       <AirportFocus airport={focusIdent ? airportMap?.get(focusIdent) : null} onClose={clearFocus} />
-      <PanelStack>
-        {status?.flight ? <CurrentFlightPanel status={status} /> : <HomePanel status={status} />}
+      {!hasTracker && (status?.flight ? <LiveFlight status={status} /> : <LiveHome />)}
+      <PanelStack beside={!hasTracker}>
+        {hasTracker && (status?.flight ? <CurrentFlightPanel status={status} /> : <HomePanel status={status} />)}
         {selected && selected !== ownId && <TrafficPanel id={selected} onClose={() => setSelected(null)} />}
         {liveNet && <NetworkPanel key={liveNet.id} t={liveNet} onClose={() => setSelectedNet(null)} />}
       </PanelStack>

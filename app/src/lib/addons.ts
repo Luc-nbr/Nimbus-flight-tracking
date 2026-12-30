@@ -111,6 +111,8 @@ export interface HangarAircraft {
   model: string;
   variation: string;
   family: string;
+  /** The family it is a repaint of, in the older kind of add-on. */
+  base: string;
   /** What it is made of: a livery may need some of it. */
   tags: string[];
   tail: string;

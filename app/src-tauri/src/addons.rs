@@ -39,6 +39,9 @@ struct ForFlight {
     path: String,
     /// The Community folder it was switched on in.
     community: String,
+    /// The add-on with the same folder name that made room for it, and comes back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    instead: Option<String>,
 }
 
 /// What was read before, to show at once and while the simulator is off.
@@ -172,6 +175,7 @@ impl Addons {
         let state = self.switch(scenery, |now, community, _| {
             let on: Vec<String> = now.addons.iter().filter(|x| x.library && needs.contains(&x.path) && !x.on_in.iter().any(|c| c == community)).map(|x| x.path.clone()).collect();
             count = on.len();
+            let made_room = addons::in_the_way(now, community, &on);
             for path in &on {
                 log::info!("Switching on for the flight: {path}");
             }
@@ -179,13 +183,17 @@ impl Addons {
             // Not saved is no reason to stop a flight for.
             let _ = self.change(|x| {
                 for path in &on {
-                    let f = ForFlight { path: path.clone(), community: community.to_string() };
-                    if !x.for_flight.contains(&f) {
+                    let instead = made_room.iter().find(|(p, _)| p == path).map(|(_, other)| other.clone());
+                    // Two flights in a row: what was on before the first one comes back.
+                    let before = instead.as_ref().and_then(|i| x.for_flight.iter().position(|f| &f.path == i && f.community == community));
+                    let instead = before.map_or(instead, |at| x.for_flight.remove(at).instead);
+                    let f = ForFlight { path: path.clone(), community: community.to_string(), instead };
+                    if !x.for_flight.iter().any(|y| y.path == f.path && y.community == f.community) {
                         x.for_flight.push(f);
                     }
                 }
             });
-            (on, Vec::new())
+            (on, made_room.into_iter().map(|(_, other)| other).collect())
         })?;
         Ok((count, state.failed))
     }
@@ -209,12 +217,19 @@ fn off_after_flight(now: &Overview, settings: &Settings) -> (usize, Vec<Failure>
     let (mut off, mut failed, mut left) = (0, Vec::new(), Vec::new());
     for f in &settings.for_flight {
         let on = now.addons.iter().any(|a| a.library && a.path == f.path && a.on_in.contains(&f.community));
-        if !on || settings.always.contains(&f.path) {
+        let come_back = || f.instead.as_ref().map(|i| addons::switch(now, &f.community, std::slice::from_ref(i), &[]));
+        if settings.always.contains(&f.path) {
+            continue;
+        }
+        if !on {
+            // It never got on, or is off already: nothing may stand in the way of the other one.
+            come_back();
             continue;
         }
         let wrong = addons::switch(now, &f.community, &[], std::slice::from_ref(&f.path));
         if wrong.is_empty() {
             off += 1;
+            failed.extend(come_back().unwrap_or_default());
         } else {
             failed.extend(wrong);
             left.push(f.clone());
@@ -270,7 +285,11 @@ pub async fn addons_state(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc
 pub async fn addons_switch(addons: State<'_, Arc<Addons>>, scenery: State<'_, Arc<Scenery>>, on: Vec<String>, off: Vec<String>) -> Result<AddonsState, String> {
     background((addons, scenery), move |a, s| {
         a.keep(|p| on.iter().chain(&off).any(|x| x == p))?;
-        a.switch(s, |_, _, _| (on, off))
+        a.switch(s, |now, community, _| {
+            let room = addons::in_the_way(now, community, &on).into_iter().map(|(_, other)| other);
+            let off = off.into_iter().chain(room).collect();
+            (on, off)
+        })
     })
     .await
 }
@@ -782,11 +801,23 @@ mod tests {
         assert_eq!(addons::switch(&now, &community, &["plane", "eham", "tool", "mine"].map(path), &[]), []);
 
         // "mine" was on already; the pilot has "tool" always on since; "gone" left the library.
-        let for_flight = [path("plane"), path("eham"), path("tool"), "gone".into()].map(|path| ForFlight { path, community: community.clone() }).to_vec();
+        let for_flight = [path("plane"), path("eham"), path("tool"), "gone".into()].map(|path| ForFlight { path, community: community.clone(), instead: None }).to_vec();
         let settings = Settings { for_flight, always: vec![path("tool")], ..Default::default() };
         assert_eq!(off_after_flight(&see(), &settings), (2, vec![], vec![]));
         assert_eq!(on(&see()), ["mine", "tool"]);
         assert!(root.join("Library/plane/manifest.json").is_file(), "only the link goes");
+
+        // Another add-on with the same folder name made room for the flight: it is back afterwards.
+        let other = root.join("Library/other/mine");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("manifest.json"), "{}").unwrap();
+        let now = see();
+        let mine = now.addons.iter().find(|a| a.name == "mine" && !a.on_in.is_empty()).unwrap().path.clone();
+        let twin = now.addons.iter().find(|a| a.name == "mine" && a.on_in.is_empty()).unwrap().path.clone();
+        assert_eq!(addons::switch(&now, &community, &[twin.clone()], &[mine.clone()]), []);
+        let settings = Settings { for_flight: vec![ForFlight { path: twin, community: community.clone(), instead: Some(mine.clone()) }], ..Default::default() };
+        assert_eq!(off_after_flight(&see(), &settings), (1, vec![], vec![]));
+        assert_eq!(see().addons.iter().filter(|a| a.name == "mine" && !a.on_in.is_empty()).map(|a| a.path.clone()).collect::<Vec<_>>(), [mine]);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -795,7 +826,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kronos-keep-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let a = Addons::load(&dir);
-        a.change(|x| x.for_flight = ["a", "b"].map(|p| ForFlight { path: p.into(), community: "c".into() }).to_vec()).unwrap();
+        a.change(|x| x.for_flight = ["a", "b"].map(|p| ForFlight { path: p.into(), community: "c".into(), instead: None }).to_vec()).unwrap();
         a.keep(|p| p == "a").unwrap();
         // Also after a restart of Kronos Flight.
         let left: Vec<_> = lock(&Addons::load(&dir).settings).for_flight.iter().map(|f| f.path.clone()).collect();

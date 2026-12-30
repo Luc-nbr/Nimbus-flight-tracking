@@ -221,7 +221,7 @@ export function simulatorFleets(c: FlightChoices, own: Fleet[]): Fleet[] {
         const options = sorted.map(({ title, fitted }): Version => ({ aircraft: title, livery: "", tail: "", image: null, label: fitted || "Standard", addon: "" }));
         return {
           name: type,
-          planes: sorted.map(({ title }) => ({ title, maker: "", builder: "", icao: "", model: type, variation: "", family: `msfs ${title}`, tags: [], tail: "", image: null, addon: "" })),
+          planes: sorted.map(({ title }) => ({ title, maker: "", builder: "", icao: "", model: type, variation: "", family: `msfs ${title}`, base: "", tags: [], tail: "", image: null, addon: "" })),
           paints: [{ key: "Standard", name: "Standard", detail: "", airline: false, options }],
         };
       }),
@@ -238,8 +238,16 @@ export function wholeFleet(c: FlightChoices, addons: Addon[]): Fleet[] {
 export function fleets(c: FlightChoices, addons: Addon[]): Fleet[] {
   const byPath = new Map(addons.map((a) => [a.path, a]));
   const by = new Map<string, HangarAircraft[]>();
+  const families = new Map<string, HangarAircraft>();
+  for (const p of c.aircraft) if (!families.has(p.family)) families.set(p.family, p);
+  /** A repaint belongs to the aircraft it is painted on, wherever its add-on is. */
+  const real = (p: HangarAircraft) => {
+    const seen = new Set([p.family]);
+    for (let next = families.get(p.base); next && !seen.has(next.family); next = families.get(next.base)) (seen.add(next.family), (p = next));
+    return p;
+  };
   for (const p of c.aircraft) {
-    const addon = byPath.get(p.addon);
+    const addon = byPath.get(real(p).addon);
     // "Aircraft/PMDG 737-800/…": the second folder is the product. Loose in the first one, the add-on itself is.
     const name = addon?.group.split("/")[1] || addon?.title || addon?.name || p.maker || p.title;
     by.set(name, [...(by.get(name) ?? []), p]);
@@ -255,7 +263,10 @@ export function fleets(c: FlightChoices, addons: Addon[]): Fleet[] {
     }
     // "757" next to "757-200" is the same one, written shorter.
     for (const [short, list] of [...types]) {
-      const longer = [...types.keys()].filter((t) => t.startsWith(`${short}-`));
+      const all = [...types.keys()].filter((t) => t.startsWith(`${short}-`));
+      // With a 757-300 there too, the code for flight plans tells which one it is.
+      const codes = new Set(list.map((p) => p.icao).filter(Boolean));
+      const longer = all.length > 1 ? all.filter((t) => types.get(t)!.some((p) => codes.has(p.icao))) : all;
       if (longer.length !== 1) continue;
       types.set(longer[0]!, [...types.get(longer[0]!)!, ...list]);
       types.delete(short);
@@ -292,10 +303,14 @@ export function partsOf(f: Fleet, c: FlightChoices, s: AddonsState): Parts {
 export async function switchFleet(f: Fleet, parts: Parts, on: boolean) {
   const mine = [...parts.aircraft, ...parts.liveries].filter((a) => a.library).map((a) => a.path);
   if (!on) return switchAddons([], mine);
+  const onNow = [...parts.aircraft, ...parts.liveries].filter((a) => a.library && a.onIn.length).map((a) => a.path);
   // Its sounds or data may be an add-on of their own.
   const titles = parts.aircraft.map((a) => f.types.flatMap((t) => t.planes).find((p) => p.addon === a.path)?.title);
   const more = await Promise.all(titles.map((t) => (t ? flightNeeds(t, null).catch(() => []) : [])));
-  return switchAddons([...new Set([...mine, ...more.flat()])], []);
+  // Two add-ons with the same folder name cannot be on together: one of them is enough.
+  const folder = (path: string) => path.split(/[\\/]/).pop()!.toLowerCase();
+  const all = [...new Set([...onNow, ...mine, ...more.flat()])];
+  return switchAddons(all.filter((p, i) => all.findIndex((q) => folder(q) === folder(p)) === i), []);
 }
 
 const DESIGNATORS: Record<string, string> = {

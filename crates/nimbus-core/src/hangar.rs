@@ -253,16 +253,27 @@ pub fn hangar(addons: &[Addon], cache: &mut Cache) -> Hangar {
 
 /// The add-ons an aircraft needs: its own, its livery's, those for the same
 /// aircraft, and the rest of its own folder in the library. A Fenix A320 does
-/// not work without the "common" add-on next to it.
+/// not work without the "common" add-on next to it, and a repaint not without
+/// the aircraft it is painted on.
 pub fn needed(addons: &[Addon], hangar: &Hangar, title: &str, livery: Option<&str>) -> Vec<String> {
     let Some(plane) = hangar.aircraft.iter().find(|a| a.title == title) else { return Vec::new() };
-    let group = addons.iter().find(|a| a.path == plane.addon).map(|a| a.group.as_str()).unwrap_or_default();
+    let mut planes = vec![plane];
+    while let Some(real) = planes.last().and_then(|p| hangar.aircraft.iter().find(|a| a.family == p.base)).filter(|r| planes.iter().all(|p| p.family != r.family)) {
+        planes.push(real);
+    }
     // "Aircraft" itself holds all of them; "Aircraft/Fenix A320 Family" belongs together.
-    let own_folder = group.split('/').take(2).collect::<Vec<_>>().join("/");
-    let together = |g: &str| own_folder.contains('/') && (g == own_folder || g.starts_with(&format!("{own_folder}/")));
+    let own_folder = |p: &Aircraft| addons.iter().find(|a| a.path == p.addon).map(|a| a.group.split('/').take(2).collect::<Vec<_>>().join("/")).filter(|g| g.contains('/'));
+    let folders: Vec<String> = planes.iter().filter_map(|p| own_folder(p)).collect();
+    let together = |g: &str| folders.iter().any(|own| g == own || g.starts_with(&format!("{own}/")));
     let livery = livery.and_then(|l| hangar.liveries.iter().find(|x| x.folder == l && x.family == plane.family)).map(|l| l.addon.as_str());
-    let family = |path: &str| hangar.aircraft.iter().any(|a| a.addon == path && a.family == plane.family);
-    addons.iter().filter(|a| a.library && (a.path == plane.addon || Some(a.path.as_str()) == livery || together(&a.group) || family(&a.path))).map(|a| a.path.clone()).collect()
+    let asked = |a: &Addon| planes.iter().any(|p| p.addon == a.path) || Some(a.path.as_str()) == livery;
+    let family = |path: &str| hangar.aircraft.iter().any(|a| a.addon == path && planes.iter().any(|p| p.family == a.family));
+    let all: Vec<&Addon> = addons.iter().filter(|a| a.library && (asked(a) || together(&a.group) || family(&a.path))).collect();
+    // Of add-ons with the same folder name only one can be on. What only comes
+    // along leaves the place to one that is on, or that was asked for.
+    let same = |a: &Addon, b: &Addon| a.path != b.path && a.name.eq_ignore_ascii_case(&b.name);
+    let gives_way = |i: usize, a: &Addon| !asked(a) && (addons.iter().any(|b| same(a, b) && !b.on_in.is_empty() && a.on_in.is_empty()) || all.iter().enumerate().any(|(j, b)| same(a, b) && (asked(b) || (j < i && b.on_in.is_empty() == a.on_in.is_empty()))));
+    all.iter().enumerate().filter(|(i, a)| !gives_way(*i, a)).map(|(_, a)| a.path.clone()).collect()
 }
 
 #[cfg(test)]
@@ -343,5 +354,19 @@ mod tests {
         assert_eq!(needed(&addons, &hangar, "FNX 320", None), ["fnx-320", "fnx-common", "fnx-livery"]);
         assert_eq!(needed(&addons, &hangar, "Loose", Some("blue")), ["loose", "loose-paint"]);
         assert!(needed(&addons, &hangar, "Cessna 172", None).is_empty());
+
+        // A loose repaint, and one with the same folder name next to the aircraft.
+        let mut twin = addon("other/bbs-liveries", "Aircraft/Bluebird");
+        twin.name = "bbs-liveries".into();
+        let addons = [addon("bbs-757", "Aircraft/Bluebird"), twin, addon("bbs-liveries", "Aircraft")];
+        let mut tui = plane("TUI", "bbs-tui", "bbs-liveries");
+        tui.base = "bbs-rr".into();
+        let hangar = Hangar { aircraft: vec![plane("757", "bbs-rr", "bbs-757"), tui], liveries: vec![] };
+        assert_eq!(needed(&addons, &hangar, "TUI", None), ["bbs-757", "bbs-liveries"]);
+        assert_eq!(needed(&addons, &hangar, "757", None), ["bbs-757", "other/bbs-liveries"]);
+        // The loose one is on: the aircraft alone is no reason to change that.
+        let mut addons = addons;
+        addons[2].on_in = vec!["Community".into()];
+        assert_eq!(needed(&addons, &hangar, "757", None), ["bbs-757"]);
     }
 }

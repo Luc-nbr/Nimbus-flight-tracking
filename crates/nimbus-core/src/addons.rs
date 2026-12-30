@@ -243,6 +243,15 @@ fn make_link(real: &Path, at: &Path) -> io::Result<()> {
     made
 }
 
+/// What is on now under the same folder name as one of these: only one of them
+/// fits in Community, so it has to make room. (what goes on, what goes off)
+pub fn in_the_way(now: &Overview, community: &str, on: &[String]) -> Vec<(String, String)> {
+    let same = |a: &Addon, b: &Addon| a.path != b.path && a.name.eq_ignore_ascii_case(&b.name);
+    let is_on = |a: &Addon| a.on_in.iter().any(|c| c == community);
+    let wanted = now.addons.iter().filter(|a| a.library && on.contains(&a.path) && !is_on(a));
+    wanted.filter_map(|a| now.addons.iter().find(|b| b.library && same(a, b) && is_on(b) && !on.contains(&b.path)).map(|b| (a.path.clone(), b.path.clone()))).collect()
+}
+
 /// Switch add-ons on and off in one Community folder. Only add-ons of the
 /// library in `now` are touched. What fails is reported; the rest goes on.
 pub fn switch(now: &Overview, community: &str, on: &[String], off: &[String]) -> Vec<Failure> {
@@ -403,6 +412,21 @@ mod tests {
         // Not a Community folder: nothing is written there.
         assert_eq!(switch(&now, &pc.root.join("Elsewhere").display().to_string(), &[twin], &[]).len(), 1);
         assert_eq!(fs::read_dir(pc.root.join("Elsewhere")).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn one_of_two_with_the_same_folder_name_makes_room() {
+        let pc = Pc::new("twins");
+        let [a, b] = ["Library/757/liveries", "Library/liveries"].map(|p| pc.package(p, "LIVERY"));
+        let community = pc.community();
+        assert_eq!(in_the_way(&pc.see(), &community, &[a.clone()]), []);
+        switch(&pc.see(), &community, &[a.clone()], &[]);
+        let now = pc.see();
+        assert_eq!(in_the_way(&now, &community, &[b.clone()]), [(b.clone(), a.clone())]);
+        assert_eq!(in_the_way(&now, &community, &[a.clone(), b.clone()]), []);
+        assert_eq!(switch(&now, &community, &[b.clone()], &[a.clone()]), []);
+        assert!(pc.see().addons.iter().all(|x| x.on_in.is_empty() == (x.path == a)));
+        assert!(pc.intact(&a) && pc.intact(&b));
     }
 
     #[test]

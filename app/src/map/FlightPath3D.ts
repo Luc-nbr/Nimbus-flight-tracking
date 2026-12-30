@@ -36,7 +36,7 @@ const STRIDE = 8;
 // Ribbon, per vertex: x, y, alt, prev x, y, alt, next x, y, alt, side (-1 / 1), r, g, b
 const RSTRIDE = 13;
 
-function mercator(lon: number, lat: number) {
+export function mercator(lon: number, lat: number) {
   const m = MercatorCoordinate.fromLngLat([lon, Math.max(-85, Math.min(85, lat))]);
   return [m.x, m.y];
 }
@@ -88,7 +88,7 @@ function build(points: Pt[], head: Head | null, stops: AltitudeStop[]) {
  * gives both parts the same number, which made the path shoot up into a
  * giant wall past zoom 10: so the globe variant mixes the two itself.
  */
-const ELEVATION = `
+export const ELEVATION = `
 vec4 project3d(vec2 pos, float alt) {
   float metres = alt * 0.3048 * u_exag;
   float merc = metres * cosh(3.14159265 * (1.0 - 2.0 * pos.y)) / 40075016.686;
@@ -246,7 +246,7 @@ type Program = { program: WebGLProgram; loc: Record<string, WebGLUniformLocation
 type Buffers = { curtain: WebGLBuffer; lines: WebGLBuffer; plane: WebGLBuffer; ribbon: WebGLBuffer };
 const KINDS = ["curtain", "lines", "plane", "ribbon"] as const;
 
-const PROJECTION_UNIFORMS = [
+export const PROJECTION_UNIFORMS = [
   "u_projection_matrix",
   "u_projection_tile_mercator_coords",
   "u_projection_clipping_plane",

@@ -14,6 +14,7 @@ import type { Airport, LiveFlight } from "../lib/queries";
 import type { FlightPlan, PlanFix, TrackerStatus } from "../lib/tracker";
 import type { Position } from "../lib/types";
 import { useMapInstance } from "./MapProvider";
+import { useFlatRoute, type FlatLine } from "./FlatRoute";
 import { useGeoJsonLayer } from "./useGeoJsonLayer";
 import { useFlightPath3D } from "./FlightPath3D";
 import { AircraftHover } from "./AircraftHover";
@@ -382,8 +383,21 @@ export function PlanRouteLayer({ plan, id = "plan-route" }: { plan: FlightPlan |
   const runways = usePlanRunways(plan?.origin, plan?.originRunway, plan?.destination, plan?.destinationRunway);
   const { departure, arrival } = runways;
   const { lines, points } = useMemo(() => planRouteFeatures(plan, { departure, arrival }), [plan, departure, arrival]);
+  // On the relief of the 3D view the route is drawn straight, not over every mountain (FlatRoute).
+  const { terrain3d } = useLayers();
+  const enroute = routeColor();
+  const flat = useMemo<FlatLine[] | null>(() => {
+    if (!terrain3d) return null;
+    const parts = ("features" in lines ? lines.features : [lines]).map((f) => ({ part: f.properties.part as RoutePart, coords: f.geometry.coordinates }));
+    const color = { sid: palette.good, star: palette.caution, final: palette.caution, enroute } as Record<string, string>;
+    return [
+      ...parts.map((p) => ({ coords: p.coords, color: palette.halo, width: 5, opacity: 0.55 })),
+      ...parts.map((p) => ({ coords: p.coords, color: color[p.part] ?? enroute, width: p.part === "sid" || p.part === "star" ? 2.5 : 2, opacity: p.part === "final" ? 0.8 : 0.95, dashed: p.part === "final" })),
+    ];
+  }, [terrain3d, lines, enroute]);
+  useFlatRoute(`${id}-flat`, flat);
   const arrivalLabel = plan ? `RWY ${plan.destinationRunway ?? ""}\n${approachLabel(plan)}` : "";
-  useGeoJsonLayer(id, lines, [
+  useGeoJsonLayer(id, flat ? EMPTY_FC : lines, [
     { id: `${id}-casing`, type: "line", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-color": palette.halo, "line-opacity": 0.55, "line-width": 5 } },
     {
       id,
@@ -741,7 +755,10 @@ export function TrackLayer({
     [p, tilted, own],
   );
 
-  useGeoJsonLayer("track-planned", plan, [
+  const planColor = routeColor();
+  const flatPlan = useMemo<FlatLine[] | null>(() => (terrain3d && planned && planned.length > 1 ? [{ coords: planned, color: planColor, width: 1.5, opacity: 0.7, dashed: true }] : null), [terrain3d, planned, planColor]);
+  useFlatRoute("track-planned-flat", flatPlan);
+  useGeoJsonLayer("track-planned", flatPlan ? EMPTY_FC : plan, [
     { id: "track-planned", type: "line", paint: { "line-color": routeColor(), "line-opacity": 0.7, "line-width": 1.5, "line-dasharray": [2, 2] } },
   ]);
   const stops = useAltitudeStops();

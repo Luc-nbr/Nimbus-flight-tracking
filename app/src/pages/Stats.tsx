@@ -1,24 +1,24 @@
-import { useMemo, useState, type ReactNode } from "react";
+import "@fontsource-variable/lexend";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Flag, countryName } from "../components/Flag";
 import { airlineCode } from "../components/FlightBits";
-import { StatsGrid } from "../components/StatsGrid";
 import { Loading } from "../components/Loading";
+import { RouteStar } from "../components/recap/RouteStar";
+import { Touchdowns } from "../components/recap/Touchdowns";
 import { Empty, LandingRate } from "../components/ui";
-import { useAccent } from "../lib/accent";
 import { useAuth } from "../lib/auth";
-import { MOON_DISTANCE_NM, SIM_LABEL, flightMinutes, formatDuration, rateLanding } from "../lib/format";
-import { chartTooltip, palette } from "../lib/palette";
+import { MOON_DISTANCE_NM, SIM_LABEL, flightMinutes, formatDuration, formatNumber, rateLanding } from "../lib/format";
+import { useExtended } from "../lib/prefs";
+import { useAirports, usePilotFlights } from "../lib/queries";
 import { airportRank } from "../lib/ranks";
-import { useAirports, usePilotFlights, usePilotStats } from "../lib/queries";
+import { cityOf, codeOf, inPeriod, isLanding, monthName, periodKey, recap } from "../lib/recap";
 import { tracker } from "../lib/tracker";
 import type { FlightWithPilot } from "../lib/types";
-import { Page } from "../shell/Page";
-import { useExtended } from "../lib/prefs";
 import { fmtAlt, fmtDist } from "../lib/units";
-
-const tooltip = chartTooltip;
+import { Page } from "../shell/Page";
+import "./wrapped.css";
+import "./stats.css";
 
 function top<T extends string>(values: (T | null)[], n = 5) {
   const m = new Map<T, number>();
@@ -48,16 +48,6 @@ function Section({ title, aside, children }: { title: string; aside?: ReactNode;
       </div>
       {children}
     </section>
-  );
-}
-
-/** A number with what it means, as a sentence in a list. */
-function Fun({ value, label }: { value: ReactNode; label: string }) {
-  return (
-    <li className="flex items-baseline gap-4 py-2.5">
-      <span className="tabular w-[92px] shrink-0 text-right text-[19px] leading-none text-text">{value}</span>
-      <span className="text-body text-muted">{label}</span>
-    </li>
   );
 }
 
@@ -100,86 +90,95 @@ const by = <T,>(list: T[], key: (x: T) => number | null | undefined, highest = t
     return b === null || b === undefined || (highest ? v > b : v < b) ? x : best;
   }, undefined);
 
+/** Days in a row with a flight: the most ever, and up to today. */
+function streaks(done: FlightWithPilot[]) {
+  const days = [...new Set(done.map((f) => Math.floor(new Date(f.started_at).getTime() / DAY)))].sort((a, b) => a - b);
+  let longest = 0;
+  let run = 0;
+  days.forEach((d, i) => {
+    run = i > 0 && d === days[i - 1]! + 1 ? run + 1 : 1;
+    longest = Math.max(longest, run);
+  });
+  const today = Math.floor(Date.now() / DAY);
+  let current = 0;
+  for (let d = days.includes(today) ? today : today - 1; days.includes(d); d--) current++;
+  return { longest, current };
+}
+
+/** The hours of twelve months; every month with flights opens its wrapped. */
+function Months({ months }: { months: { year: number; month: number; minutes: number; flights: number }[] }) {
+  const most = Math.max(1, ...months.map((m) => m.minutes));
+  return (
+    <ol className="stat-months">
+      {months.map((m) => {
+        const inside = (
+          <>
+            <span className="stat-hours">{m.flights ? `${Math.round(m.minutes / 60)} h` : ""}</span>
+            <i style={{ "--part": m.minutes / most } as CSSProperties} />
+            <span>{monthName(m.month, "short")}</span>
+          </>
+        );
+        return (
+          <li key={periodKey(m)}>
+            {m.flights ? (
+              <Link to={`/stats/${periodKey(m)}`} title={`${monthName(m.month)} ${m.year}: ${m.flights} ${m.flights === 1 ? "flight" : "flights"}. Open its wrapped`}>
+                {inside}
+              </Link>
+            ) : (
+              <div>{inside}</div>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const FEW_COUNTRIES = 12;
+
 export function Stats() {
-  const accent = useAccent();
   const { session } = useAuth();
   const { data: flights = [], isLoading } = usePilotFlights(session?.user.id);
   const extended = useExtended();
-  const { data: stats } = usePilotStats(session?.user.id);
-  const done = useMemo(() => flights.filter((f) => f.status === "completed"), [flights]);
-  const { data: airports } = useAirports(done.flatMap((f) => [f.departure_icao, f.arrival_icao]));
+  const [year, setYear] = useState<number | null>(null);
+  const [everywhere, setEverywhere] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const all = useMemo(() => flights.filter((f) => f.status === "completed"), [flights]);
+  const years = useMemo(() => [...new Set(all.map((f) => new Date(f.started_at).getUTCFullYear()))].sort((a, b) => b - a), [all]);
+  const done = useMemo(() => (year ? all.filter((f) => inPeriod(f.started_at, { year })) : all), [all, year]);
+  const { data: airports } = useAirports(all.flatMap((f) => [f.departure_icao, f.arrival_icao]));
+  const r = useMemo(() => recap(done, airports), [done, airports]);
+  const streak = useMemo(() => streaks(done), [done]);
 
+  // The year that was chosen, or else the last twelve months.
   const months = useMemo(() => {
-    const out: { month: string; hours: number; flights: number }[] = [];
     const now = new Date();
-    for (let i = 11; i >= 0; i--) {
-      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-      out.push({ month: d.toLocaleString("en-GB", { month: "short", timeZone: "UTC" }), hours: 0, flights: 0 });
-    }
+    const from = year ? new Date(Date.UTC(year, 0, 1)) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+    const out = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + i, 1));
+      return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, minutes: 0, flights: 0 };
+    });
     for (const f of done) {
       const d = new Date(f.started_at);
-      const idx = 11 - ((now.getUTCFullYear() - d.getUTCFullYear()) * 12 + now.getUTCMonth() - d.getUTCMonth());
-      if (idx < 0 || idx > 11) continue;
-      out[idx].flights += 1;
-      out[idx].hours += (flightMinutes(f) ?? 0) / 60;
+      const m = out[(d.getUTCFullYear() - from.getUTCFullYear()) * 12 + d.getUTCMonth() - from.getUTCMonth()];
+      if (!m) continue;
+      m.flights++;
+      m.minutes += Math.max(0, flightMinutes(f) ?? 0);
     }
-    return out.map((m) => ({ ...m, hours: Math.round(m.hours * 10) / 10 }));
-  }, [done]);
+    return out;
+  }, [done, year]);
 
-  const landings = useMemo(() => {
-    const buckets = [
-      { label: "<60", max: 60 },
-      { label: "60-180", max: 180 },
-      { label: "180-300", max: 300 },
-      { label: "300-600", max: 600 },
-      { label: "600+", max: Infinity },
-    ].map((b) => ({ ...b, count: 0 }));
-    for (const f of done) {
-      if (f.landing_rate_fpm === null) continue;
-      buckets.find((b) => Math.abs(f.landing_rate_fpm!) < b.max)!.count++;
-    }
-    return buckets;
-  }, [done]);
-
-  const fun = useMemo(() => {
-    const nm = done.reduce((s, f) => s + (f.distance_nm ?? 0), 0);
-    const minutes = done.reduce((s, f) => s + (flightMinutes(f) ?? 0), 0);
-    // Days with at least one flight, for streaks.
-    const days = [...new Set(done.map((f) => Math.floor(new Date(f.started_at).getTime() / DAY)))].sort((a, b) => a - b);
-    let longest = 0;
-    let run = 0;
-    for (let i = 0; i < days.length; i++) {
-      run = i > 0 && days[i] === days[i - 1] + 1 ? run + 1 : 1;
-      longest = Math.max(longest, run);
-    }
-    const today = Math.floor(Date.now() / DAY);
-    let current = 0;
-    for (let d = days.includes(today) ? today : today - 1; days.includes(d); d--) current++;
-    return { nm, minutes, longest, current, avgNm: done.length ? nm / done.length : 0, avgMin: done.length ? minutes / done.length : 0 };
-  }, [done]);
-
-  const records = useMemo(
-    () => ({
-      longest: by(done, (f) => f.distance_nm),
-      longestTime: by(done, (f) => flightMinutes(f)),
-      highest: by(done, (f) => f.max_altitude_ft),
-      softest: by(done, (f) => (f.landing_rate_fpm !== null && f.landing_rate_fpm <= -1 ? f.landing_rate_fpm : null)),
-      hardest: by(done, (f) => f.landing_rate_fpm, false),
-    }),
-    [done],
-  );
-
-  const countries = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const f of done) for (const i of new Set([f.departure_icao, f.arrival_icao])) {
-      const c = i ? airports?.get(i)?.iso_country : null;
-      if (c) m.set(c, (m.get(c) ?? 0) + 1);
-    }
-    return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [done, airports]);
-
-  const airportCounts = useMemo(() => top(done.flatMap((f) => [...new Set([f.departure_icao, f.arrival_icao])]), 6), [done]);
+  const records = useMemo(() => {
+    // Without both airports it was a flight that went wrong, not a record.
+    const whole = done.filter((f) => f.departure_icao && f.arrival_icao);
+    return {
+      longest: by(whole, (f) => f.distance_nm),
+      longestTime: by(whole, (f) => flightMinutes(f)),
+      highest: by(whole, (f) => f.max_altitude_ft),
+      softest: r.softest,
+      hardest: by(r.landings, (f) => f.landing_rate_fpm, false),
+    };
+  }, [done, r]);
 
   const when = useMemo(() => {
     const parts = [
@@ -202,7 +201,7 @@ export function Stats() {
   const grades = useMemo(() => {
     const order = ["Butter", "Smooth", "Firm", "Hard", "Very hard"];
     const m = new Map(order.map((g) => [g, 0]));
-    for (const f of done) if (f.landing_rate_fpm !== null) m.set(rateLanding(f.landing_rate_fpm).label, (m.get(rateLanding(f.landing_rate_fpm).label) ?? 0) + 1);
+    for (const f of done) if (isLanding(f.landing_rate_fpm)) m.set(rateLanding(f.landing_rate_fpm).label, (m.get(rateLanding(f.landing_rate_fpm).label) ?? 0) + 1);
     return order.map((g) => [g, m.get(g) ?? 0] as [string, number]);
   }, [done]);
 
@@ -212,96 +211,145 @@ export function Stats() {
     setSaved(path);
   };
 
+  const wrappedYear = year ?? years[0];
+  const laps = r.nm / EARTH_NM;
+  const moon = r.nm / MOON_DISTANCE_NM;
+  const countries = everywhere ? r.countries : r.countries.slice(0, FEW_COUNTRIES);
   return (
-    <>
-      <Page
-        place
-        title="Statistics"
-        actions={
-          <button onClick={() => void exportCsv()} disabled={!flights.length} className="press h-8 rounded-full px-3 text-[12px] text-muted hover:bg-panel-3 hover:text-text disabled:opacity-40">
-            Export
-          </button>
-        }
-      >
-        {saved && <div className="mb-3 rounded-lg bg-good/10 px-3 py-2 text-[12px] text-good">Saved {saved}</div>}
-        {isLoading ? (
-          <Loading what="Adding up your flights" />
-        ) : !done.length ? (
-          <Empty title="No completed flights yet">Your statistics appear after your first flight.</Empty>
-        ) : (
-          <>
-          <div className="mb-10">
-            <StatsGrid stats={stats} />
+    <Page
+      place
+      title="Statistics"
+      actions={
+        <button onClick={() => void exportCsv()} disabled={!flights.length} className="press h-10 rounded-full px-4 text-[13px] text-muted hover:bg-panel-3 hover:text-text disabled:opacity-40">
+          Export
+        </button>
+      }
+    >
+      {saved && <div className="mb-3 rounded-lg bg-good/10 px-3 py-2 text-[12px] text-good">Saved {saved}</div>}
+      {isLoading ? (
+        <Loading what="Adding up your flights" />
+      ) : !all.length ? (
+        <Empty title="No completed flights yet">Your statistics appear after your first flight.</Empty>
+      ) : (
+        <>
+          <div className="stat-years" role="group" aria-label="Period">
+            {[null, ...years].map((y) => (
+              <button key={y ?? "all"} onClick={() => setYear(y)} aria-pressed={y === year}>
+                {y ?? "All time"}
+              </button>
+            ))}
           </div>
+          <div className="stat-hero">
+            <div className="stat-star">
+              <RouteStar recap={r} places={airports} />
+            </div>
+            <div className="stat-story">
+              <p className="stat-main">
+                <b>{formatNumber(Math.round(r.minutes / 60))}</b> hours in the air
+              </p>
+              <p className="stat-second">
+                {fmtDist(r.nm)}, {laps >= 1 ? `${laps.toFixed(1)} times around the Earth` : `${Math.round(laps * 100)}% of the way around the Earth`}
+                {moon >= 1 && ` or ${moon.toFixed(1)} times the way to the Moon`}
+              </p>
+              <dl>
+                <div>
+                  <dt>Flights</dt>
+                  <dd>{formatNumber(done.length)}</dd>
+                </div>
+                <div>
+                  <dt>Airports</dt>
+                  <dd>{formatNumber(r.airports.length)}</dd>
+                </div>
+                <div>
+                  <dt>Countries</dt>
+                  <dd>{formatNumber(r.countries.length)}</dd>
+                </div>
+                <div>
+                  <dt>Average flight</dt>
+                  <dd>{formatDuration(r.minutes / Math.max(1, done.length))}</dd>
+                </div>
+                <div>
+                  <dt>Days in a row</dt>
+                  <dd>
+                    {streak.longest}
+                    {streak.current > 1 && <small>now {streak.current}</small>}
+                  </dd>
+                </div>
+              </dl>
+              {wrappedYear && (
+                <Link to={`/stats/${wrappedYear}`} className="stat-wrapped press">
+                  <b>{wrappedYear}</b>
+                  <span>Open your wrapped</span>
+                </Link>
+              )}
+            </div>
+          </div>
+
+          <section className="stat-band">
+            <h3>{year ? `Hours per month in ${year}` : "Hours in the last twelve months"}</h3>
+            <p>Choose a month to open its wrapped.</p>
+            <Months months={months} />
+          </section>
+
+          {r.landings.length > 0 && (
+            <section className="stat-band">
+              <h3>Your landings</h3>
+              <p>
+                {formatNumber(r.landings.length)} on one runway, from soft to hard, with your softest in yellow. Average <LandingRate fpm={r.averageFpm} />
+              </p>
+              <Touchdowns landings={r.landings} softest={r.softest} />
+            </section>
+          )}
+
           <div className="page-flow">
-
-            <Section title="Hours per month">
-              <div className="-mx-1 h-44">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={months} margin={{ top: 4, right: 0, left: -24, bottom: 0 }}>
-                    <CartesianGrid stroke="var(--hair-strong)" vertical={false} />
-                    <XAxis dataKey="month" stroke={palette.muted} fontSize={11} tickLine={false} axisLine={false} />
-                    <YAxis stroke={palette.muted} fontSize={11} tickLine={false} axisLine={false} />
-                    <Tooltip {...tooltip} formatter={(v) => [`${v} h`, "Time in the air"]} />
-                    <Bar dataKey="hours" fill={accent} radius={[3, 3, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Section>
-
-            <Section title="In perspective">
-              <ul className="divide-y divide-hair border-t border-hair">
-                <Fun value={`${(fun.nm / EARTH_NM).toFixed(fun.nm / EARTH_NM < 1 ? 2 : 1)}×`} label="around the world at the equator" />
-                <Fun value={`${(fun.nm / MOON_DISTANCE_NM).toFixed(3)}×`} label="the way to the moon" />
-                <Fun value={`${(fun.minutes / 1440).toFixed(1)} d`} label="in the air, block to block" />
-                <Fun value={`${fmtDist(fun.avgNm)}`} label={`average flight, ${formatDuration(fun.avgMin)}`} />
-                <Fun value={fun.longest} label={`longest streak of days in a row with a flight${fun.current ? ` (now ${fun.current})` : ""}`} />
-                <Fun value={countries.length} label={countries.length === 1 ? "country visited" : "countries visited"} />
-              </ul>
-            </Section>
-
             <Section title="Records">
               <div className="tile px-4 py-1">
-                <Record label="Longest flight" value={`${fmtDist(records.longest?.distance_nm)}`} flight={records.longest} />
+                <Record label="Longest flight" value={fmtDist(records.longest?.distance_nm)} flight={records.longest} />
                 <Record label="Longest block time" value={formatDuration(records.longestTime ? flightMinutes(records.longestTime) : null)} flight={records.longestTime} />
-                <Record label="Highest cruise" value={`${fmtAlt(records.highest?.max_altitude_ft)}`} flight={records.highest} />
+                <Record label="Highest cruise" value={fmtAlt(records.highest?.max_altitude_ft)} flight={records.highest} />
                 <Record label="Softest landing" value={<LandingRate fpm={records.softest?.landing_rate_fpm} />} flight={records.softest} />
                 <Record label="Hardest landing" value={<LandingRate fpm={records.hardest?.landing_rate_fpm} />} flight={records.hardest} />
               </div>
             </Section>
 
-            {countries.length > 0 && (
-              <Section title="Countries" aside={`${countries.length} visited`}>
-                <ul className="tile flex flex-wrap gap-x-4 gap-y-2 py-3">
-                  {countries.map(([c, n]) => (
-                    <li key={c} className="flex items-center gap-1.5 text-[13px]" title={`${countryName(c)}: ${n} ${n === 1 ? "visit" : "visits"}`}>
-                      <Flag code={c} />
-                      {countryName(c)}
-                    </li>
-                  ))}
-                </ul>
-              </Section>
-            )}
-
             <Section title="Your airports" aside="rank per airport">
               <ul className="tile px-4 py-1">
-                {airportCounts.map(([icao, n]) => {
+                {r.airports.slice(0, 6).map(([icao, n]) => {
                   const a = airports?.get(icao);
                   return (
                     <li key={icao} className="[&+&]:border-t [&+&]:border-hair">
-                      <Link to={`/airports/${icao}`} className="flex items-center gap-3 py-2 hover:text-accent">
+                      <Link to={`/airports/${icao}`} className="flex items-center gap-3 py-2 hover:text-accent-text">
                         <Flag code={a?.iso_country} />
                         <span className="min-w-0 flex-1 truncate text-body">
-                          {a?.municipality || a?.name || icao} <span className="tabular text-[12px] text-muted">{a?.iata_code || icao}</span>
+                          {cityOf(a, icao)} <span className="tabular text-[12px] text-muted">{codeOf(a, icao)}</span>
                         </span>
-                        <span className="text-[12px] text-accent">{airportRank(n).name}</span>
-                        <span className="tabular w-8 text-right text-body text-muted">{n}</span>
+                        <span className="text-[12px] text-muted">{airportRank(n).name}</span>
+                        <span className="tabular w-8 text-right text-body">{n}</span>
                       </Link>
                     </li>
                   );
                 })}
               </ul>
             </Section>
+
+            {countries.length > 0 && (
+              <Section title="Countries" aside={`${r.countries.length} visited`}>
+                <ul className="tile stat-countries">
+                  {countries.map(([c, n]) => (
+                    <li key={c}>
+                      <Flag code={c} />
+                      <span className="truncate">{countryName(c)}</span>
+                      <span className="tabular text-muted">{n}</span>
+                    </li>
+                  ))}
+                </ul>
+                {r.countries.length > FEW_COUNTRIES && (
+                  <button className="stat-more press" onClick={() => setEverywhere(!everywhere)} aria-expanded={everywhere}>
+                    {everywhere ? "Show fewer" : `Show all ${r.countries.length}`}
+                  </button>
+                )}
+              </Section>
+            )}
 
             {extended && (
             <>
@@ -314,21 +362,8 @@ export function Stats() {
               </Section>
             </div>
 
-            <Section title="Landings" aside="ft/min at touchdown">
-              <div className="tile h-36 px-2 pb-1 pt-3">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={landings} margin={{ top: 4, right: 4, left: -20, bottom: 0 }}>
-                    <CartesianGrid stroke="var(--hair-strong)" vertical={false} />
-                    <XAxis dataKey="label" stroke={palette.muted} fontSize={10} />
-                    <YAxis stroke={palette.muted} fontSize={10} allowDecimals={false} />
-                    <Tooltip {...tooltip} formatter={(v) => [v, "Landings"]} />
-                    <Bar dataKey="count" fill="var(--accent)" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="mt-2">
-                <Bars rows={grades} />
-              </div>
+            <Section title="How you landed">
+              <Bars rows={grades} />
             </Section>
 
             <div className="grid grid-cols-2 gap-6">
@@ -350,9 +385,8 @@ export function Stats() {
             </>
             )}
           </div>
-          </>
-        )}
-      </Page>
-    </>
+        </>
+      )}
+    </Page>
   );
 }

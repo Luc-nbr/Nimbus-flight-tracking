@@ -7,6 +7,10 @@
 // UpdateBanner), and downloads nothing before the pilot says yes. After "no" it
 // asks again the next time it starts.
 //
+// It is always the newest version, whatever versions lie in between, and never
+// an older one: also when a newer one came out while the question was on screen
+// or a download was waiting.
+//
 // Automatic (Settings → About): a new version is downloaded in the background,
 // also during a flight, and installed (the app restarts) only when no flight is
 // in progress and the pilot is not using the window: it is in the tray or
@@ -53,13 +57,14 @@ function set(next: UpdateState) {
 
 /** Ask GitHub for a newer version. Quiet: never throws. With automatic updates on, a new version is downloaded too. */
 export async function checkForUpdate() {
-  if (!hasTracker || ["checking", "downloading", "ready", "installing"].includes(current.state)) return;
-  // A version we already asked about stays on screen while we look for a newer one.
-  const known = current.state === "available" ? current : null;
+  if (!hasTracker || ["checking", "downloading", "installing"].includes(current.state)) return;
+  // A version we already asked about, or have ready, stays while we look for a newer one.
+  const known = current.state === "available" || current.state === "ready" ? current : null;
   if (!known) set({ state: "checking" });
   try {
     const update = await check();
     if ((current as UpdateState).state === "installing") return void update?.close(); // "yes" in the meantime
+    if (known?.state === "ready" && update?.version === known.version) return void update.close(); // still the newest
     if (pending && pending !== update) void pending.close();
     pending = update;
     if (!update) return set({ state: "current" });
@@ -115,12 +120,23 @@ async function maybeInstall() {
 
 /** Install and restart: the downloaded update, or download it first. On Windows the installer closes the app itself. */
 export async function installUpdate() {
-  const update = pending;
+  let update = pending;
   if (!update || flying || (current.state !== "available" && current.state !== "ready")) return;
-  const version = update.version;
-  const notes = current.notes;
+  let version = update.version;
+  let notes = current.notes;
+  const ready = current;
+  set({ state: "installing", version, progress: null });
+  // Out since we asked or downloaded: then that one, and not first the older.
+  const newest = await check().catch(() => null);
+  if (newest && newest.version !== version) {
+    void update.close();
+    pending = update = newest;
+    version = newest.version;
+    notes = newest.body?.trim() || null;
+  } else void newest?.close();
+  if (flying) return set(ready.version === version ? ready : { state: "available", version, notes }); // a flight began in the meantime
   try {
-    if (current.state === "ready") {
+    if (ready.state === "ready" && ready.version === version) {
       set({ state: "installing", version, progress: 1 });
       await update.install();
     } else {

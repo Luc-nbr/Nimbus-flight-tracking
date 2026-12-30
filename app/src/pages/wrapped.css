@@ -1,0 +1,187 @@
+/*
+ * A wrapped has the colours of an airport and not those of the app: yellow and
+ * black signs, blue taxiway lights, grass, red stop signs and asphalt. Each part
+ * has one of them as its ground.
+ */
+.page.wrapped {
+  --yellow: #ffc91f;
+  --black: #17150f;
+  --ground: var(--yellow);
+  --ink: var(--black);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "Lexend Variable", "Poppins", sans-serif;
+  transition: background-color 420ms var(--ease-out);
+}
+.wrapped.is-distance { --ground: #1b3fd1; --ink: #fff; }
+.wrapped.is-airports { --ground: #1d5a3a; --ink: #fff; }
+.wrapped.is-aircraft { --ground: #bf1722; --ink: #fff; }
+.wrapped.is-landings { --ground: #c6cacd; --ink: var(--black); }
+.wrapped.is-poster { --ground: #26262a; --ink: #fff; }
+
+.wrap-scene {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 72px);
+  flex: 1;
+  min-height: 0;
+  padding: 32px clamp(24px, 5vw, 88px) 12px;
+  animation: wrap-in 460ms var(--ease-out) both;
+}
+.wrap-scene.is-back { --from: -56px; }
+@keyframes wrap-in {
+  from { opacity: 0; transform: translateX(var(--from, 56px)); }
+}
+.wrap-text :is(h1, h2) {
+  font: inherit;
+  font-size: clamp(38px, 5.4vw, 92px);
+  font-weight: 750;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.wrap-text p {
+  max-width: 34ch;
+  margin-top: 18px;
+  font-size: clamp(16px, 1.35vw, 21px);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.wrap-text p.wrap-lead {
+  margin-top: 34px;
+  font-size: clamp(22px, 2.3vw, 36px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+/* The sign that says where you are: yellow on black, with its yellow line inside. */
+.wrap-text h1.wrap-plate {
+  width: fit-content;
+  padding: 0.16em 0.26em 0.2em;
+  border: 0.05em solid var(--black);
+  outline: 0.035em solid var(--yellow);
+  outline-offset: -0.09em;
+  border-radius: 0.05em;
+  background: var(--black);
+  color: var(--yellow);
+  /* September has to fit beside the map as well. */
+  font-size: min(clamp(48px, 7.4vw, 132px), 46vw / var(--letters));
+}
+.wrap-picture {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.wrap-picture > svg { width: 100%; height: 100%; min-height: 0; }
+
+/* The routes from home */
+.star { --sea: transparent; --land: rgb(0 0 0 / 0.1); --line: currentColor; --spot: currentColor; overflow: visible; }
+.star-sea { fill: var(--sea); stroke: currentColor; stroke-width: 2; }
+.star-land { fill: var(--land); }
+.star-ring { fill: none; stroke: currentColor; stroke-width: 1; opacity: 0.22; }
+.star-tick { stroke: currentColor; stroke-width: 2; }
+.star :is(.star-heading, .star-distance, .star-name) { fill: currentColor; font-weight: 600; }
+.star-heading { font-size: 19px; text-anchor: middle; }
+.star .star-distance { font-size: 15px; font-weight: 500; text-anchor: middle; opacity: 0.75; }
+.star :is(.star-name, .star-distance) { paint-order: stroke; stroke: var(--halo, var(--ground, var(--card))); stroke-width: 6px; stroke-linejoin: round; }
+.star-routes { fill: none; stroke: var(--line); stroke-linecap: round; }
+.star-spot { fill: var(--spot); }
+.star-home { fill: var(--spot); stroke: var(--halo, var(--ground, var(--card))); stroke-width: 3; }
+.star.is-drawn .star-routes path { stroke-dasharray: 1.001; animation: wrap-draw 700ms ease-out both; }
+@keyframes wrap-draw {
+  from { stroke-dashoffset: 1.001; opacity: 0; }
+  1% { opacity: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* The distance around the Earth */
+.coil-sea { fill: #16329f; }
+.coil-land { fill: #7f9bff; }
+.coil-thread { fill: none; stroke: var(--yellow); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1.001; animation: wrap-draw 2400ms cubic-bezier(0.3, 0, 0.2, 1) 200ms both; }
+
+/* Signs in the grass */
+.signs { display: flex; flex-wrap: wrap; align-content: center; gap: clamp(12px, 1.4vw, 22px); width: 100%; }
+.sign {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.18em;
+  padding: 0.2em 0.32em 0.24em;
+  border-radius: 5px;
+  background: var(--yellow);
+  box-shadow: 0 7px 0 #123d27;
+  color: var(--black);
+  font-size: calc(clamp(34px, 5.1vw, 92px) * var(--size, 1));
+}
+.sign b { grid-row: 1; font-weight: 750; line-height: 1; letter-spacing: -0.03em; }
+.sign svg { grid-row: 1; width: 0.72em; height: 0.72em; fill: none; stroke: currentColor; stroke-width: 3.6; }
+.sign span { grid-column: 1 / -1; margin-top: 5px; font-size: clamp(12.5px, 0.95vw, 15px); font-weight: 500; }
+.sign.is-here { grid-template-columns: 1fr; outline: 3px solid var(--yellow); outline-offset: -8px; background: var(--black); color: var(--yellow); padding: 0.26em 0.42em 0.3em; }
+a.sign:hover { background: #ffd750; }
+
+/* Types by the hours in them */
+.wrap-picture:has(> .fleet) { container-type: size; }
+.fleet { display: grid; justify-items: start; align-content: center; width: 100%; }
+.fleet li { display: flex; align-items: baseline; gap: 18px; }
+.fleet b { font-size: calc(min(27cqw, 100cqh / var(--sum) / 0.9) * var(--size)); font-weight: 800; line-height: 0.88; letter-spacing: -0.055em; }
+.fleet span { font-size: clamp(13px, 1.05vw, 16px); white-space: nowrap; }
+
+/* The runway; also on the statistics */
+.touchdowns { display: block; width: 100%; overflow: visible; }
+.td-runway { fill: #3a3b3e; }
+.td-edge { stroke: #f4f3ee; stroke-width: 4; }
+.td-paint { fill: #f4f3ee; }
+.td-centre { stroke: #f4f3ee; stroke-width: 5; stroke-dasharray: 62 42; opacity: 0.55; }
+.td-mark { fill: none; stroke: #08080a; stroke-linecap: round; }
+.td-best { fill: none; stroke: #ffc91f; stroke-linecap: round; }
+.td-pointer { stroke: currentColor; stroke-width: 4; }
+.td-scale { fill: currentColor; font-size: 17px; font-weight: 500; text-anchor: middle; }
+.wrapped.is-landings .wrap-scene { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: center; gap: clamp(24px, 6vh, 64px); }
+.wrapped.is-landings .wrap-text p { max-width: 62ch; }
+.wrap-picture.is-wide { grid-template-rows: auto; height: auto; }
+
+.wrap-picture .poster { width: auto; height: auto; max-width: 100%; max-height: 100%; box-shadow: 0 24px 60px rgb(0 0 0 / 0.45); }
+.wrap-scene:has(.poster) .wrap-picture { position: relative; }
+.wrap-note { overflow-wrap: anywhere; }
+
+/* Where you are, and on */
+.wrap-bar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px clamp(24px, 5vw, 88px) 26px; }
+.wrap-bar ol { display: flex; gap: 6px; }
+.wrap-bar ol button { padding: 12px 12px; border-bottom: 3px solid transparent; font-size: 15px; }
+.wrap-bar ol button:hover { border-color: color-mix(in srgb, currentColor 40%, transparent); }
+.wrap-bar ol [aria-current] { border-color: currentColor; font-weight: 650; }
+.wrap-bar > div { display: flex; gap: 10px; }
+.wrap-button { height: 54px; padding: 0 30px; border: 2px solid currentColor; border-radius: 6px; font-size: 17px; font-weight: 600; }
+.wrap-button.is-solid { border-color: var(--ink); background: var(--ink); color: var(--ground); }
+.wrap-button:disabled { opacity: 0.35; }
+.wrap-text .wrap-button { margin-top: 28px; }
+.wrapped :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.wrap-close { position: absolute; top: 20px; right: 24px; z-index: 2; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 6px; }
+.wrap-close:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+
+@media (width < 60rem) {
+  .page.wrapped { overflow: hidden auto; }
+  .wrap-text h1.wrap-plate { font-size: min(64px, 100vw / var(--letters)); }
+  .wrap-scene, .wrapped.is-landings .wrap-scene { flex: 1 0 auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: start; gap: 24px; padding-top: 26px; }
+  .wrap-text { max-width: calc(100% - 52px); }
+  .wrap-picture { grid-template-rows: auto; height: auto; }
+  .wrap-picture > svg { height: auto; max-height: 70vh; }
+  .wrap-picture .poster { max-height: none; }
+  .wrap-picture:has(> .fleet) { container-type: normal; }
+  .fleet b { font-size: calc(min(27vw, 170px) * var(--size)); }
+  .fleet li { flex-wrap: wrap; column-gap: 12px; }
+  .wrap-bar { position: sticky; bottom: 0; padding-block: 12px; background: var(--ground); }
+  .wrap-bar ol { display: none; }
+  .wrap-bar > div { flex: 1; }
+  .wrap-bar .wrap-button { flex: 1; }
+}

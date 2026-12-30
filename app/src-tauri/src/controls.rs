@@ -15,8 +15,14 @@ use nimbus_core::simconnect::msfs::MsfsOptions;
 use nimbus_core::tracker::TrackerStatus;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+/// Not open to pilots yet. While this is on, nothing reads the devices or does
+/// anything for a button, and what a pilot saved stays as it is. The window has
+/// the same switch (CONTROLS_LOCKED in src/shell/places.ts).
+pub const LOCKED: bool = true;
+
 pub fn setup(app: &AppHandle, data_dir: &Path, settings: PathBuf, status: tokio::sync::watch::Receiver<TrackerStatus>) -> Arc<Controls> {
-    let path = data_dir.join("controls.json");
+    // Locked: a file that is not there, so an empty list; controls.json is left alone.
+    let path = data_dir.join(if LOCKED { "controls.locked.json" } else { "controls.json" });
     // Asked again each time, so another address counts without a restart.
     let targets = Arc::new(move || {
         let s = crate::load_settings(&settings);
@@ -53,17 +59,24 @@ pub fn controls_functions() -> &'static [Function] {
 
 #[tauri::command]
 pub async fn controls_save(controls: Shared<'_>, config: Config) -> Result<Config, String> {
+    if LOCKED {
+        return Err("The controls are not available yet.".into());
+    }
     controls.save(config)
 }
 
 #[tauri::command]
 pub fn controls_stage(controls: Shared<'_>, stage: Stage) {
-    controls.stage(stage);
+    if !LOCKED {
+        controls.stage(stage);
+    }
 }
 
 #[tauri::command]
 pub fn controls_test(controls: Shared<'_>, action: Action, value: Option<f64>) {
-    controls.test(action, value);
+    if !LOCKED {
+        controls.test(action, value);
+    }
 }
 
 /// The controls in the cockpit of the current aircraft.
@@ -92,7 +105,9 @@ pub fn controls_look(controls: Shared<'_>, sources: Vec<Source>) -> Vec<Option<f
 
 #[tauri::command]
 pub fn controls_press(controls: Shared<'_>, input: Input, down: bool) {
-    controls.press(input, down);
+    if !LOCKED {
+        controls.press(input, down);
+    }
 }
 
 #[tauri::command]

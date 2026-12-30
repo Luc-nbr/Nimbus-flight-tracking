@@ -15,7 +15,7 @@ export function StatsGrid({ stats }: { stats: PilotStats | undefined }) {
         <Stat label="Flights" value={formatNumber(stats.flights)} />
         <Stat label="Airports" value={formatNumber(stats.airports_visited)} />
         <Stat label="Landing" value={<LandingRate fpm={stats.avg_landing_rate_fpm} unit={false} />} />
-        <Stat label="Best" value={<LandingRate fpm={stats.best_landing_rate_fpm} unit={false} />} />
+        <Stat label="Best" value={<LandingRate fpm={stats.best_landing_rate_fpm || null} unit={false} />} />
       </div>
     </div>
   );

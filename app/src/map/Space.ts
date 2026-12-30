@@ -81,8 +81,12 @@ const DAY = { sky: hex("#2c6cc4"), horizon: hex("#a9cdf2"), fog: hex("#7f9fc4") 
 const NIGHT = { sky: hex("#050914"), horizon: hex("#17233d"), fog: hex("#111827") };
 const DUSK = hex("#f08a4b");
 
-/** The sky for the sun's altitude (degrees) where the camera looks. */
-export function skyFor(sunAlt: number): SkySpecification {
+/**
+ * The sky for the sun's altitude (degrees) where the camera looks. MapLibre
+ * adds its sunlit haze on top of the map: a fine glow on the dark views, but the
+ * light chart would turn white. There the glow around the globe is enough.
+ */
+export function skyFor(sunAlt: number, light = false): SkySpecification {
   const day = clamp((sunAlt + 8) / 14); // night below -8°, full day from 6°
   const glow = clamp(1 - Math.abs(sunAlt - 1) / 7) * 0.55; // sunrise and sunset
   const sky = mix(NIGHT.sky, DAY.sky, day);
@@ -98,12 +102,12 @@ export function skyFor(sunAlt: number): SkySpecification {
     "sky-horizon-blend": 0.7,
     "horizon-fog-blend": 0.5,
     "fog-ground-blend": 0.85,
-    "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0] as unknown as number,
+    "atmosphere-blend": light ? 0 : ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 1, 7, 0] as unknown as number,
   };
 }
 
 /** Stars behind the map and the sky after the sun, while `on` (the 3D view). */
-export function useSpace(map: MlMap | null, on: boolean) {
+export function useSpace(map: MlMap | null, on: boolean, light: boolean) {
   useEffect(() => {
     if (!map || !on) return;
     const el = map.getContainer();
@@ -124,7 +128,7 @@ export function useSpace(map: MlMap | null, on: boolean) {
       const key = String(alt);
       if (key === last) return;
       last = key;
-      map.setSky(skyFor(alt));
+      map.setSky(skyFor(alt, light));
     };
     const removeGlow = addGlobeGlow(map);
     drift();
@@ -141,5 +145,5 @@ export function useSpace(map: MlMap | null, on: boolean) {
       el.style.backgroundColor = "";
       el.style.backgroundPosition = "";
     };
-  }, [map, on]);
+  }, [map, on, light]);
 }

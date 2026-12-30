@@ -527,7 +527,8 @@ main:has(> .own-flight) .sheet {
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--chrome);
 }
-.bottom-bar a {
+.bottom-bar a,
+.bottom-bar button {
   display: grid;
   flex: 1;
   place-content: center;
@@ -536,6 +537,11 @@ main:has(> .own-flight) .sheet {
   height: 58px;
   font-size: 12px;
   color: var(--muted-foreground);
+}
+.bottom-bar button:disabled,
+.bar-places button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .bottom-bar a[aria-current] {
   color: var(--accent);
@@ -988,6 +994,14 @@ main:has(.fly) .own-flight {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   column-gap: 56px;
+}
+/* A ranking counts on down the first column, then on into the next. */
+.page-columns.is-ranked {
+  display: block;
+  columns: 420px;
+}
+.page-columns.is-ranked > li {
+  break-inside: avoid;
 }
 .page-flow {
   columns: 2 440px;

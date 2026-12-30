@@ -182,7 +182,7 @@ Typen gaan naar de UI met `#[serde(rename_all = "camelCase")]`. De TypeScript-te
   - providers `QueryClientProvider` → `AuthProvider` → `HashRouter` → `Shell`;
   - `Shell` bevat `TitleBar`, `Sidebar` en `<main>` met `MapProvider`; de kaart blijft dus staan bij elke routewissel;
   - de routes zijn panelen bovenop de kaart, en zonder sessie verschijnt `AuthScreen`.
-- **Routes:** `/`, `/active`, `/flights`, `/flights/:id`, `/plan`, `/roster`, `/airports/:icao`, `/community`, `/pilots/:username`, `/stats`, `/teams`, `/teams/:id`, `/settings/:section`.
+- **Routes:** `/`, `/active`, `/flights`, `/flights/:id`, `/plan`, `/roster`, `/airports/:icao`, `/community`, `/pilots/:username`, `/stats`, `/stats/:period` (de wrapped van een jaar of maand: `2026` of `2026-12`), `/teams`, `/teams/:id`, `/settings/:section`.
 
 | Map | Inhoud |
 | --- | --- |

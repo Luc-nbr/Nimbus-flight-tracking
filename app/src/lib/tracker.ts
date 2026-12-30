@@ -337,12 +337,15 @@ export const tracker = {
   readScreenshot: (path: string) => invoke<ArrayBuffer>("read_screenshot", { path }),
   /** A page of FsHub's API, read with the pilot's own access token (FsHub does not allow it from a web page). */
   fshub: (path: string, token: string) => invoke<unknown>("fshub", { path, token }),
+  /** Asks where to save a picture; the path, or null when cancelled. */
+  savePicture: async (defaultName: string, picture: Blob) =>
+    hasTracker ? invoke<string | null>("save_picture", new Uint8Array(await picture.arrayBuffer()), { headers: { "x-name": defaultName } }) : downloadInBrowser(defaultName, picture),
   saveTextFile: (defaultName: string, contents: string) =>
     hasTracker ? invoke<string | null>("save_text_file", { defaultName, contents }) : Promise.resolve(downloadInBrowser(defaultName, contents)),
 };
 
-function downloadInBrowser(name: string, contents: string): string {
-  const url = URL.createObjectURL(new Blob([contents], { type: name.endsWith(".json") ? "application/json" : "text/csv" }));
+function downloadInBrowser(name: string, contents: string | Blob): string {
+  const url = URL.createObjectURL(typeof contents === "string" ? new Blob([contents], { type: name.endsWith(".json") ? "application/json" : "text/csv" }) : contents);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

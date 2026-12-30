@@ -266,7 +266,7 @@ export type BaseMap = "satellite" | "dark" | "light" | "terrain";
 export const BASE_MAPS: { id: BaseMap; name: string; swatch: string }[] = [
   { id: "satellite", name: "Satellite", swatch: "linear-gradient(135deg,#2c3a2a,#5a5140 55%,#16222e)" },
   { id: "dark", name: "Dark", swatch: "linear-gradient(135deg,#2b2a2e,#38373c 60%,#141416)" },
-  { id: "light", name: "Light", swatch: "linear-gradient(135deg,#efefef,#e6e9df 55%,#d3d6dc)" },
+  { id: "light", name: "Light", swatch: "linear-gradient(135deg,#f1ece0,#d5e2c4 50%,#a6c8e4 52%)" },
   { id: "terrain", name: "Terrain", swatch: "linear-gradient(135deg,#1c1c1c,#4a4a4a 45%,#1a1a1a 70%,#2e2e2e)" },
 ];
 
@@ -422,11 +422,11 @@ const DARK = chartTheme({
   apron: "#333333", rwySurface: "#4d4d4d", rwyLine: "#f4f4f4", twySurface: "#3a3a3a", twyLine: "#eab308", adText: "#f0f0f0", adHalo: "#141414", gate: "#86efac",
 });
 
-/** Daylight chart: light grey land, cool grey water, dark labels. */
+/** Daylight chart: like a paper atlas, with warm land, green woods, blue water and dark labels. */
 const LIGHT = chartTheme({
-  land: "#efefef", water: "#d3d6dc", wood: "#e6e9df", residential: "#e8e8e8", ice: "#f7f7f7", building: "#dedede", aeroArea: "#e3e3e3",
+  land: "#f1ece0", water: "#a6c8e4", wood: "#d5e2c4", residential: "#e8e2d6", ice: "#fbfdff", building: "#ddd6c9", aeroArea: "#e4dfd5",
   runway: "#c4c0b8", taxiway: "#d3cfc8", roadMinor: "#ffffff", roadMajor: "#fbf6ea", motorway: "#f4e3bd", casing: "#dcd6cb", subtle: "#e7e3db",
-  rail: "#d4d0c8", border: "#8e8e96", state: "#c4c4ca",
+  rail: "#d4d0c8", border: "#9a8f86", state: "#cbc2b6",
   place: "#4b4b52", country: "#27272a", halo: "#ffffff",
   apron: "#e4e0d9", rwySurface: "#9b978f", rwyLine: "#ffffff", twySurface: "#c8c4bc", twyLine: "#ca8a04", adText: "#18181b", adHalo: "#ffffff", gate: "#15803d",
 });

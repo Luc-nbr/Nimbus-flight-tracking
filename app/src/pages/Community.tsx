@@ -241,7 +241,7 @@ export function Community() {
             </Empty>
           </div>
         ) : tab === "landings" ? (
-          <ol className="page-columns">
+          <ol className="page-columns is-ranked">
             {flights.map((f, i) => (
               <li key={f.id}>
                 <Link to={`/flights/${f.id}`} className="ledger justify-between">
@@ -249,7 +249,7 @@ export function Community() {
                     <span className="tabular mr-2 inline-block w-5 text-muted">{i + 1}</span>
                     <span className="text-body">{pilotName(f.pilot)}</span>
                     <span className="block truncate pl-7 text-[12px] text-muted">
-                      {f.departure_icao} to {f.arrival_icao}, {f.aircraft_icao ?? "?"}
+                      {[f.departure_icao && f.arrival_icao ? `${f.departure_icao} to ${f.arrival_icao}` : f.departure_icao ? `From ${f.departure_icao}` : f.arrival_icao ? `To ${f.arrival_icao}` : "", f.aircraft_icao].filter(Boolean).join(", ") || "Route not known"}
                     </span>
                   </span>
                   <LandingRate fpm={f.landing_rate_fpm} />

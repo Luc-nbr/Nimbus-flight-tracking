@@ -31,6 +31,8 @@ import { Settings } from "./pages/Settings";
 import { Stats } from "./pages/Stats";
 import { TeamDetail, Teams } from "./pages/Teams";
 import { BottomBar } from "./shell/BottomBar";
+import { Wrapped } from "./pages/Wrapped";
+import { CONTROLS_LOCKED } from "./shell/places";
 import { OwnFlight } from "./shell/OwnFlight";
 import { TitleBar } from "./shell/TitleBar";
 import { usePrefs } from "./lib/prefs";
@@ -106,13 +108,14 @@ const Screens = memo(function Screens() {
         <Route path="/community" element={<Community />} />
         <Route path="/pilots/:username" element={<Pilot />} />
         <Route path="/stats" element={<Stats />} />
+        <Route path="/stats/:period" element={<Wrapped />} />
         <Route path="/teams" element={<Teams />} />
         <Route path="/teams/:id" element={<TeamDetail />} />
         <Route path="/cabin" element={<Omroep />} />
         <Route path="/scenery" element={<SceneryPage />} />
         <Route path="/addons" element={hasTracker ? <AddonsPage /> : <LiveMap />} />
         <Route path="/programs" element={hasTracker ? <ProgramsPage /> : <LiveMap />} />
-        <Route path="/controls" element={hasTracker ? <ControlsPage /> : <LiveMap />} />
+        <Route path="/controls" element={hasTracker && !CONTROLS_LOCKED ? <ControlsPage /> : <LiveMap />} />
         <Route path="/fly" element={hasTracker ? <LiveFly /> : <LiveMap />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/settings/:section" element={<Settings />} />

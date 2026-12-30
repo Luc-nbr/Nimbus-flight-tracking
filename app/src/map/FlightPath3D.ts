@@ -28,8 +28,8 @@ const RIBBON_PX = 6;
 
 /** Length of the aircraft in CSS pixels: a little smaller when you see the whole globe. */
 const planePx = (zoom: number) => 28 + 4 * Math.max(0, Math.min(1, (zoom - 3) / 3));
-/** With the camera flying along it is what you look at: larger, the closer you are. */
-const alongPx = (zoom: number) => planePx(zoom) + 64 * Math.max(0, Math.min(1, (zoom - 7) / 6));
+/** With the camera flying along: a little larger close in, but the airport around it stays in sight. */
+const alongPx = (zoom: number) => planePx(zoom) + 16 * Math.max(0, Math.min(1, (zoom - 7) / 6));
 
 // Curtain, lines and aircraft, per vertex: x, y (mercator 0..1), altitude ft, top (0 ground / 1 path), r, g, b, kind (0 curtain, 2 line, 3 aircraft)
 const STRIDE = 8;

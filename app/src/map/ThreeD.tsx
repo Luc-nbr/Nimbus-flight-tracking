@@ -11,6 +11,12 @@ import { sunLightPosition } from "../lib/sun";
 import { useSpace } from "./Space";
 import { useMapInstance } from "./MapProvider";
 
+/** Black shadows suit the dark views; on the light chart they look like smudges. */
+const RELIEF = {
+  dark: { "hillshade-shadow-color": "#000000", "hillshade-highlight-color": "#3a3a3a", "hillshade-accent-color": "#000000", "hillshade-exaggeration": 0.35 },
+  light: { "hillshade-shadow-color": "#5f7590", "hillshade-highlight-color": "#ffffff", "hillshade-accent-color": "#8a9bb0", "hillshade-exaggeration": 0.22 },
+};
+
 /**
  * The tools of the map, one group on every screen: everything about how it
  * looks (MapMenu), the flat chart or the 3D view (the globe, terrain, a pitched
@@ -19,6 +25,7 @@ import { useMapInstance } from "./MapProvider";
 export function ThreeDController() {
   const map = useMapInstance();
   const { terrain3d, basemap } = useLayers();
+  const light = basemap === "light";
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -61,7 +68,7 @@ export function ThreeDController() {
             id: "nimbus-hillshade",
             type: "hillshade",
             source: TERRAIN_SOURCE,
-            paint: { "hillshade-shadow-color": "#000000", "hillshade-highlight-color": "#3a3a3a", "hillshade-exaggeration": 0.35 },
+            paint: light ? RELIEF.light : RELIEF.dark,
           },
           firstSymbol,
         );
@@ -80,6 +87,12 @@ export function ThreeDController() {
     }
   }, [map, terrain3d]);
 
+  // The relief in the tones of the chart under it.
+  useEffect(() => {
+    if (!map?.getLayer("nimbus-hillshade")) return;
+    for (const [prop, value] of Object.entries(light ? RELIEF.light : RELIEF.dark)) map.setPaintProperty("nimbus-hillshade", prop as keyof typeof RELIEF.light, value);
+  }, [map, terrain3d, light]);
+
   // 3D is the globe, 2D the flat chart. MapLibre's globe turns into the flat
   // map by itself when zoomed in close, so tilting near the ground looks the same.
   useEffect(() => {
@@ -88,7 +101,7 @@ export function ThreeDController() {
     if (JSON.stringify(map.getProjection()?.type ?? "mercator") !== JSON.stringify(want)) map.setProjection({ type: want });
   }, [map, terrain3d]);
 
-  useSpace(map, terrain3d);
+  useSpace(map, terrain3d, light);
 
   // The globe's atmosphere glows where the sun really is (as on the day and
   // night shading), so it stays put when the camera turns. Moved every minute.

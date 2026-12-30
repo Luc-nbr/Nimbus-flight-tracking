@@ -2,6 +2,14 @@ import { useMemo } from "react";
 import { useCommunityOnly } from "../lib/scenery";
 import { hasTracker } from "../lib/tracker";
 
+/**
+ * Controls is not open to pilots yet: its word cannot be pressed, and there is
+ * no other way in. The desktop side has the same switch (LOCKED in
+ * src-tauri/src/controls.rs), which keeps the buttons from doing anything.
+ */
+export const CONTROLS_LOCKED: boolean = true;
+export const SOON = "Not available yet";
+
 /** Something in a menu of the title bar: a page, or straight to one thing on it. */
 export interface MenuItem {
   to: string;
@@ -27,6 +35,8 @@ export interface Place {
   /** Other addresses that belong here. */
   also?: RegExp;
   desktop?: boolean;
+  /** In sight, but it cannot be opened yet. */
+  locked?: boolean;
 }
 
 const ALL: Place[] = [
@@ -58,7 +68,7 @@ const ALL: Place[] = [
     ],
     pages: [
       { to: "/flights", label: "Flights", hint: "Every flight you recorded" },
-      { to: "/stats", label: "Statistics", hint: "Hours, records, airports and landings" },
+      { to: "/stats", label: "Statistics", hint: "Your routes, records and wrapped" },
     ],
     direct: [
       { to: "/flights?sort=landing", label: "Best landings" },
@@ -67,7 +77,7 @@ const ALL: Place[] = [
       ...(hasTracker ? [{ to: "/settings/simulator", label: "Delete unfinished flights automatically" }] : []),
       { to: "/settings/data", label: "Import from Volanta" },
     ],
-    also: /^\/flights\//,
+    also: /^\/(flights|stats)\//,
   },
   {
     label: "Add-ons",
@@ -103,6 +113,7 @@ const ALL: Place[] = [
       { to: "/settings/simulator", label: "Simulator connection" },
     ],
     desktop: true,
+    locked: CONTROLS_LOCKED,
   },
   {
     label: "Cabin",
@@ -182,10 +193,10 @@ export const SCREENS: { to: string; title: string; where: string; words: string 
   { to: "/plan", title: "Plan a flight", where: hasTracker ? "Fly" : "Plan", words: "simbrief route manual dispatch" },
   { to: "/roster", title: "Roster", where: hasTracker ? "Fly" : "Plan", words: "schedule career" },
   { to: "/flights", title: "Logbook", where: "Your flights", words: "history flights" },
-  { to: "/stats", title: "Statistics", where: "Logbook", words: "hours records countries export csv" },
+  { to: "/stats", title: "Statistics", where: "Logbook", words: "hours records countries export csv wrapped year month recap poster" },
   ...(hasTracker
     ? [
-        { to: "/controls", title: "Controls", where: "Joystick, throttle, panels and keys", words: "keybinds bindings buttons axis axes hotas yoke pedals rudder keyboard shortcuts spad hardware assign" },
+        ...(CONTROLS_LOCKED ? [] : [{ to: "/controls", title: "Controls", where: "Joystick, throttle, panels and keys", words: "keybinds bindings buttons axis axes hotas yoke pedals rudder keyboard shortcuts spad hardware assign" }]),
         { to: "/addons", title: "Add-ons", where: "Aircraft, liveries and tools in MSFS", words: "community folder linker presets" },
         { to: "/scenery", title: "Sceneries", where: "Add-ons", words: "airports gold" },
         { to: "/programs", title: "Programs", where: "Add-ons", words: "start launch open along with simulator external apps tools exe autostart" },

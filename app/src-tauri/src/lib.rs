@@ -495,6 +495,19 @@ async fn save_text_file(app: tauri::AppHandle, default_name: String, contents: S
     Ok(Some(path.display().to_string()))
 }
 
+/// The same for a picture: its bytes as they are, the name in the `x-name` header.
+#[tauri::command]
+async fn save_picture(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("Expected a picture.".into()) };
+    let name = request.headers().get("x-name").and_then(|v| v.to_str().ok()).unwrap_or("kronos-flight.png");
+    let Some(path) = app.dialog().file().set_file_name(name).add_filter("Picture", &["png"]).blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(Some(path.display().to_string()))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -586,8 +599,8 @@ pub fn run() {
                 tracker: tracker.clone(),
                 notify: Some(notify),
                 pa: Some(omroep::bridge(app.handle())),
-                claude: Some(claude::tools(app.handle(), own_controls.clone(), tracker.watch_status())),
-                controls: Some(own_controls),
+                claude: (!controls::LOCKED).then(|| claude::tools(app.handle(), own_controls.clone(), tracker.watch_status())),
+                controls: (!controls::LOCKED).then_some(own_controls),
             }));
 
             // Cabin announcements (Omroep): follows the tracker, reads joystick buttons.
@@ -610,6 +623,7 @@ pub fn run() {
             hold_recording,
             end_flight,
             save_text_file,
+            save_picture,
             fetch_simbrief,
             fshub,
             import_simbrief,

@@ -12,7 +12,7 @@ import { change } from "../lib/motion";
 import { setPref, useExtended } from "../lib/prefs";
 import { Segmented } from "../pages/settings/controls";
 import { FLIGHT, FlightPlate, FlightStrip } from "./FlightBar";
-import { SETTINGS, placeOf, usePlaces, type MenuItem } from "./places";
+import { SETTINGS, SOON, placeOf, usePlaces, type MenuItem } from "./places";
 
 type Result = { to: string; title: string; sub: string };
 
@@ -168,6 +168,12 @@ const Down = () => (
   </svg>
 );
 
+const Lock = () => (
+  <svg width="10" height="12" viewBox="0 0 10 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+    <path d="M2.7 5V3.4a2.3 2.3 0 0 1 4.6 0V5M1 5h8v6H1z" strokeLinejoin="round" />
+  </svg>
+);
+
 function WindowButtons() {
   if (!hasTracker) return null;
   const w = getCurrentWindow();
@@ -251,7 +257,7 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
   const bar = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const flight = status?.flight;
-  const words = [...places.map((p) => p.label), ...(flight ? [FLIGHT] : []), GEAR];
+  const words = [...places.filter((p) => !p.locked).map((p) => p.label), ...(flight ? [FLIGHT] : []), GEAR];
   const word = (of: string) => bar.current?.querySelector<HTMLElement>(`[data-menu="${of}"]`);
   // The flight has ended: so has its sheet.
   useEffect(() => {
@@ -327,12 +333,19 @@ export function TitleBar({ status }: { status: TrackerStatus | null }) {
         </Link>
         {session && (
           <nav className="bar-places" aria-label="Main">
-            {places.map((p) => (
-              <button key={p.label} {...opens(p.label)} aria-current={p === here ? "page" : undefined}>
-                {p.label}
-                <Down />
-              </button>
-            ))}
+            {places.map((p) =>
+              p.locked ? (
+                <button key={p.label} disabled title={SOON}>
+                  {p.label}
+                  <Lock />
+                </button>
+              ) : (
+                <button key={p.label} {...opens(p.label)} aria-current={p === here ? "page" : undefined}>
+                  {p.label}
+                  <Down />
+                </button>
+              ),
+            )}
           </nav>
         )}
       </div>

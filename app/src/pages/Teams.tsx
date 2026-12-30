@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { FlightCard } from "../components/FlightCard";
+import { FlightFeed, worthShowing } from "../components/FlightFeed";
 import { Leaderboard } from "../components/Leaderboard";
 import { Loading } from "../components/Loading";
 import { Button, Empty, Spinner, inputClass } from "../components/ui";
@@ -106,7 +106,8 @@ export function TeamDetail() {
   const [tab, setTab] = useState<"board" | "flights" | "members">("board");
   const [copied, setCopied] = useState(false);
   const memberIds = useMemo(() => (data?.members ?? []).map((m) => m.user_id), [data]);
-  const { data: flights, isLoading: loadingFlights } = useFlightsOf(`team-${id}`, tab === "flights" ? memberIds : []);
+  const { data: all, isLoading: loadingFlights } = useFlightsOf(`team-${id}`, tab === "flights" ? memberIds : []);
+  const flights = useMemo(() => all?.filter((f) => worthShowing(f)), [all]);
   const { data: airports } = useAirports((flights ?? []).flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
   const routes = useMemo(
     () => (flights ?? []).filter((f) => f.departure_icao && f.arrival_icao).map((f) => ({ from: f.departure_icao!, to: f.arrival_icao!, flightId: f.id })),
@@ -179,11 +180,7 @@ export function TeamDetail() {
             loadingFlights ? (
               <Spinner />
             ) : flights?.length ? (
-              <div className="space-y-2">
-                {flights.map((f) => (
-                  <FlightCard key={f.id} flight={f} airports={airports} showPilot />
-                ))}
-              </div>
+              <FlightFeed flights={flights} />
             ) : (
               <Empty title="No flights yet">Flights of every team member show up here, private ones included.</Empty>
             )

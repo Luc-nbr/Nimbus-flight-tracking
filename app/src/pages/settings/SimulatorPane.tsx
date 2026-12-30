@@ -2,6 +2,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { Button, Field, inputClass } from "../../components/ui";
 import { DOWNLOAD_URL } from "../../lib/supabase";
+import { setPref, usePrefs } from "../../lib/prefs";
 import { hasTracker, tracker, useTrackerStatus, type ScreenshotFolder, type TrackerSettings } from "../../lib/tracker";
 import { Group, Msg, Row, Segmented, StatusPill, Toggle, useTrackerSettings } from "./controls";
 
@@ -69,6 +70,7 @@ function ConnectionSettings() {
 }
 
 function FlightStart() {
+  const { askMissingAddons } = usePrefs();
   const [s, save] = useTrackerSettings();
   if (!s) return null;
   return (
@@ -82,6 +84,11 @@ function FlightStart() {
             <Toggle checked={s.startOnConnect === true} onChange={(v) => void save({ startOnConnect: v })} label="Start as soon as the simulator is connected" />
           </Row>
         )}
+      </Group>
+      <Group title="Add-ons for a flight" description="Kronos Flight switches on the aircraft and sceneries of your flight by itself, and off again when the simulator closes.">
+        <Row label="Ask when an add-on is missing" hint="Before a start, when you do not have the aircraft or a scenery of your flight plan. Off: Kronos Flight goes on without it and tells you.">
+          <Toggle checked={askMissingAddons} onChange={(v) => setPref("askMissingAddons", v)} label="Ask when an add-on is missing" />
+        </Row>
       </Group>
       <Group title="During and after a flight" description="What happens when the flight is over or the simulator goes away.">
         <Row label="End flights automatically at the gate" hint="Once you are parked after landing, with the parking brake set or the engines off. Off: you end it yourself.">

@@ -38,12 +38,10 @@ let opened: string | null = null;
 export const FlightCard = memo(function FlightCard({
   flight: f,
   airports,
-  showPilot = false,
   onHover,
 }: {
   flight: FlightWithPilot;
   airports?: Map<string, Airport>;
-  showPilot?: boolean;
   onHover?: (flight: FlightWithPilot | null) => void;
 }) {
   usePrefs(); // units and time zone
@@ -66,8 +64,7 @@ export const FlightCard = memo(function FlightCard({
           live: false,
         })
       : null;
-  const pilot = showPilot ? f.pilot?.display_name || f.pilot?.username : null;
-  const about = [pilot, day(f.started_at), f.flight_number || f.callsign, [f.aircraft_icao, f.registration].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const about = [day(f.started_at), f.flight_number || f.callsign, [f.aircraft_icao, f.registration].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   return (
     <Link
       to={`/flights/${f.id}`}

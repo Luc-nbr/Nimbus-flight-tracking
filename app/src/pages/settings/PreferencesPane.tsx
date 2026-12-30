@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { setPref, setPrefs, usePrefs } from "../../lib/prefs";
-import { hasTracker } from "../../lib/tracker";
 import { useAppSettings, type AppSettings } from "../../lib/appShell";
 import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs, fmtWeight } from "../../lib/units";
-import { Group, Row, Segmented, Toggle, useTrackerSettings } from "./controls";
+import { Group, Row, Segmented, Toggle } from "./controls";
 
 function useNow() {
   const [now, setNow] = useState(() => Date.now());
@@ -34,7 +33,6 @@ function WindowGroup() {
 
 export function PreferencesPane() {
   const p = usePrefs();
-  const [tracker, saveTracker] = useTrackerSettings();
   const now = useNow();
   const aviation = p.altitude === "ft" && p.distance === "nm" && p.speed === "kt" && p.vspeed === "fpm";
 
@@ -98,12 +96,6 @@ export function PreferencesPane() {
             />
             <span className="tabular w-10 text-right text-[12px] text-muted">{Math.round((p.pathWallOpacity ?? 0.5) * 100)}%</span>
           </div>
-        </Row>
-      </Group>
-
-      <Group title="Privacy">
-        <Row label="New flights are public" hint={hasTracker ? "Each flight can still be made private afterwards on its page." : "Set in the desktop app, which records your flights."}>
-          <Toggle checked={tracker?.publicFlights ?? true} disabled={!tracker} onChange={(v) => void saveTracker({ publicFlights: v })} label="New flights are public" />
         </Row>
       </Group>
 

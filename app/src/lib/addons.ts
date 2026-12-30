@@ -106,6 +106,8 @@ export interface HangarAircraft {
   maker: string;
   /** Who builds the real one, where the add-on says so. */
   builder: string;
+  /** Its type as flight plans have it, "B738", where the add-on says so. */
+  icao: string;
   model: string;
   variation: string;
   family: string;
@@ -234,6 +236,16 @@ export interface Preparing {
   /** Add-ons that could not be switched on. */
   without?: { name: string; reason: string }[];
   error?: string;
+  about?: FlightAddons;
+}
+
+/** What a flight does with the add-ons, to show the pilot. */
+export interface FlightAddons {
+  /** Goes on for this flight, and what was on already. */
+  on: { label: string; name: string }[];
+  already: { label: string; name: string }[];
+  /** What the pilot does not have, and what is used in its place. */
+  gaps: { title: string; text: string }[];
 }
 
 // Kept here, not in the page: it goes on while the pilot looks at something else.
@@ -252,16 +264,16 @@ export const clearPreparing = () => setPreparing(null);
 export const cancelPreparing = () => invoke<void>("flight_start_cancel");
 
 /** `record`: the flight goes into the logbook. Otherwise Kronos Flight only gets it ready. */
-export async function prepareFlight({ conditions: { weather, at }, ...rest }: FlightRequest, record = true) {
+export async function prepareFlight({ conditions: { weather, at }, ...rest }: FlightRequest, record = true, about?: FlightAddons) {
   const { airport } = rest;
   const [year, month, day] = (at?.date ?? "").split("-").map(Number);
   const flight = { ...rest, conditions: { weather, when: at ? { year, month, day, hours: Math.floor(at.minutes / 60), minutes: at.minutes % 60 } : null } };
   const since = Date.now();
-  setPreparing({ step: "addons", airport, since });
+  setPreparing({ step: "addons", airport, since, about });
   let stop: (() => void) | undefined;
   try {
     await tracker.holdRecording(!record);
-    stop = await listen<StartStep>("msfs-start", (e) => setPreparing({ step: e.payload, airport, since }));
+    stop = await listen<StartStep>("msfs-start", (e) => setPreparing({ step: e.payload, airport, since, about }));
     const ready = await invoke<Pick<Preparing, "place" | "missing" | "without"> | null>("flight_start", { flight });
     setPreparing(ready ? { step: "ready", airport, since, ...ready } : null);
     // Only now: in the menu of the simulator there is no flight to record yet. It may have started by itself.

@@ -172,6 +172,9 @@ impl Addons {
         let state = self.switch(scenery, |now, community, _| {
             let on: Vec<String> = now.addons.iter().filter(|x| x.library && needs.contains(&x.path) && !x.on_in.iter().any(|c| c == community)).map(|x| x.path.clone()).collect();
             count = on.len();
+            for path in &on {
+                log::info!("Switching on for the flight: {path}");
+            }
             // Before they are on: then a crash cannot leave them on for good.
             // Not saved is no reason to stop a flight for.
             let _ = self.change(|x| {

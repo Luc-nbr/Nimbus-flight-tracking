@@ -12,6 +12,12 @@ grant select on ids to authenticated, anon;
 insert into flights (user_id, sim, status, departure_icao, is_public)
 select luc, 'replay', 'completed', 'TEST', false from ids;
 
+-- A public flight of luc, who has not said yet whether he shares his flights.
+update profiles set is_public = true, share_flights = null where id = (select luc from ids);
+delete from team_members where user_id = (select luc from ids);
+insert into flights (user_id, sim, status, departure_icao, is_public)
+select luc, 'replay', 'completed', 'SHAR', true from ids;
+
 -- As maverick
 set local role authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', (select mav from ids), 'role', 'authenticated')::text, true);
@@ -95,6 +101,23 @@ begin
   assert (select count(*) from flights where departure_icao = 'TEST') = 0, 'anon sees a private flight';
   assert (select count(*) from flights where is_public) >= 0, 'anon cannot read public flights';
   assert (select count(*) from airports) > 0 or true, 'anon cannot read airports';
+end $$;
+
+-- Shared only after a yes, and never the private ones.
+reset role;
+do $$
+declare answer boolean; n int;
+begin
+  foreach answer in array array[null, false, true]::boolean[] loop
+    update public.profiles set share_flights = answer where id = (select luc from ids);
+    perform set_config('request.jwt.claims', json_build_object('sub', (select mav from ids), 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    select count(*) into n from public.flights where departure_icao = 'SHAR';
+    assert n = (coalesce(answer, false))::int, 'a flight is seen against the choice of its pilot';
+    select count(*) into n from public.flights where departure_icao = 'TEST';
+    assert n = 0, 'a private flight is seen of a pilot who shares';
+    reset role;
+  end loop;
 end $$;
 
 reset role;

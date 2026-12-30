@@ -1,5 +1,6 @@
 // The pilot's aircraft, arranged: maker, aircraft, type, livery and version.
 import { useEffect, useState } from "react";
+import { AIRLINES } from "./airlines";
 import { flightImage, flightNeeds, isOn, liveryFits, planes, switchAddons, type Addon, type AddonsState, type FlightChoices, type HangarAircraft } from "../../lib/addons";
 
 /** One product: the pilot's own folder for it ("Fenix A320 Family"). */
@@ -195,11 +196,13 @@ function simulatorName(title: string): { product: string; type: string; fitted: 
 /**
  * The aircraft that come with MSFS or from its Marketplace. Their files are
  * closed, so this is what the simulator told about them: no pictures, and its
- * liveries cannot be asked for. Those only for traffic are not for flying.
+ * liveries cannot be asked for. Those only for traffic, its own and those of
+ * FSLTL and the like, are not for flying.
  */
+const TRAFFIC = /passive|^(FSLTL|FAIB|AIG(AIM)?)[ _-]/i;
 export function simulatorFleets(c: FlightChoices, own: Fleet[]): Fleet[] {
   const products = new Map<string, Map<string, { title: string; fitted: string }[]>>();
-  for (const { title } of planes(c).filter((p) => !p.own && !/passive/i.test(p.title))) {
+  for (const { title } of planes(c).filter((p) => !p.own && !TRAFFIC.test(p.title))) {
     const { product, type, fitted } = simulatorName(title);
     const types = products.get(product) ?? new Map<string, { title: string; fitted: string }[]>();
     products.set(product, types.set(type, [...(types.get(type) ?? []), { title, fitted }]));
@@ -218,7 +221,7 @@ export function simulatorFleets(c: FlightChoices, own: Fleet[]): Fleet[] {
         const options = sorted.map(({ title, fitted }): Version => ({ aircraft: title, livery: "", tail: "", image: null, label: fitted || "Standard", addon: "" }));
         return {
           name: type,
-          planes: sorted.map(({ title }) => ({ title, maker: "", builder: "", model: type, variation: "", family: `msfs ${title}`, tags: [], tail: "", image: null, addon: "" })),
+          planes: sorted.map(({ title }) => ({ title, maker: "", builder: "", icao: "", model: type, variation: "", family: `msfs ${title}`, tags: [], tail: "", image: null, addon: "" })),
           paints: [{ key: "Standard", name: "Standard", detail: "", airline: false, options }],
         };
       }),
@@ -313,6 +316,60 @@ export function typeFor(icao: string, fleet: Fleet[]): { fleet: Fleet; type: Pla
   };
   // An add-on of the pilot goes before what MSFS has itself.
   return find(false) ?? find(true);
+}
+
+/** Without a neo of the pilot's own, the older one is the nearest. */
+const NEO: Record<string, string> = { A19N: "A319", A20N: "A320", A21N: "A321", A339: "A330" };
+
+/**
+ * The aircraft of a flight plan, from the pilot's fleet: of its type, with its
+ * registration, else in the colours of its airline, else as it was chosen the
+ * last time. `same` is false when it is only the nearest type there is;
+ * nothing when there is none.
+ */
+export function plannedFor(
+  plan: { aircraftIcao: string | null; registration: string | null; flightNumber: string | null; callsign: string | null },
+  fleet: Fleet[],
+  last: { aircraft: string; each: Record<string, [aircraft: string, livery: string]> },
+): { version: Version; same: boolean } | undefined {
+  const plain = (s: string) => s.replace(/[^\p{L}\d]/gu, "").toLowerCase();
+  const tail = plain(plan.registration ?? "");
+  const all = fleet.flatMap((f) => f.types.map((type) => ({ fleet: f, type })));
+  const versions = (types: typeof all) => types.flatMap((t) => t.type.paints.flatMap((paint) => paint.options.map((version) => ({ ...t, paint, version }))));
+  const icao = plan.aircraftIcao?.trim().toUpperCase() ?? "";
+
+  let types = icao ? all.filter((t) => t.type.planes.some((p) => p.icao === icao)) : [];
+  let same = true;
+  if (!types.length && icao) {
+    // Not every add-on says its type: then its name tells.
+    const neo = NEO[icao];
+    const named = all.filter((t) => !neo || new RegExp(`${neo}.*neo|${icao}|${neo}-9|${neo} ?X?LR`, "i").test(`${t.fleet.name} ${t.type.name} ${t.type.planes[0]?.title}`)).map((t) => ({ ...t.fleet, types: [t.type] }));
+    let found = typeFor(icao, named);
+    if (!found && neo) [found, same] = [typeFor(neo, fleet), false];
+    // The other products with this type as well: the airline may be on one of those.
+    if (found) types = all.filter((t) => t.type.name === found.type.name && Boolean(t.fleet.builtIn) === Boolean(found.fleet.builtIn));
+  }
+  if (!types.length) {
+    const version = tail ? versions(all).find((v) => plain(v.version.tail) === tail)?.version : undefined;
+    return version && { version, same: true };
+  }
+  const code = /^[A-Z]{3}(?=\d)/.exec(plan.flightNumber ?? "")?.[0] ?? /^[A-Z]{3}(?=\d)/.exec(plan.callsign ?? "")?.[0] ?? "";
+  const names = AIRLINES[code] ?? [];
+  const score = ({ fleet: f, type, paint, version: v }: ReturnType<typeof versions>[number]) => {
+    const airline = code && (names.some((n) => plain(paint.name).startsWith(n)) || v.livery.toUpperCase().split(/[^A-Z\d]+/).includes(code));
+    const [a, l] = last.each[f.name] ?? [];
+    return (
+      (tail && plain(v.tail) === tail ? 100 : 0) +
+      // Rather no airline than another one.
+      (airline ? 40 : paint.airline ? 0 : 2) +
+      (v.aircraft === a && v.livery === l ? 8 : 0) +
+      (type.planes.some((p) => p.title === last.aircraft) ? 4 : 0) -
+      (SPECIAL.test(type.name) || /bbj|vip|freighter/i.test(v.label) ? 2 : 0) -
+      (/no cabin|no winglets|basic/i.test(v.label) ? 1 : 0)
+    );
+  };
+  const best = versions(types).reduce<{ version: Version; score: number } | null>((b, v) => (b && b.score >= score(v) ? b : { version: v.version, score: score(v) }), null);
+  return best ? { version: best.version, same } : undefined;
 }
 
 /** What the types of an aircraft are called next to each other: without the words they all begin with. */

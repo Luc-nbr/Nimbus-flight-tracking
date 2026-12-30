@@ -34,6 +34,8 @@ export interface Prefs {
   pathWallOpacity: number;
   /** Airports with a scenery on this PC in gold on the map (desktop app). */
   goldAirports: boolean;
+  /** Before a start: ask when an add-on for the flight is not on this PC. */
+  askMissingAddons: boolean;
   /** The website that "Find scenery" opens; "{icao}" stands for the airport's code. */
   scenerySite: string;
 }
@@ -55,6 +57,7 @@ export const DEFAULT_PREFS: Prefs = {
   autoUpdate: false,
   pathWallOpacity: 0.5,
   goldAirports: true,
+  askMissingAddons: true,
   scenerySite: "https://flightsim.to/search?q={icao}",
 };
 

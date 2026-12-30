@@ -7,6 +7,7 @@ import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { FlightStatusBar } from "../components/FlightStatusBar";
 import { COMPANION_URL } from "../lib/supabase";
 import { scheduleStatus, toMs } from "../lib/schedule";
+import { useSharing } from "../lib/sharing";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { AirlineMark, airlineCode, cityOf, countryOf, shortCode } from "../components/FlightBits";
@@ -199,6 +200,7 @@ function OwnerTools({ flight }: { flight: FlightWithPilot }) {
   const navigate = useNavigate();
   const [notes, setNotes] = useState(flight.notes ?? "");
   const [saving, setSaving] = useState(false);
+  const { shares } = useSharing();
   const save = async (patch: Partial<FlightWithPilot>) => {
     setSaving(true);
     await supabase.from("flights").update(patch).eq("id", flight.id);
@@ -221,9 +223,11 @@ function OwnerTools({ flight }: { flight: FlightWithPilot }) {
         <Button variant="secondary" disabled={saving || notes === (flight.notes ?? "")} onClick={() => void save({ notes: notes || null })}>
           Save notes
         </Button>
-        <Button variant="secondary" disabled={saving} onClick={() => void save({ is_public: !flight.is_public })}>
-          {flight.is_public ? "Make private" : "Make public"}
-        </Button>
+        {shares && (
+          <Button variant="secondary" disabled={saving} onClick={() => void save({ is_public: !flight.is_public })}>
+            {flight.is_public ? "Make private" : "Make public"}
+          </Button>
+        )}
         <Button variant="danger" onClick={() => void remove()}>
           Delete
         </Button>
@@ -247,6 +251,7 @@ export function FlightDetail() {
   const [tabPick, setTabPick] = useState<FlightTab>("overview");
   const extended = useExtended();
   const navigate = useNavigate();
+  const { shares } = useSharing();
   const { data: media = [] } = useFlightMedia(id);
   // A photo opened from the map shows on the Photos tab; another flight starts on Overview.
   useEffect(() => {
@@ -311,8 +316,8 @@ export function FlightDetail() {
     ]
       .filter(Boolean)
       .join(", ");
-    // Public flights get a link to the web companion.
-    const shared = f.is_public ? `${text}\n${COMPANION_URL}#/flights/${f.id}` : text;
+    // Flights others can open get a link to the web companion.
+    const shared = f.is_public && (!mine || shares) ? `${text}\n${COMPANION_URL}#/flights/${f.id}` : text;
     try {
       await navigator.clipboard.writeText(shared);
       setCopied(true);

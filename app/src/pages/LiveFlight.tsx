@@ -20,6 +20,7 @@ import { getPrefs, setPref } from "../lib/prefs";
 import { useAirports, useEvents, useFlight, usePilotFlights } from "../lib/queries";
 import { legStates, useRoster } from "../lib/roster";
 import { SCHEDULE_COLOR, flightTimes, formatDiff, formatRemaining } from "../lib/schedule";
+import { useSharing } from "../lib/sharing";
 import { COMPANION_URL, DOWNLOAD_URL } from "../lib/supabase";
 import type { CurrentFlight, TrackerStatus } from "../lib/tracker";
 import type { FlightEvent } from "../lib/types";
@@ -235,6 +236,7 @@ export function LiveFlight({ status }: { status: TrackerStatus }) {
   const { data: airports, isFetched } = useAirports([f.departure, dest]);
   const { data: events = [], refetch } = useEvents(f.id, true);
   const { data: row } = useFlight(f.id);
+  const { shares } = useSharing();
   // A new phase: its event is there a moment later.
   useEffect(() => {
     const t = setTimeout(() => void refetch(), 2500);
@@ -266,6 +268,7 @@ export function LiveFlight({ status }: { status: TrackerStatus }) {
   const shareIt = async () => {
     const url = `${COMPANION_URL}#/flights/${f.id}`;
     const title = `${number}, ${from} to ${to}`;
+    if (!shares) return void showText("You keep your flights private", url, "Only you can open this link. To share it, choose to share your flights in Settings, under Account.");
     if (row && !row.is_public) return void showText("This flight is private", url, "Only you can open this link. Make the flight public under All details, Notes to share it.");
     try {
       if (navigator.share && matchMedia("(pointer: coarse)").matches) return await navigator.share({ title, url });

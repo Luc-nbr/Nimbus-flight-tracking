@@ -1,12 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { FlightCard } from "../components/FlightCard";
+import { FlightFeed, LIVE_MS, worthShowing } from "../components/FlightFeed";
+import { ShareChoice } from "../components/ShareChoice";
 import { Empty, LandingRate, Spinner, inputClass } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { useAddressed } from "../lib/useAddressed";
 import { pilotName } from "../lib/format";
-import { LIST_COLUMNS, PILOT, useAirports, useFollowing } from "../lib/queries";
+import { LIST_COLUMNS, PILOT, useFollowing } from "../lib/queries";
 import { supabase } from "../lib/supabase";
 import type { FlightWithPilot, Profile } from "../lib/types";
 import { Leaderboard } from "../components/Leaderboard";
@@ -25,23 +26,47 @@ const TABS: [string, Tab[]][] = [
   ["Find a pilot", ["pilots"]],
 ];
 
-function useFlightList(tab: Tab, following: string[] | undefined, me: string | undefined) {
+/** The flights of the pilots you know (yours are in your logbook) or of everyone: who flies now, and what they finished. */
+function useFeed(tab: Tab, following: string[] | undefined) {
   return useQuery({
     queryKey: ["community", tab, following?.join(",")],
-    // "following" here holds the pilots you follow plus your friends.
-    enabled: tab !== "pilots" && tab !== "friends" && (tab !== "feed" || Boolean(following)),
+    enabled: tab === "recent" || (tab === "feed" && Boolean(following)),
+    refetchInterval: 60_000,
     queryFn: async () => {
-      let q = supabase.from("flights").select(`${LIST_COLUMNS}, ${PILOT}`).limit(40);
-      if (tab === "feed") q = q.in("user_id", [...(following ?? []), me!]).order("started_at", { ascending: false });
-      if (tab === "recent") q = q.eq("status", "completed").order("ended_at", { ascending: false });
-      if (tab === "landings")
-        q = q
+      if (tab === "feed" && !following!.length) return [];
+      const list = () => {
+        const q = supabase.from("flights").select(`${LIST_COLUMNS}, ${PILOT}`);
+        return tab === "feed" ? q.in("user_id", following!) : q;
+      };
+      const [live, done] = await Promise.all([
+        list().eq("status", "active").gte("last_update_at", new Date(Date.now() - LIVE_MS).toISOString()).order("started_at", { ascending: false }).limit(20),
+        list()
           .eq("status", "completed")
-          .gte("ended_at", new Date(Date.now() - 30 * 86_400_000).toISOString())
-          .lte("landing_rate_fpm", -20)
-          .order("landing_rate_fpm", { ascending: false })
-          .limit(20);
-      const { data, error } = await q;
+          .not("departure_icao", "is", null)
+          .not("arrival_icao", "is", null)
+          .gte("distance_nm", 10)
+          .order("ended_at", { ascending: false, nullsFirst: false })
+          .limit(60),
+      ]);
+      if (live.error ?? done.error) throw live.error ?? done.error;
+      return ([...live.data!, ...done.data!] as unknown as FlightWithPilot[]).filter((f) => worthShowing(f));
+    },
+  });
+}
+
+function useLandings(on: boolean) {
+  return useQuery({
+    queryKey: ["community", "landings"],
+    enabled: on,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("flights")
+        .select(`${LIST_COLUMNS}, ${PILOT}`)
+        .eq("status", "completed")
+        .gte("ended_at", new Date(Date.now() - 30 * 86_400_000).toISOString())
+        .lte("landing_rate_fpm", -20)
+        .order("landing_rate_fpm", { ascending: false })
+        .limit(20);
       if (error) throw error;
       return data as unknown as FlightWithPilot[];
     },
@@ -176,8 +201,9 @@ export function Community() {
     const friends = (friendships ?? []).filter((f) => f.status === "accepted").map((f) => (f.requester_id === me ? f.addressee_id : f.requester_id));
     return [...new Set([...followed, ...friends])];
   }, [followed, friendships, me]);
-  const { data: flights, isLoading } = useFlightList(tab, following, me);
-  const { data: airports } = useAirports((flights ?? []).flatMap((f) => [f.departure_icao, f.arrival_icao ?? f.planned_arrival_icao]));
+  const feed = useFeed(tab, following);
+  const landings = useLandings(tab === "landings");
+  const { data: flights, isPending, isError } = tab === "landings" ? landings : feed;
 
   return (
     <>
@@ -193,6 +219,9 @@ export function Community() {
           </div>
           {(tab === "feed" || tab === "recent") && <Segmented label="Whose flights" value={tab} onChange={setTab} options={[["feed", "Pilots I know"], ["recent", "Everyone"]]} />}
         </div>
+        <div className="max-w-[760px]">
+          <ShareChoice />
+        </div>
         {tab === "friends" && me ? (
           <div className="max-w-[760px] pt-3">
             <Friends me={me} />
@@ -201,12 +230,16 @@ export function Community() {
           <div className="max-w-[760px]">
             <PilotSearch />
           </div>
-        ) : isLoading ? (
+        ) : isPending ? (
           <Spinner />
+        ) : isError && !flights ? (
+          <Empty title="The flights could not be loaded">Check your internet connection. Kronos Flight tries again by itself.</Empty>
         ) : !flights?.length ? (
-          <Empty title={tab === "feed" ? "Your feed is empty" : "Nothing here yet"}>
-            {tab === "feed" && "Add friends or follow pilots from their profile to see their flights here."}
-          </Empty>
+          <div className="max-w-[760px]">
+            <Empty title={tab === "feed" ? "No flights of pilots you know yet" : "Nothing here yet"}>
+              {tab === "feed" && "Add friends or follow pilots from their profile. You see the flights they share here."}
+            </Empty>
+          </div>
         ) : tab === "landings" ? (
           <ol className="page-columns">
             {flights.map((f, i) => (
@@ -225,11 +258,7 @@ export function Community() {
             ))}
           </ol>
         ) : (
-          <div className="page-columns">
-            {flights.map((f) => (
-              <FlightCard key={f.id} flight={f} airports={airports} showPilot />
-            ))}
-          </div>
+          <FlightFeed key={tab} flights={flights} />
         )}
       </Page>
     </>

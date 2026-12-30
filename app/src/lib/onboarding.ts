@@ -8,8 +8,8 @@ import { hasTracker } from "./tracker";
  */
 const KEY = "kronos.onboarded";
 /** The steps that came later, and since which version. */
-const SINCE: Record<string, number> = { scenery: 2, motion: 3, view: 4, import: 5, addons: 6 };
-const VERSION = 6;
+const SINCE: Record<string, number> = { scenery: 2, motion: 3, view: 4, import: 5, addons: 6, sharing: 7 };
+const VERSION = 7;
 
 /** Closed, every step, or only what is new since the pilot did the wizard. */
 export type WelcomeMode = "closed" | "full" | "new";
@@ -37,9 +37,10 @@ export function openWelcome() {
   emit();
 }
 
-export function finishWelcome() {
+/** Closes the wizard; with `remember` off it looks again at the next start. */
+export function finishWelcome(remember = true) {
   try {
-    localStorage.setItem(KEY, String(VERSION));
+    if (remember) localStorage.setItem(KEY, String(VERSION));
   } catch {
     /* keep it closed for this session */
   }

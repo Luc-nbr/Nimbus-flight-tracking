@@ -1151,10 +1151,6 @@ button.fly-box:hover {
   background: #e3e7ee;
   color: #4d5462;
 }
-/* The simple view has no box for the add-ons. */
-.fly-strip.is-choice:not(:has(> :nth-child(7))) {
-  grid-template-columns: 1.3fr 1.3fr 1.1fr 0.9fr 1fr 220px;
-}
 .fly-strip.is-steps {
   grid-template-columns: repeat(4, 1fr) 250px;
 }
@@ -1167,6 +1163,99 @@ button.fly-box:hover {
 }
 .fly-quiet:hover {
   background: #eef1f6;
+}
+
+/* What goes on for the flight, and what is not there. */
+.fly-list h3 {
+  margin-top: 18px;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.75;
+}
+.fly-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 5px 0;
+  font-size: 14px;
+}
+.fly-list li > span {
+  flex: none;
+  opacity: 0.75;
+}
+.fly-list b {
+  font-weight: 600;
+}
+.fly-list li > b {
+  text-align: right;
+}
+.fly-list p {
+  margin-top: 6px !important;
+  font-size: 14px !important;
+}
+.fly-ask {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(12 18 30 / 0.55);
+  animation: fade-in 160ms ease both;
+}
+.fly-ask > div {
+  width: 100%;
+  max-width: 520px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 28px 30px 24px;
+  border-radius: 14px;
+  background: #fff;
+  color: #161616;
+  animation: pop-in 180ms var(--ease-out) both;
+}
+.fly-ask h2 {
+  color: inherit;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.fly-ask label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  margin-top: 22px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.fly-ask input {
+  width: 18px;
+  height: 18px;
+  accent-color: #161616;
+}
+.fly-ask-go {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+.fly-ask-go button {
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 24px;
+  background: #eef1f6;
+  font-size: 15px;
+  font-weight: 600;
+}
+.fly-ask-go button:last-child {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.fly-ask :focus-visible {
+  outline-color: #161616;
 }
 
 /* The add-ons of this flight, lifted out of the strip. */
@@ -1218,9 +1307,6 @@ button.fly-box:hover {
   }
   .fly-strip {
     grid-template-columns: 1.15fr 1.15fr 1fr 0.9fr 1fr 0.9fr 160px;
-  }
-  .fly-strip.is-choice:not(:has(> :nth-child(7))) {
-    grid-template-columns: 1.15fr 1.15fr 1fr 0.9fr 1fr 160px;
   }
   .fly-strip.is-steps {
     grid-template-columns: repeat(4, 1fr) 190px;

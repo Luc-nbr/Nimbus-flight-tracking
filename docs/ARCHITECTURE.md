@@ -198,6 +198,7 @@ Belangrijke `lib/`-modules:
   - `hasTracker = isTauri()`;
   - het object `tracker.*` met alle `invoke`-wrappers (veilige no-ops in de browser);
   - de hooks `useTrackerStatus()` en `useTrackerLog()`, die luisteren naar `tracker://status` en `tracker://log`.
+- **`addons.ts`, `scenery.ts`:** add-ons en sceneries, en het klaarzetten van een vlucht (`prepareFlight`). Het toestel bij een vluchtplan kiest `plannedFor()` in `components/fly/fleet.ts`: type, dan registratie, dan maatschappij (`airlines.ts`), dan de laatste keuze.
 - **`printer.ts`, `appShell.ts`, `oauth.ts`, `screenshots.ts`, `updater.ts`:** wrappers voor de overige commands en plugins.
 - **`supabase.ts`:** één client, waarvoor de app `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` en `VITE_WEB_URL` nodig heeft. Die staan in `app/.env`; zie `.env.example`. De anon key is publiek, RLS beschermt de data.
 - **`auth.tsx`, `queries.ts`, `social.ts`, `roster.ts`:** sessie, queries en mutaties.
@@ -226,7 +227,8 @@ Belangrijke `lib/`-modules:
   - routes, vrienden en teams;
   - banner, T/C en T/D;
   - account verwijderen;
-  - netwerk-ID's en OAuth-profielen.
+  - netwerk-ID's en OAuth-profielen;
+  - vluchten delen: `profiles.share_flights` (ja, nee, of leeg = nog niet gekozen en dus niet gedeeld).
 - Alle tabellen hebben RLS; `tests/rls_test.sql` test dat.
 - **Edge function** `airport-board`: aankomst- en vertrekborden.
 - **Lokaal:** `npm run db:start` en `db:reset`. Het projectkenmerk staat in `docs/HANDOFF.md`.

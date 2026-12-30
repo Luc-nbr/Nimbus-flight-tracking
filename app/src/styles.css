@@ -394,6 +394,40 @@ textarea,
   opacity: 0.7;
 }
 
+/* The flights of several pilots, day by day (FlightFeed). */
+.feed {
+  max-width: 760px;
+}
+.feed section {
+  margin-top: 28px;
+}
+.feed h2 {
+  margin-bottom: 6px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+.feed-line {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-inline: -16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  transition: background-color 160ms var(--ease-out);
+}
+.feed-line:hover {
+  background: var(--muted);
+}
+.feed-more {
+  margin-top: 20px;
+  height: 44px;
+  padding-inline: 22px;
+  border-radius: 22px;
+  background: var(--muted);
+  font-size: 14px;
+}
+
 /* The flight from the side. */
 .flight-profile {
   position: relative;

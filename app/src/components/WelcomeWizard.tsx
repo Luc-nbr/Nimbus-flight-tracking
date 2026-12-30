@@ -5,6 +5,7 @@ import { finishWelcome, isNewStep, useWelcome } from "../lib/onboarding";
 import { useWhatsNew } from "../lib/whatsNew";
 import { setPref, setPrefs, usePrefs, type Prefs } from "../lib/prefs";
 import { useScenery } from "../lib/scenery";
+import { useSharing } from "../lib/sharing";
 import { hasTracker, tracker, useTrackerStatus, type FlightPlan, type ScreenshotFolder, type TrackerSettings } from "../lib/tracker";
 import { fmtAlt, fmtClock, fmtDist, fmtSpeed, fmtVs, fmtWeight } from "../lib/units";
 import { Segmented, StatusPill, Toggle, useTrackerSettings } from "../pages/settings/controls";
@@ -16,7 +17,7 @@ import { Logo } from "./Logo";
 import { ScenerySite, ScenerySummary } from "./Scenery";
 import { Button, inputClass } from "./ui";
 
-type StepId = "welcome" | "view" | "sim" | "addons" | "scenery" | "simbrief" | "import" | "screenshots" | "units" | "look" | "motion" | "done";
+type StepId = "welcome" | "view" | "sim" | "addons" | "scenery" | "simbrief" | "import" | "screenshots" | "units" | "look" | "motion" | "sharing" | "done";
 
 const ALL: { id: StepId; title: string }[] = [
   { id: "welcome", title: "Welcome" },
@@ -28,6 +29,7 @@ const ALL: { id: StepId; title: string }[] = [
   { id: "units", title: "Units and time" },
   { id: "look", title: "Appearance" },
   { id: "motion", title: "Animations" },
+  { id: "sharing", title: "Sharing" },
   { id: "done", title: "Ready" },
 ];
 
@@ -41,7 +43,9 @@ export function WelcomeWizard() {
   const open = mode !== "closed";
   // After an update to a big release: first what is new, then the questions about it.
   const announcing = useWhatsNew();
-  const steps = mode === "new" ? ALL.filter((s) => isNewStep(s.id)) : ALL;
+  const sharing = useSharing();
+  // Sharing is a choice of the account: not again on another device.
+  const steps = ALL.filter((s) => (mode !== "new" || isNewStep(s.id)) && (s.id !== "sharing" || (sharing.known && (mode !== "new" || sharing.answer === null))));
   const { profile } = useAuth();
   const [i, setI] = useState(0);
   const [dir, setDir] = useState<"next" | "back">("next");
@@ -53,8 +57,13 @@ export function WelcomeWizard() {
   useEffect(() => {
     if (open) setI(0);
   }, [open]);
+  // Nothing new to ask after all: already answered elsewhere, or a server that cannot keep the answer yet.
+  const nothing = mode === "new" && Boolean(profile) && !steps.length;
+  useEffect(() => {
+    if (nothing) finishWelcome(sharing.known);
+  }, [nothing, sharing.known]);
   // Wait for the pilot name dialog of a new account first.
-  if (!open || announcing || !profile || profile.needs_setup) return null;
+  if (!open || announcing || !profile || profile.needs_setup || !steps.length) return null;
 
   const step = steps[Math.min(i, steps.length - 1)];
   const last = i >= steps.length - 1;
@@ -87,7 +96,7 @@ export function WelcomeWizard() {
             ))}
           </ol>
           {!last && (
-            <button onClick={finishWelcome} className="press shrink-0 rounded-sm px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
+            <button onClick={() => finishWelcome()} className="press shrink-0 rounded-sm px-2.5 py-1 text-[12px] text-muted hover:bg-panel-3 hover:text-text">
               Skip setup
             </button>
           )}
@@ -105,12 +114,13 @@ export function WelcomeWizard() {
           {step.id === "units" && <UnitsStep />}
           {step.id === "look" && <LookStep />}
           {step.id === "motion" && <MotionStep />}
+          {step.id === "sharing" && <SharingStep setBeforeNext={setBeforeNext} />}
           {step.id === "done" && <Done />}
         </div>
 
         <footer className="flex items-center gap-2 border-t border-hair px-6 py-4">
           <span className="text-[12px] text-muted">
-            {steps.length === 1 ? `Later in Settings, under ${{ addons: "Simulator", scenery: "Simulator", import: "App and data" }[step.id as string] ?? "Display"}` : `${i + 1} of ${steps.length}, ${step.title}`}
+            {steps.length === 1 ? `Later in Settings, under ${{ addons: "Simulator", scenery: "Simulator", import: "App and data", sharing: "Account" }[step.id as string] ?? "Display"}` : `${i + 1} of ${steps.length}, ${step.title}`}
           </span>
           <div className="ml-auto flex gap-2">
             {i > 0 && (!last || mode === "new") && (
@@ -497,8 +507,47 @@ function MotionStep() {
   );
 }
 
+function SharingStep({ setBeforeNext }: { setBeforeNext: (f: (() => Promise<boolean>) | null) => void }) {
+  const { answer, choose } = useSharing();
+  const [pick, setPick] = useState(answer);
+  const [msg, setMsg] = useState<string | null>(null);
+  const failed = useRef(false);
+  useEffect(() => {
+    setBeforeNext(async () => {
+      if (pick === null) return setMsg("Choose one of the two."), false;
+      // Could not be saved a moment ago: go on, the community asks again.
+      if (pick === answer || failed.current) return true;
+      const error = await choose(pick);
+      if (!error) return true;
+      failed.current = true;
+      setMsg("Your choice could not be saved. Go on for now; your flights stay as they were, and the community asks you again.");
+      return false;
+    });
+  }, [pick, answer]);
+  const take = (share: boolean) => {
+    failed.current = false;
+    setMsg(null);
+    setPick(share);
+  };
+  return (
+    <>
+      <Heading title="Share your flights with other pilots?">It is up to you. Nobody else sees your flights until you say yes.</Heading>
+      <div className="space-y-2" role="radiogroup" aria-label="Share your flights">
+        <Choice selected={pick === true} onClick={() => take(true)} title="Yes, share my flights" hint="Pilots see them in the community, live on the map and on your profile. You can keep any flight private." />
+        <Choice selected={pick === false} onClick={() => take(false)} title="No, keep them private" hint="Only you see them, and the members of teams you join." />
+      </div>
+      {msg && (
+        <p className="pop-enter mt-3 text-[13px] text-bad" role="alert">
+          {msg}
+        </p>
+      )}
+    </>
+  );
+}
+
 function Done() {
   const { profile } = useAuth();
+  const sharing = useSharing();
   const p = usePrefs();
   const [s] = useTrackerSettings();
   const { airports: { size: airports }, communityOnly, folders } = useScenery();
@@ -515,6 +564,7 @@ function Done() {
     ["View", p.view === "simple" ? "Simple" : "Extended"],
     ["Theme", { dark: "Dark", light: "Light", system: "Follows Windows" }[p.theme]],
     ["Animations", p.reduceMotion ? "Off" : "On"],
+    ...(sharing.known ? ([["Flights", sharing.answer ? "Shared with other pilots" : "Private"]] as [string, string][]) : []),
   ];
   return (
     <>

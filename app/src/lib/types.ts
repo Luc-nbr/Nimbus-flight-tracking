@@ -23,6 +23,8 @@ export interface Profile {
   ivao_vid?: string | null;
   /** New account from Google / Discord: the pilot still confirms their pilot name. */
   needs_setup?: boolean;
+  /** Other pilots see the flights; null: not answered yet, so they do not. */
+  share_flights?: boolean | null;
   is_public: boolean;
   created_at: string;
 }

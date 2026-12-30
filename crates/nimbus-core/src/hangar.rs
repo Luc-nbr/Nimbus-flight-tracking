@@ -18,6 +18,9 @@ pub struct Aircraft {
     pub maker: String,
     /// Who builds the real one, where the add-on says so.
     pub builder: String,
+    /// Its type as flight plans have it ("B738"), where the add-on says so.
+    #[serde(default)]
+    pub icao: String,
     /// "737-800 | PAX | BW".
     pub model: String,
     pub variation: String,
@@ -128,6 +131,8 @@ fn aircraft_in(text: &str, dir: &Path, folder: &str, family: &str, addon: &str) 
     let all = sections(text);
     let of_file = |section: &str, key: &str| all.iter().find(|(n, _)| n == section).map(|(_, k)| shown(k, key)).unwrap_or_default();
     let builder = of_file("general", "icao_manufacturer");
+    // "A359 ULR" is an A359.
+    let icao = of_file("general", "icao_type_designator").split_whitespace().next().unwrap_or_default().to_uppercase();
     let base = of_file("variation", "base_container").split(['/', '\\']).next_back().unwrap_or_default().to_lowercase();
     all.iter()
         .filter(|(name, keys)| name.starts_with("fltsim.") && selectable(keys))
@@ -136,7 +141,7 @@ fn aircraft_in(text: &str, dir: &Path, folder: &str, family: &str, addon: &str) 
             // MSFS 2024 keeps the pictures next to "config"; before that they were with the paint.
             let paint = k.get("texture").filter(|t| !t.is_empty()).map_or_else(|| "texture".to_string(), |t| format!("texture.{t}"));
             let image = dir.parent().and_then(|p| picture(&p.join("thumbnail"))).or_else(|| picture(&dir.join(paint)));
-            Some(Aircraft { tail: shown(k, "atc_id"), image, title, maker: shown(k, "ui_manufacturer"), builder: builder.clone(), model: shown(k, "ui_type"), variation: shown(k, "ui_variation"), family: family.into(), folder: folder_key(folder), base: base.clone(), tags: Vec::new(), addon: addon.into() })
+            Some(Aircraft { tail: shown(k, "atc_id"), image, title, maker: shown(k, "ui_manufacturer"), builder: builder.clone(), icao: icao.clone(), model: shown(k, "ui_type"), variation: shown(k, "ui_variation"), family: family.into(), folder: folder_key(folder), base: base.clone(), tags: Vec::new(), addon: addon.into() })
         })
         .collect()
 }
@@ -219,7 +224,8 @@ pub fn hangar(addons: &[Addon], cache: &mut Cache) -> Hangar {
     let mut kept = Cache::new();
     let mut out = Hangar::default();
     for a in addons.iter().filter(|a| a.kind != AddonKind::Scenery) {
-        let stamp = stamp(Path::new(&a.path));
+        // The number goes up when more is read from the same files.
+        let stamp = format!("2:{}", stamp(Path::new(&a.path)));
         let known = cache.remove(&a.path).filter(|(s, _)| *s == stamp).unwrap_or_else(|| (stamp, read(&a.path)));
         out.aircraft.extend(known.1.aircraft.iter().cloned());
         out.liveries.extend(known.1.liveries.iter().cloned());
@@ -308,7 +314,7 @@ mod tests {
             Addon { path: root.join(name).to_string_lossy().into_owned(), name: name.into(), title: String::new(), creator: String::new(), version: String::new(), kind: AddonKind::Aircraft, group: String::new(), on_in: vec![], library: true, no_layout: false }
         };
         let plane = addon("a319", &[
-            ("SimObjects/Airplanes/FNX/presets/fnx/319/config/aircraft.cfg", "[GENERAL]\nicao_manufacturer=Airbus\n[FLTSIM.0]\ntitle=A319\nui_type=A319 | CFM\n"),
+            ("SimObjects/Airplanes/FNX/presets/fnx/319/config/aircraft.cfg", "[GENERAL]\nicao_manufacturer=Airbus\nicao_type_designator = \"a319 X\"\n[FLTSIM.0]\ntitle=A319\nui_type=A319 | CFM\n"),
             ("SimObjects/Airplanes/FNX/presets/fnx/319/config/attached_objects.cfg", "[SIM_ATTACHMENT.0]\nattachment_root = \"SimObjects\\Airplanes\\FNX\\attachments\\fnx\\Ext\"\n"),
             ("SimObjects/Airplanes/FNX/attachments/fnx/Ext/config/attached_objects.cfg", "[sim_attachment.0]\nattachment_root=\"SimObjects/Airplanes/FNX/attachments/fnx/Engine\"\n[sim_attachment.1]\nattachment_root=\"SimObjects/Airplanes/FNX/attachments/fnx/Ext\"\n"),
             ("SimObjects/Airplanes/FNX/attachments/fnx/Ext/attachment.cfg", "[Inherit]\nbase = \"SimObjects/Airplanes/FNX/attachments/fnx/Fuselage\"\n"),
@@ -319,6 +325,7 @@ mod tests {
         for _ in 0..2 {
             let found = hangar(&[plane.clone(), common.clone(), old.clone()], &mut cache).aircraft;
             assert_eq!((found[0].title.as_str(), found[0].builder.as_str(), found[0].tags.as_slice()), ("A319", "Airbus", ["a319".to_string(), "cfm".to_string()].as_slice()));
+            assert_eq!(found[0].icao, "A319");
             assert_eq!((found[1].title.as_str(), found[1].model.as_str()), ("Blue", "A319 | CFM"));
         }
         std::fs::remove_dir_all(&root).unwrap();
@@ -327,7 +334,7 @@ mod tests {
     #[test]
     fn an_aircraft_brings_the_add_ons_it_needs() {
         let addon = |path: &str, group: &str| Addon { path: path.into(), name: path.into(), title: String::new(), creator: String::new(), version: String::new(), kind: AddonKind::Aircraft, group: group.into(), on_in: vec![], library: true, no_layout: false };
-        let plane = |title: &str, family: &str, addon: &str| Aircraft { title: title.into(), maker: String::new(), builder: String::new(), model: String::new(), variation: String::new(), family: family.into(), folder: String::new(), base: String::new(), tags: vec![], tail: String::new(), image: None, addon: addon.into() };
+        let plane = |title: &str, family: &str, addon: &str| Aircraft { title: title.into(), maker: String::new(), builder: String::new(), icao: String::new(), model: String::new(), variation: String::new(), family: family.into(), folder: String::new(), base: String::new(), tags: vec![], tail: String::new(), image: None, addon: addon.into() };
         let addons = [addon("fnx-320", "Aircraft/Fenix"), addon("fnx-common", "Aircraft/Fenix"), addon("fnx-livery", "Aircraft/Fenix/Liveries"), addon("pmdg", "Aircraft/PMDG"), addon("loose", "Aircraft"), addon("loose-2", "Aircraft"), addon("loose-paint", "Paint")];
         let hangar = Hangar {
             aircraft: vec![plane("FNX 320", "fnx_32x", "fnx-320"), plane("Loose", "loose", "loose")],

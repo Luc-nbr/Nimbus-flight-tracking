@@ -3,8 +3,35 @@ import { useEffect, useState } from "react";
 import { AccountSection } from "../../components/Account";
 import { Button, Field, inputClass } from "../../components/ui";
 import { useAuth } from "../../lib/auth";
+import { useSharing } from "../../lib/sharing";
 import { supabase } from "../../lib/supabase";
-import { Group, Msg, Row, Toggle } from "./controls";
+import { hasTracker } from "../../lib/tracker";
+import { Group, Msg, Row, Toggle, useTrackerSettings } from "./controls";
+
+/** Who sees your flights: saved at once. */
+function Privacy() {
+  const { known, answer, choose, shares } = useSharing();
+  const [tracker, saveTracker] = useTrackerSettings();
+  const [error, setError] = useState<string | null>(null);
+  if (!known && !hasTracker) return null;
+  return (
+    <Group title="Privacy">
+      {known && (
+        <Row
+          label="Share my flights with other pilots"
+          hint={error ? <span className="text-bad">{error}</span> : "In the community, live on the map, on your profile and with a link. Off: only you see them, and the members of your teams."}
+        >
+          <Toggle checked={answer === true} onChange={(v) => void choose(v).then(setError)} label="Share my flights with other pilots" />
+        </Row>
+      )}
+      {hasTracker && shares && (
+        <Row label="New flights are public" hint="Off: a new flight stays private until you make it public on its page.">
+          <Toggle checked={tracker?.publicFlights ?? true} disabled={!tracker} onChange={(v) => void saveTracker({ publicFlights: v })} label="New flights are public" />
+        </Row>
+      )}
+    </Group>
+  );
+}
 
 export function AccountPane() {
   const { profile, refreshProfile } = useAuth();
@@ -59,7 +86,7 @@ export function AccountPane() {
             <textarea value={form.bio} onChange={set("bio")} rows={3} maxLength={500} className={inputClass} />
           </Field>
         </div>
-        <Row label="Public profile" hint="Others can see your profile, your public flights and your live position.">
+        <Row label="Public profile" hint="Every pilot can find your profile. Off: only friends and team mates.">
           <Toggle checked={form.is_public} onChange={(v) => setForm({ ...form, is_public: v })} label="Public profile" />
         </Row>
         <div className="flex items-center gap-3 py-3">
@@ -67,6 +94,8 @@ export function AccountPane() {
           <Msg msg={msg} />
         </div>
       </Group>
+
+      <Privacy />
 
       <Group title="Sign-in and security">
         <div className="py-3">

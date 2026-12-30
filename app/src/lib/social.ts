@@ -156,7 +156,7 @@ export function useFlightsOf(key: string, userIds: string[]) {
     queryKey: ["flights-of", key, userIds.join(",")],
     enabled: userIds.length > 0,
     queryFn: () =>
-      run(supabase.from("flights").select(`${LIST_COLUMNS}, ${PILOT}`).in("user_id", userIds).order("started_at", { ascending: false }).limit(40)) as unknown as Promise<FlightWithPilot[]>,
+      run(supabase.from("flights").select(`${LIST_COLUMNS}, ${PILOT}`).in("user_id", userIds).order("started_at", { ascending: false }).limit(150)) as unknown as Promise<FlightWithPilot[]>,
   });
 }
 

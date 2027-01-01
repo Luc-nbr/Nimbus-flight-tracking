@@ -483,7 +483,8 @@ export function FlightDetail() {
                 </>
               ) : (
                 <>
-                  {line("Air time", formatDuration(minutesBetween(f.takeoff_at, f.landing_at)))}
+                  {line("Air time", formatDuration(f.takeoff_at && f.landing_at ? minutesBetween(f.takeoff_at, f.landing_at)! - (f.paused_air_seconds ?? 0) / 60 : null))}
+                  {(f.paused_seconds ?? 0) >= 60 && line("Paused, not counted", formatDuration(f.paused_seconds! / 60))}
                   {line("Max altitude", `${fmtAlt(f.max_altitude_ft)}`)}
                 </>
               )}

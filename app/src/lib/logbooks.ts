@@ -58,6 +58,7 @@ const NAMES: Partial<Record<Field, string[]>> = {
   landing_rate_fpm: ["landing_rate_fpm", "landing_rate", "fpm", "touchdown_rate", "landing_vs", "vertical_speed_at_landing"],
   landing_g: ["landing_g", "g_force", "landing_g_force", "touchdown_g"],
   bounces: ["bounces"],
+  paused_seconds: ["paused_seconds"],
   sim: ["sim", "simulator"],
   status: ["status"],
   planned_route: ["planned_route", "route", "route_string"],
@@ -287,6 +288,8 @@ export function readCsvLogbook(text: string, opts: CsvOptions = {}): Logbook {
         landing_rate_fpm: rate ? -Math.round(Math.abs(rate)) || undefined : undefined,
         landing_g: number(get(r, "landing_g")) ?? undefined,
         bounces: int("bounces"),
+        // Not a column to leave empty: absent when the file does not have it.
+        ...(int("paused_seconds") ? { paused_seconds: Math.max(0, int("paused_seconds")!) } : {}),
         planned_route: get(r, "planned_route") || undefined,
         notes: signed(get(r, "notes"), source),
       });

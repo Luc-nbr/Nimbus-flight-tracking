@@ -208,6 +208,15 @@ async fn subscribe(socket: &UdpSocket, target: SocketAddr, freq: i32) {
     }
 }
 
+/// Pause X-Plane, or let it run again.
+pub async fn set_paused(host: &str, port: u16, on: bool) -> anyhow::Result<()> {
+    let to = tokio::net::lookup_host((host, port)).await?.next().ok_or_else(|| anyhow::anyhow!("cannot resolve {host}"))?;
+    let socket = UdpSocket::bind(if to.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" }).await?;
+    let command = if on { "sim/operation/pause_on" } else { "sim/operation/pause_off" };
+    socket.send_to(&crate::controls::output::xplane_command(command), to).await?;
+    Ok(())
+}
+
 /// Run the X-Plane connection until cancelled. Keeps asking X-Plane for data
 /// until it answers, and notices when it goes quiet (sim closed).
 pub async fn run(opts: XPlaneOptions, tx: mpsc::Sender<SimMessage>, cancel: CancellationToken) -> anyhow::Result<()> {

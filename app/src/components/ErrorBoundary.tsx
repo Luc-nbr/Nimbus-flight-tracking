@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { openBugReport } from "../lib/bugReport";
 import { errorReport, recordError } from "../lib/errorLog";
 
 type Props = {
@@ -46,12 +47,15 @@ export class ErrorBoundary extends Component<Props, { error: Error | null; copie
           <div className="w-[440px] max-w-full rounded-2xl border border-edge bg-panel p-5">
             <div className="text-body font-medium text-text">Kronos Flight ran into a problem</div>
             <p className="mt-1 text-[12px] leading-relaxed text-muted">
-              Your flight keeps being tracked in the background. Reload the window to carry on; if it happens again, copy the details and send them along.
+              Your flight keeps being tracked in the background. Reload the window to carry on; send a report so it can be fixed.
             </p>
             <pre className="selectable scroll-thin mt-3 max-h-32 overflow-auto rounded-lg bg-panel-2 px-3 py-2 text-[11px] text-bad">{error.message}</pre>
             <div className="mt-4 flex gap-2">
               <button onClick={() => window.location.reload()} className="press rounded-md bg-accent px-3 py-1.5 text-[13px] text-accent-ink">
                 Reload
+              </button>
+              <button onClick={openBugReport} className="press rounded-md bg-panel-3 px-3 py-1.5 text-[13px] text-text">
+                Send a report
               </button>
               <button onClick={this.copy} className="press rounded-md bg-panel-3 px-3 py-1.5 text-[13px] text-text">
                 {copied ? "Copied" : "Copy details"}
@@ -78,6 +82,9 @@ export class ErrorBoundary extends Component<Props, { error: Error | null; copie
           </button>
           <button onClick={() => window.location.reload()} className="press rounded-md bg-panel-3 px-3 py-1.5 text-[13px] text-text">
             Reload
+          </button>
+          <button onClick={openBugReport} className="press rounded-md bg-panel-3 px-3 py-1.5 text-[13px] text-text">
+            Send a report
           </button>
         </div>
       </div>

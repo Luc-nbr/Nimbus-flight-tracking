@@ -121,5 +121,49 @@ begin
 end $$;
 
 reset role;
+
+-- Bug reports: a pilot sends one as themself, and reads none.
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', (select mav from ids), 'role', 'authenticated')::text, true);
+insert into bug_reports (id, kind, app_version, platform, details) values ('00000000-0000-4000-8000-0000000000b1', 'map', '0', 'web', 'x');
+do $$
+begin
+  begin
+    insert into bug_reports (id, user_id, kind, app_version, platform, details)
+    select '00000000-0000-4000-8000-0000000000b2', luc, 'map', '0', 'web', 'x' from ids;
+    assert false, 'maverick sends a report as luc';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform 1 from bug_reports;
+    assert false, 'reports can be read';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
+-- Orders from the companion: only for your own flight in progress, and nobody else sees them.
+insert into flights (id, user_id, sim, status) select '00000000-0000-4000-8000-000000000001', luc, 'msfs', 'active' from ids;
+set local role authenticated;
+select set_config('request.jwt.claims', json_build_object('sub', (select mav from ids), 'role', 'authenticated')::text, true);
+do $$
+begin
+  begin
+    insert into remote_commands (flight_id, action) values ('00000000-0000-4000-8000-000000000001', 'pause');
+    assert false, 'maverick can pause luc''s flight';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+select set_config('request.jwt.claims', json_build_object('sub', (select luc from ids), 'role', 'authenticated')::text, true);
+insert into remote_commands (flight_id, action) values ('00000000-0000-4000-8000-000000000001', 'pause');
+insert into remote_commands (user_id, flight_id, action) select luc, '00000000-0000-4000-8000-000000000001', 'resume' from ids
+  on conflict (user_id) do update set flight_id = excluded.flight_id, action = excluded.action;
+select set_config('request.jwt.claims', json_build_object('sub', (select mav from ids), 'role', 'authenticated')::text, true);
+do $$
+begin
+  assert (select count(*) from remote_commands) = 0, 'maverick sees luc''s orders';
+end $$;
+
+reset role;
 rollback;
 \echo 'RLS checks passed'

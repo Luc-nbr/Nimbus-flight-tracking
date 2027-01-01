@@ -95,6 +95,12 @@ async fn hold_recording(state: State<'_, AppState>, on: bool) -> Result<(), Stri
     Ok(())
 }
 
+/// Pause the simulator (the active pause in MSFS), or let it fly on.
+#[tauri::command]
+async fn set_paused(state: State<'_, AppState>, on: bool) -> Result<(), String> {
+    state.tracker.set_paused(on).await
+}
+
 /// End the flight in progress now.
 #[tauri::command]
 async fn end_flight(state: State<'_, AppState>) -> Result<(), String> {
@@ -454,6 +460,22 @@ async fn save_log_report(app: tauri::AppHandle, shell: State<'_, Arc<Shell>>, de
     Ok(true)
 }
 
+#[derive(serde::Serialize)]
+struct ReportParts {
+    details: String,
+    log: String,
+}
+
+/// What goes along with a bug report: `details` of the window with this PC added, and the end of the log.
+#[tauri::command]
+async fn bug_report(shell: State<'_, Arc<Shell>>, details: String) -> Result<ReportParts, String> {
+    let file = shell.log_file();
+    let processor = nimbus_core::pc::processor().unwrap_or_else(|| "unknown".into());
+    let details = file.without_secrets(&format!("{details}\nPC: {}\nProcessor: {processor}", this_pc()));
+    // Far more than a day of flying, and small once it is packed.
+    Ok(ReportParts { details, log: file.tail(3_000_000) })
+}
+
 fn this_pc() -> String {
     let memory = memory_line().unwrap_or_else(|| "memory unknown".into());
     format!("{}, {} processor threads, WebView2 {}, {memory}", nimbus_core::pc::system(), std::thread::available_parallelism().map_or(0, |n| n.get()), tauri::webview_version().unwrap_or_else(|_| "unknown".into()))
@@ -622,6 +644,7 @@ pub fn run() {
             cancel_start,
             hold_recording,
             end_flight,
+            set_paused,
             save_text_file,
             save_picture,
             fetch_simbrief,
@@ -651,6 +674,7 @@ pub fn run() {
             open_log_file,
             app_log,
             save_log_report,
+            bug_report,
             omroep::omroep_load_config,
             omroep::omroep_save_config,
             omroep::omroep_import_sound,

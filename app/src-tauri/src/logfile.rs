@@ -72,6 +72,21 @@ impl LogFile {
         all
     }
 
+    /// The end of the log, at most this many bytes, from the start of a line.
+    pub fn tail(&self, most: usize) -> String {
+        let all = self.report();
+        let mut from = all.len().saturating_sub(most);
+        if from > 0 {
+            from += all[from..].iter().position(|b| *b == b'\n').map_or(0, |i| i + 1);
+        }
+        String::from_utf8_lossy(&all[from..]).into_owned()
+    }
+
+    /// Text that goes along with the log, without what may not be in it.
+    pub fn without_secrets(&self, text: &str) -> String {
+        text.lines().map(|l| clean(l, self.home.as_deref())).collect::<Vec<_>>().join("\n")
+    }
+
     /// From here on everything that goes through the `log` crate comes here:
     /// ours, and the warnings of what we build on. And every panic.
     pub fn listen(self: &Arc<Self>) {
@@ -162,6 +177,18 @@ mod tests {
         assert_eq!(c("read C:\\Users\\Some One\\x.json and C:/Users/Some One/y"), "read ~\\x.json and ~/y");
         assert_eq!(c("AMS → BCN, 33,610 ft: ok (3°)"), "AMS → BCN, 33,610 ft: ok (3°)");
         assert_eq!(c("at a (index.js:1)\nat b\r\n"), "at a (index.js:1)\n    at b");
+    }
+
+    #[test]
+    fn the_end_of_the_log_starts_with_a_whole_line() {
+        let dir = std::env::temp_dir().join(format!("kronos-tail-{}", std::process::id()));
+        let log = LogFile::new(&dir);
+        std::fs::write(log.older(1), "first line\n").unwrap();
+        std::fs::write(log.path(), "second line\nthird line\n").unwrap();
+        assert_eq!(log.tail(1000), "first line\nsecond line\nthird line\n");
+        assert_eq!(log.tail(15), "third line\n");
+        assert_eq!(log.without_secrets("a\nmail a.b@example.com\n\nc"), "a\nmail [email]\n\nc");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

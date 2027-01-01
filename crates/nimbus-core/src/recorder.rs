@@ -54,6 +54,16 @@ pub struct FlightSummary {
     /// It counts in the flight's times like any other minute.
     #[serde(default)]
     pub untracked_ms: i64,
+    /// The simulator was paused for this long since the flight left the gate (before
+    /// that: since it started). It does not count in the flight time.
+    #[serde(default)]
+    pub paused_ms: i64,
+    /// The part of it in the air, between takeoff and landing.
+    #[serde(default)]
+    pub paused_air_ms: i64,
+    /// Paused right now, since when; not in the two above yet.
+    #[serde(default)]
+    pub pause_started_at: Option<i64>,
 }
 
 /// Everything needed to carry a flight on in another run of the app.
@@ -176,6 +186,11 @@ pub struct FlightRecorder {
     interrupted: bool,
     elsewhere_since: Option<i64>,
     out: Vec<RecorderOutput>,
+}
+
+/// Off the ground at zero height and speed: the simulator is still loading.
+fn still_loading(s: &SimSample) -> bool {
+    !s.on_ground && s.altitude_agl_ft < 10.0 && s.ground_speed_kt < 10.0
 }
 
 /// Where MSFS puts the aircraft while its main menu is open.
@@ -324,15 +339,59 @@ impl FlightRecorder {
         self.last.as_ref()
     }
 
+    /// The simulator was paused at this moment (or runs again): the flight time stands still in between.
+    pub fn set_paused(&mut self, since: Option<i64>, now: i64) {
+        // Gone in between: the first sample after it decides.
+        if !self.tracking || self.interrupted {
+            return;
+        }
+        match since {
+            Some(t) => {
+                let s = self.summ_mut();
+                let t = t.max(s.started_at);
+                s.pause_started_at.get_or_insert(t);
+            }
+            None => {
+                self.count_pause(now);
+            }
+        }
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.tracking && self.s.as_ref().is_some_and(|s| s.pause_started_at.is_some())
+    }
+
+    /// The pause is over: leave it out of the flight time. Returns how long it was.
+    fn count_pause(&mut self, until: i64) -> i64 {
+        let Some(since) = self.summ_mut().pause_started_at.take() else { return 0 };
+        let ms = (until - since).max(0);
+        // Things that take a while do not go on during a pause.
+        self.candidate_phase = None;
+        self.engine_off_since = self.engine_off_since.map(|t| t + ms);
+        let parked = self.parked_since.is_some();
+        let in_air = self.last.as_ref().is_some_and(|l| !l.on_ground);
+        let s = self.summ_mut();
+        // At the gate again the flight time is over already.
+        if s.block_on_at.is_none() && !parked {
+            s.paused_ms += ms;
+            if in_air && s.takeoff_at.is_some() {
+                s.paused_air_ms += ms;
+            }
+        }
+        ms
+    }
+
     pub fn update(&mut self, sample: SimSample) -> Vec<RecorderOutput> {
-        if sample.paused || !sample.latitude.is_finite() || !sample.longitude.is_finite() {
+        if sample.paused {
+            self.set_paused(Some(sample.time), sample.time);
+            return Vec::new();
+        }
+        if !sample.latitude.is_finite() || !sample.longitude.is_finite() {
             return Vec::new();
         }
         let bridged = self.is_interrupted();
         if bridged {
-            // Off the ground at zero height and speed: the simulator is still loading.
-            let loading = !sample.on_ground && sample.altitude_agl_ft < 10.0 && sample.ground_speed_kt < 10.0;
-            if loading || in_menu(&sample) {
+            if still_loading(&sample) || in_menu(&sample) {
                 self.elsewhere_since = None;
                 return Vec::new();
             }
@@ -344,8 +403,15 @@ impl FlightRecorder {
                 return self.end_moved(sample);
             }
             self.bridge_gap(&sample);
+        } else {
+            self.set_paused(None, sample.time);
         }
         let just_started = !self.tracking;
+        // The main menu, or an aircraft that is still being put in its place: no flight to begin.
+        if !self.tracking && (in_menu(&sample) || still_loading(&sample)) {
+            self.last = None;
+            return Vec::new();
+        }
         if !self.tracking {
             let moving = sample.ground_speed_kt > 3.0 || !sample.on_ground;
             let ready = sample.engines_running || self.start_on_connect;
@@ -395,6 +461,7 @@ impl FlightRecorder {
         if self.pending_touchdown.is_some() {
             self.finalize_touchdown();
         }
+        self.count_pause(time);
         let status = if self.summ().landing_at.is_some() { FlightStatus::Completed } else { FlightStatus::Aborted };
         self.end(status, time);
         std::mem::take(&mut self.out)
@@ -409,6 +476,8 @@ impl FlightRecorder {
         }
         let status = if self.summ().landing_at.is_some() { FlightStatus::Completed } else { FlightStatus::Aborted };
         let ended_at = self.last.as_ref().map_or(sample.time, |p| p.time);
+        // It ends before the pause.
+        self.summ_mut().pause_started_at = None;
         self.end(status, ended_at);
         if let Some(FlightEvent { data, .. }) = self.out.iter_mut().rev().find_map(|o| match o {
             RecorderOutput::Event(e) if matches!(e.kind, FlightEventType::FlightCompleted | FlightEventType::FlightAborted) => Some(e),
@@ -446,8 +515,16 @@ impl FlightRecorder {
         if self.pending_touchdown.is_some() {
             self.finalize_touchdown();
         }
-        self.summ_mut().untracked_ms += (cur.time - prev.time).max(0);
         let d = distance_nm(prev.latitude, prev.longitude, cur.latitude, cur.longitude);
+        // Paused when it went away, and still about there: it stood still all that time.
+        let mut paused = 0;
+        if d < 3.0 {
+            paused = self.count_pause(cur.time);
+        }
+        if paused == 0 {
+            self.summ_mut().pause_started_at = None;
+            self.summ_mut().untracked_ms += (cur.time - prev.time).max(0);
+        }
         let estimated = |kind, time, at: &SimSample| {
             RecorderOutput::Event(FlightEvent { kind, time, latitude: at.latitude, longitude: at.longitude, data: json!({ "estimated": true }) })
         };
@@ -456,6 +533,7 @@ impl FlightRecorder {
         let left = !cur.on_ground || cur.ground_speed_kt > 1.0 || d > 0.05;
         if prev.on_ground && left && self.summ().block_off_at.is_none() && self.summ().takeoff_at.is_none() {
             self.summ_mut().block_off_at = Some(prev.time);
+            self.summ_mut().paused_ms = paused;
             self.out.push(estimated(FlightEventType::BlockOff, prev.time, &prev));
         }
         if prev.on_ground && !cur.on_ground {
@@ -547,6 +625,9 @@ impl FlightRecorder {
             start_latitude: sample.latitude,
             start_longitude: sample.longitude,
             untracked_ms: 0,
+            paused_ms: 0,
+            paused_air_ms: 0,
+            pause_started_at: None,
         };
         self.out.push(RecorderOutput::Started(s.clone(), sample.clone()));
         self.s = Some(s);
@@ -710,6 +791,8 @@ impl FlightRecorder {
         let s = self.summ();
         if s.block_off_at.is_none() && s.takeoff_at.is_none() && cur.on_ground && cur.ground_speed_kt > 1.0 {
             self.summ_mut().block_off_at = Some(cur.time);
+            // The flight time starts here: what was paused before it does not matter.
+            self.summ_mut().paused_ms = 0;
             if cur.fuel_kg.is_some() {
                 self.fuel_at_start = cur.fuel_kg;
             }

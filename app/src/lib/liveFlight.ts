@@ -67,7 +67,7 @@ const tell = () => subs.forEach((f) => f());
 function shown(now: number): Where | null {
   if (!from || !to) return to;
   const [a, b] = [from, to];
-  const moving = b.speed > 3;
+  const moving = b.speed > 3 && !row?.paused_since;
   const t = Math.min((now - at) / gap, moving ? 1 + BEYOND_MS / gap : 1);
   const mix = (x: number, y: number, k = t) => x + (y - x) * k;
   const still = Math.min(t, 1);
@@ -158,6 +158,8 @@ function show() {
         landingRateFpm: f.landing_rate_fpm,
         landingG: f.landing_g,
         bounces: f.bounces,
+        pausedMs: (f.paused_seconds ?? 0) * 1000,
+        pauseStartedAt: toMs(f.paused_since),
       },
       sample: x,
       departure: f.departure_icao,
@@ -168,7 +170,7 @@ function show() {
     lastFlight: null,
     pendingUploads: 0,
     signedIn: true,
-    demoRunning: false,
+    demoRunning: f.sim === "replay",
     armedPlan: null,
     aiTraffic: [],
     aiTrafficAt: null,

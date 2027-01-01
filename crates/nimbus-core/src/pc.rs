@@ -26,6 +26,24 @@ pub fn memory() -> Option<Memory> {
     None
 }
 
+/// The name of the processor, as Windows knows it.
+#[cfg(windows)]
+pub fn processor() -> Option<String> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
+    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let mut text = [0u16; 128];
+    let mut size = std::mem::size_of_val(&text) as u32;
+    let key = wide("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0");
+    // SAFETY: the buffer is ours, with its size in bytes.
+    let r = unsafe { RegGetValueW(HKEY_LOCAL_MACHINE, key.as_ptr(), wide("ProcessorNameString").as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), text.as_mut_ptr().cast(), &mut size) };
+    (r == 0).then(|| String::from_utf16_lossy(&text[..(size as usize / 2).saturating_sub(1)]).trim().to_string()).filter(|s| !s.is_empty())
+}
+
+#[cfg(not(windows))]
+pub fn processor() -> Option<String> {
+    None
+}
+
 /// "Windows build 26300.1234".
 #[cfg(windows)]
 pub fn system() -> String {
@@ -55,6 +73,7 @@ mod tests {
     fn knows_this_pc() {
         let m = super::memory().unwrap();
         assert!(m.total > 1.0 && m.free <= m.total, "{m:?}");
+        assert!(super::processor().is_some());
         assert!(super::system().starts_with("Windows build 1") || super::system().starts_with("Windows build 2"), "{}", super::system());
     }
 }

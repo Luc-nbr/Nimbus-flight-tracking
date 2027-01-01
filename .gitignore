@@ -17,3 +17,5 @@ release/
 # Private friends edition of the promo spot: never commit
 marketing/spot/friends.local.js
 marketing/*friends*
+# Reports of pilots, read with scripts/bug-reports.mjs
+/bug-reports/

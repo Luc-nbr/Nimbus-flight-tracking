@@ -1,6 +1,7 @@
 //! MSFS adapter: connects over SimConnect, asks for the aircraft state and
 //! turns it into samples. Reconnects automatically when the sim restarts.
 
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -38,6 +39,11 @@ const REQ_LIVERY: u32 = 9;
 /// Radius for other aircraft around the user (about 80 nm).
 const TRAFFIC_RADIUS_M: u32 = 150_000;
 const EVENT_PAUSE: u32 = 0;
+/// Which kinds of pause are on: full, active, the menu.
+const EVENT_PAUSE_KINDS: u32 = 1;
+/// Events we send ourselves.
+const SEND_PAUSE_SET: u32 = 100;
+const SEND_PAUSE_OFF: u32 = 101;
 
 #[derive(Debug, Clone, Default)]
 pub struct MsfsOptions {
@@ -84,8 +90,65 @@ pub fn parse_atc_model(raw: &str) -> Option<String> {
     None
 }
 
+/// Whether the simulator stands still. What it says about that itself is not
+/// always right: in active pause some versions say nothing, or the opposite. So
+/// an aircraft that should move and does not is paused, and one that moves is not.
+#[derive(Default)]
+struct PauseWatch {
+    paused_event: bool,
+    kinds: u32,
+    /// When it said so.
+    said_at: i64,
+    /// (time, latitude, longitude, altitude) of the last few seconds.
+    seen: VecDeque<(i64, f64, f64, f64)>,
+    since: Option<i64>,
+}
+
+impl PauseWatch {
+    /// This long without moving counts.
+    const LOOK_MS: i64 = 2_000;
+
+    fn said(&mut self) {
+        self.said_at = now_ms();
+        self.since = if self.paused_event || self.kinds != 0 { self.since.or(Some(self.said_at)) } else { None };
+        // What it did before does not tell anything about now.
+        self.seen.clear();
+    }
+
+    /// Since when it is paused, after one more sample.
+    fn look(&mut self, s: &SimSample) -> Option<i64> {
+        while self.seen.get(1).is_some_and(|x| x.0 <= s.time - Self::LOOK_MS) {
+            self.seen.pop_front();
+        }
+        self.seen.push_back((s.time, s.latitude, s.longitude, s.altitude_ft));
+        let (time, lat, lon, alt) = self.seen[0];
+        let ms = s.time - time;
+        if ms < Self::LOOK_MS {
+            return self.since;
+        }
+        let moved = distance_nm(lat, lon, s.latitude, s.longitude);
+        if s.ground_speed_kt > 3.0 {
+            let expected = s.ground_speed_kt * ms as f64 / 3_600_000.0;
+            if moved < expected * 0.05 {
+                self.since.get_or_insert(time);
+            } else if moved > expected * 0.2 {
+                self.since = None;
+            }
+        } else if !s.on_ground && s.altitude_agl_ft > 50.0 {
+            // Even a hovering helicopter never hangs perfectly still.
+            if moved == 0.0 && alt == s.altitude_ft {
+                self.since.get_or_insert(time);
+            } else {
+                self.since = None;
+            }
+        }
+        self.since
+    }
+}
+
 struct Session {
-    paused: bool,
+    pause: PauseWatch,
+    told_pause: Option<i64>,
     cabin: CabinState,
     aircraft: AircraftInfo,
     last_on_ground: Option<bool>,
@@ -173,6 +236,10 @@ async fn setup(w: &mut (impl AsyncWrite + Unpin), send_id: &mut u32) -> std::io:
         packets.push(p::add_to_data_definition(DEF_TRAFFIC, name, unit, t, next()));
     }
     packets.push(p::subscribe_to_system_event(EVENT_PAUSE, "Pause", next()));
+    packets.push(p::subscribe_to_system_event(EVENT_PAUSE_KINDS, "Pause_EX1", next()));
+    // PAUSE_SET is the active pause; PAUSE_OFF also ends a full pause.
+    packets.push(p::map_client_event(SEND_PAUSE_SET, "PAUSE_SET", next()));
+    packets.push(p::map_client_event(SEND_PAUSE_OFF, "PAUSE_OFF", next()));
     for pk in packets {
         w.write_all(&pk).await?;
     }
@@ -241,14 +308,14 @@ pub fn parse_cabin(data: &[u8], cabin: &mut CabinState) {
     cabin.strobe = Some(r.i32() == 1);
 }
 
-async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &CancellationToken, opened: &mut bool) -> anyhow::Result<()> {
+async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, pause: &mut mpsc::UnboundedReceiver<bool>, cancel: &CancellationToken, opened: &mut bool) -> anyhow::Result<()> {
     let sim = SimName::Msfs;
     let stream = connect(opts).await?;
     let (mut rd, mut wr) = tokio::io::split(stream);
     let mut send_id = 1u32;
     wr.write_all(&p::open("Kronos Flight Tracker", 0)).await?;
 
-    let mut st = Session { paused: false, cabin: CabinState::default(), aircraft: AircraftInfo::default(), last_on_ground: None, touchdown_wanted: None, last_touchdown_value: None, pending_touchdown: None };
+    let mut st = Session { pause: PauseWatch::default(), told_pause: None, cabin: CabinState::default(), aircraft: AircraftInfo::default(), last_on_ground: None, touchdown_wanted: None, last_touchdown_value: None, pending_touchdown: None };
     let open_deadline = tokio::time::sleep(Duration::from_secs(10));
     tokio::pin!(open_deadline);
     let mut traffic_tick = tokio::time::interval(Duration::from_secs(4));
@@ -263,6 +330,16 @@ async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &Can
             _ = traffic_tick.tick(), if *opened => {
                 let pk = p::request_data_on_sim_object_type(REQ_TRAFFIC, DEF_TRAFFIC, TRAFFIC_RADIUS_M, p::SIMOBJECT_TYPE_AIRCRAFT, send_id);
                 send_id += 1;
+                wr.write_all(&pk).await?;
+                continue;
+            }
+            Some(on) = pause.recv(), if *opened => {
+                let mut pk = p::transmit_client_event(SEND_PAUSE_SET, on as u32, send_id);
+                send_id += 1;
+                if !on {
+                    pk.extend(p::transmit_client_event(SEND_PAUSE_OFF, 0, send_id));
+                    send_id += 1;
+                }
                 wr.write_all(&pk).await?;
                 continue;
             }
@@ -282,7 +359,16 @@ async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &Can
                 let _ = tx.send(SimMessage::Connected { sim, description: format!("{application_name} (SimConnect)") }).await;
             }
             Recv::Quit => return Ok(()),
-            Recv::Event { event_id: EVENT_PAUSE, data, .. } => st.paused = data == 1,
+            Recv::Event { event_id: event @ (EVENT_PAUSE | EVENT_PAUSE_KINDS), data, .. } => {
+                if event == EVENT_PAUSE {
+                    st.pause.paused_event = data == 1;
+                } else {
+                    st.pause.kinds = data;
+                }
+                st.pause.said();
+                // In the menu no samples come, so this is told by itself.
+                tell_pause(&mut st, tx).await;
+            }
             Recv::Event { .. } | Recv::Exception { .. } | Recv::Other(_) => {}
             Recv::SimObjectData { request_id, object_id, entry, out_of, data, .. } => match request_id {
                 REQ_TRAFFIC => {
@@ -300,7 +386,9 @@ async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &Can
                     }
                 }
                 REQ_MAIN => {
-                    let mut sample = parse_main(&data, now_ms(), st.paused);
+                    let mut sample = parse_main(&data, now_ms(), false);
+                    sample.paused = st.pause.look(&sample).is_some();
+                    tell_pause(&mut st, tx).await;
                     own_position = Some((sample.latitude, sample.longitude));
                     if st.last_on_ground == Some(false) && sample.on_ground {
                         st.touchdown_wanted = Some(Instant::now());
@@ -348,12 +436,22 @@ async fn session(opts: &MsfsOptions, tx: &mpsc::Sender<SimMessage>, cancel: &Can
     }
 }
 
-/// Keep a SimConnect connection alive until cancelled.
-pub async fn run(opts: MsfsOptions, tx: mpsc::Sender<SimMessage>, cancel: CancellationToken) {
+async fn tell_pause(st: &mut Session, tx: &mpsc::Sender<SimMessage>) {
+    if st.told_pause != st.pause.since {
+        st.told_pause = st.pause.since;
+        let _ = tx.send(SimMessage::Paused { sim: SimName::Msfs, since: st.pause.since }).await;
+    }
+}
+
+/// Keep a SimConnect connection alive until cancelled. What comes in through
+/// `pause` turns the active pause on and off.
+pub async fn run(opts: MsfsOptions, tx: mpsc::Sender<SimMessage>, mut pause: mpsc::UnboundedReceiver<bool>, cancel: CancellationToken) {
     let sim = SimName::Msfs;
     while !cancel.is_cancelled() {
         let mut opened = false;
-        let result = session(&opts, &tx, &cancel, &mut opened).await;
+        let result = session(&opts, &tx, &mut pause, &cancel, &mut opened).await;
+        // Meant for the simulator that is gone.
+        while pause.try_recv().is_ok() {}
         if cancel.is_cancelled() {
             break;
         }
@@ -381,6 +479,69 @@ mod tests {
         assert_eq!(parse_atc_model("TT:ATCCOM.AC_MODEL_B738.0.text").as_deref(), Some("B738"));
         assert_eq!(parse_atc_model("C172").as_deref(), Some("C172"));
         assert_eq!(parse_atc_model("$$:Boeing 747-8"), None);
+    }
+
+    fn at(time: i64, lon: f64, speed: f64) -> SimSample {
+        SimSample { time, latitude: 52.0, longitude: lon, altitude_ft: 9000.0, altitude_agl_ft: 9000.0, ground_speed_kt: speed, ..Default::default() }
+    }
+
+    #[test]
+    fn an_aircraft_that_should_move_and_does_not_is_paused() {
+        let mut w = PauseWatch::default();
+        // 400 kt: 0.0018 degrees of longitude a second at this latitude is about 0.07 nm.
+        let mut lon = 4.0;
+        for i in 0..20 {
+            lon += 0.0009;
+            assert_eq!(w.look(&at(i * 500, lon, 400.0)), None);
+        }
+        // Active pause without a word: the position stands still at 9.5 s.
+        for i in 20..40 {
+            w.look(&at(i * 500, lon, 400.0));
+        }
+        assert_eq!(w.since, Some(9_500));
+        // It says it runs while nothing moves, as some versions do: still paused.
+        w.kinds = 0;
+        w.said();
+        for i in 40..50 {
+            w.look(&at(i * 500, lon, 400.0));
+        }
+        assert!(w.since.is_some());
+        // And the opposite: moving again, whatever it says.
+        w.kinds = 4;
+        w.said();
+        for i in 50..60 {
+            lon += 0.0009;
+            w.look(&at(i * 500, lon, 400.0));
+        }
+        assert_eq!(w.since, None);
+    }
+
+    #[test]
+    fn a_stop_without_samples_counts_from_the_last_one() {
+        let mut w = PauseWatch::default();
+        let mut lon = 4.0;
+        for i in 0..10 {
+            lon += 0.0009;
+            w.look(&at(i * 500, lon, 400.0));
+        }
+        // Two minutes in the menu, then it is where it was.
+        w.look(&at(124_500, lon + 0.0009, 400.0));
+        assert!(w.since.is_some_and(|t| (2_500..=4_500).contains(&t)), "{:?}", w.since);
+    }
+
+    #[test]
+    fn standing_at_the_gate_is_no_pause_unless_it_says_so() {
+        let mut w = PauseWatch::default();
+        let gate = |t| SimSample { on_ground: true, altitude_agl_ft: 0.0, ..at(t, 4.0, 0.0) };
+        for i in 0..20 {
+            assert_eq!(w.look(&gate(i * 500)), None);
+        }
+        w.kinds = 8;
+        w.said();
+        assert!(w.look(&gate(10_000)).is_some());
+        w.kinds = 0;
+        w.said();
+        assert_eq!(w.look(&gate(10_500)), None);
     }
 
     #[test]

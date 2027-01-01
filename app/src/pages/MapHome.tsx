@@ -5,6 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { BannerHero, useFlightBanner } from "../components/AircraftBanner";
 import { FlightStatusBar } from "../components/FlightStatusBar";
 import { flightTimes } from "../lib/schedule";
+import { flownMs } from "../lib/pause";
 import { registrationOf } from "../lib/photos";
 import { Flag } from "../components/Flag";
 import { FlightPapers } from "../components/FlightPapers";
@@ -23,6 +24,7 @@ import { useAirports, useFlight, useLiveTraffic, usePilotFlights, usePositions }
 import { useFlightMedia } from "../lib/media";
 import { screenshotTarget, useNewScreenshots } from "../lib/screenshots";
 import { MediaGallery } from "../components/MediaGallery";
+import { PauseButton } from "../components/PauseButton";
 import { PlanProcedures } from "../components/PlanProcedures";
 import { BlockTimes } from "../components/BlockTimes";
 import { ScreenshotPicker } from "../components/ScreenshotPicker";
@@ -222,7 +224,7 @@ export function CurrentFlightPanel({ status }: { status: TrackerStatus }) {
   const f = status.flight!;
   const s = f.summary;
   const x = f.sample;
-  const elapsed = s ? (Date.now() - (s.blockOffAt ?? s.startedAt)) / 60_000 : null;
+  const elapsed = s ? flownMs(s) / 60_000 : null;
   const plan = f.plan;
   const dest = f.arrival ?? plan?.destination ?? null;
   const { data: airports } = useAirports([f.departure, dest]);
@@ -239,7 +241,7 @@ export function CurrentFlightPanel({ status }: { status: TrackerStatus }) {
   const banner = useFlightBanner({ registration, aircraft: status.aircraft?.title, screenshot: media.find((m) => m.id === row?.banner_media_id) });
   return (
     <Panel
-      eyebrow={f.pausedAt ? <>Paused, waiting for the simulator</> : ["Live", status.simDescription].filter(Boolean).join(", ")}
+      eyebrow={f.pausedAt ? <>Paused, waiting for the simulator</> : [s?.pauseStartedAt ? "Paused" : "Live", status.simDescription].filter(Boolean).join(", ")}
       title={plan?.flightNumber || plan?.callsign || status.aircraft?.callsign || "Current flight"}
       titleClassName="text-highlight"
       subtitle={[registration, status.aircraft?.title ?? "Unknown aircraft"].filter(Boolean).join(", ")}
@@ -330,6 +332,7 @@ export function CurrentFlightPanel({ status }: { status: TrackerStatus }) {
         {!f.pausedAt && (s?.untrackedMs ?? 0) >= 60_000 && (
           <p className="px-1 text-[12px] text-muted">Includes {formatDuration(s!.untrackedMs! / 60_000)} that was not tracked.</p>
         )}
+        {status.sim && status.sim !== "replay" && !f.pausedAt && !s?.blockOnAt && <PauseButton flight={f} />}
         <section className="part">
           <h3>Your aircraft now</h3>
           <div className="gauges">

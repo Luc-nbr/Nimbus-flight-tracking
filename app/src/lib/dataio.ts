@@ -87,7 +87,7 @@ export async function exportAll(userId: string, opts: { positions: boolean }, pr
 
 export const CSV_COLUMNS: (keyof Flight)[] = [
   "started_at", "block_off_at", "takeoff_at", "landing_at", "block_on_at", "ended_at", "status", "sim", "callsign", "flight_number", "registration",
-  "aircraft_icao", "aircraft_title", "departure_icao", "arrival_icao", "distance_nm", "max_altitude_ft", "fuel_used_kg", "landing_rate_fpm", "landing_g", "bounces", "id",
+  "aircraft_icao", "aircraft_title", "departure_icao", "arrival_icao", "distance_nm", "max_altitude_ft", "fuel_used_kg", "landing_rate_fpm", "landing_g", "bounces", "paused_seconds", "id",
 ];
 
 const cell = (v: unknown) => {
@@ -135,7 +135,7 @@ export function parseCsv(text: string): string[][] {
 const FLIGHT_COLUMNS = [
   "id", "status", "is_public", "sim", "aircraft_title", "aircraft_icao", "callsign", "flight_number", "registration", "departure_icao", "arrival_icao",
   "planned_departure_icao", "planned_arrival_icao", "planned_route", "planned_distance_nm", "planned_path", "planned_cruise_ft", "planned_toc_nm", "planned_tod_nm",
-  "scheduled_out_at", "scheduled_in_at", "started_at", "block_off_at", "takeoff_at", "landing_at", "block_on_at", "ended_at", "distance_nm", "max_altitude_ft",
+  "scheduled_out_at", "scheduled_in_at", "started_at", "block_off_at", "takeoff_at", "landing_at", "block_on_at", "ended_at", "paused_seconds", "paused_air_seconds", "distance_nm", "max_altitude_ft",
   "fuel_used_kg", "landing_rate_fpm", "landing_g", "landing_pitch_deg", "landing_bank_deg", "landing_speed_kt", "bounces", "phase", "latitude", "longitude",
   "altitude_ft", "heading_deg", "ground_speed_kt", "vertical_speed_fpm", "notes", "created_at",
 ];

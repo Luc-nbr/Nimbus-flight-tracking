@@ -7,6 +7,7 @@ import { FlightCard } from "../components/FlightCard";
 import { FlightProfile } from "../components/FlightProfile";
 import { cityOf, shortCode } from "../components/FlightBits";
 import { ChevronUp, LogbookIcon, PlaneSolid, RouteIcon, ShareIcon } from "../components/icons";
+import { PauseButton } from "../components/PauseButton";
 import { PlanProcedures } from "../components/PlanProcedures";
 import { showText } from "../components/ConfirmDialog";
 import { Action, LandingRate, Spinner } from "../components/ui";
@@ -15,6 +16,7 @@ import { stopFlyAlong, useFlyAlongState } from "../lib/flyAlong";
 import { PHASE_LABEL, formatDuration } from "../lib/format";
 import { contactAt, lastSeen, useLiveKnown, type Contact } from "../lib/liveFlight";
 import { useLayers } from "../lib/networks";
+import { flownMs } from "../lib/pause";
 import { registrationOf } from "../lib/photos";
 import { getPrefs, setPref } from "../lib/prefs";
 import { useAirports, useEvents, useFlight, usePilotFlights } from "../lib/queries";
@@ -45,6 +47,7 @@ function saying(f: CurrentFlight, from: string, to: string, arrival: number | nu
   };
   const lands = arrival ? `At the gate in ${formatRemaining((arrival - Date.now()) / 60_000)}` : null;
   const down = until(plan?.todNm);
+  if (s.pauseStartedAt) return { now: s.takeoffAt && !s.landingAt && x ? `Paused at ${level(x.altitudeFt)}` : "Paused", next: `Since ${clock(s.pauseStartedAt, getPrefs().time)}` };
   switch (s.phase) {
     case "preflight":
       return { now: at("Getting ready in", from, "Getting ready"), next: plan?.schedOut ? `Planned to leave at ${clock(plan.schedOut * 1000, getPrefs().time)}` : null };
@@ -258,7 +261,7 @@ export function LiveFlight({ status }: { status: TrackerStatus }) {
   const screen = useScreenOn();
 
   // Also in the tab of the browser.
-  const tab = `${codes.filter(Boolean).join(" to ") || number}${away ? ", no contact" : toGo && s.takeoffAt ? `, ${toGo} to go` : `, ${PHASE_LABEL[s.phase]}`}`;
+  const tab = `${codes.filter(Boolean).join(" to ") || number}${away ? ", no contact" : s.pauseStartedAt ? ", paused" : toGo && s.takeoffAt ? `, ${toGo} to go` : `, ${PHASE_LABEL[s.phase]}`}`;
   useEffect(() => {
     document.title = tab;
     return () => void (document.title = "Kronos Flight");
@@ -308,7 +311,7 @@ export function LiveFlight({ status }: { status: TrackerStatus }) {
     ["Heading", x ? `${String(Math.round(x.headingDeg) % 360).padStart(3, "0")}°` : null],
     ["Airspeed", x?.indicatedAirspeedKt ? fmtSpeed(x.indicatedAirspeedKt) : null],
     ["Highest", s.maxAltitudeFt ? fmtAlt(s.maxAltitudeFt) : null],
-    ["Time so far", formatDuration((Date.now() - (s.blockOffAt ?? s.startedAt)) / 60_000)],
+    ["Time so far", formatDuration(flownMs(s) / 60_000)],
   ];
   return (
     <>
@@ -344,8 +347,9 @@ export function LiveFlight({ status }: { status: TrackerStatus }) {
             <dl className="live-facts">
               {fact("Altitude", x && fmtAlt(Math.round(x.altitudeFt / 10) * 10))}
               {fact("Speed", x && fmtSpeed(x.groundSpeedKt))}
-              {fact(arrived ? "Flight time" : "To the gate", arrived ? formatRemaining((s.blockOnAt! - (s.blockOffAt ?? s.startedAt)) / 60_000) : toGo)}
+              {fact(arrived ? "Flight time" : "To the gate", arrived ? formatRemaining(flownMs(s, s.blockOnAt!) / 60_000) : toGo)}
             </dl>
+            {!away && !arrived && !status.demoRunning && <PauseButton flight={f} />}
           </>
         }
       >

@@ -32,9 +32,9 @@ export function FlightPlate({ flight: f, open }: { flight: CurrentFlight; open: 
     </span>
   );
   return (
-    <button {...open} className="flight-plate press" aria-label={`Your flight, ${f.departure ?? "unknown"} to ${dest ?? "unknown"}${f.pausedAt ? ", paused" : ""}`}>
+    <button {...open} className="flight-plate press" aria-label={`Your flight, ${f.departure ?? "unknown"} to ${dest ?? "unknown"}${f.pausedAt || f.summary?.pauseStartedAt ? ", paused" : ""}`}>
       {end(f.departure, out, left ? "Left at" : "Planned to leave at")}
-      <span className="bar-way" data-paused={f.pausedAt ? "" : undefined} style={{ "--flown": share } as React.CSSProperties}>
+      <span className="bar-way" data-paused={f.pausedAt || f.summary?.pauseStartedAt ? "" : undefined} style={{ "--flown": share } as React.CSSProperties}>
         <PlaneSolid width={18} height={18} />
       </span>
       {end(dest, arrival, arrived ? "Arrived at" : "Expected at")}
@@ -58,7 +58,7 @@ export function FlightStrip({ status }: { status: TrackerStatus }) {
   return (
     <div className="bar-menu-in flight-strip">
       <p>
-        <span>{[f.plan?.flightNumber || f.plan?.callsign || status.aircraft?.callsign, f.pausedAt ? "Paused" : s && PHASE_LABEL[s.phase]].filter(Boolean).join(", ")}</span>
+        <span>{[f.plan?.flightNumber || f.plan?.callsign || status.aircraft?.callsign, f.pausedAt || s?.pauseStartedAt ? "Paused" : s && PHASE_LABEL[s.phase]].filter(Boolean).join(", ")}</span>
         {schedule && (
           <span style={{ color: SCHEDULE_COLOR[schedule.kind] }}>
             {schedule.label} {formatDiff(schedule.diffMin)}

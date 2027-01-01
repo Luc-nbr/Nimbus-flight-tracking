@@ -332,6 +332,23 @@ fn landing_in_the_gap_has_no_landing_rate() {
     assert_eq!(down[0].data.get("verticalSpeedFpm"), None);
 }
 
+/// Seen with MSFS 2024: at 0, 90 and off the ground, engines and all.
+#[test]
+fn the_simulator_menu_starts_no_flight() {
+    let menu = SimSample { latitude: -0.0001, longitude: 90.0, altitude_ft: 228.0, altitude_agl_ft: 228.0, on_ground: false, ..base() };
+    let loading = SimSample { on_ground: false, ..base() };
+    let mut rec = FlightRecorder::default();
+    rec.set_start_on_connect(true);
+    for (i, s) in [vec![menu; 60], vec![loading; 5]].concat().into_iter().enumerate() {
+        assert!(rec.update(SimSample { time: T0 + i as i64 * 1000, ..s }).is_empty());
+        assert!(rec.start_now().is_empty(), "not by hand either");
+    }
+    // At the gate it does start.
+    rec.update(SimSample { time: T0 + 70_000, engines_running: false, ..base() });
+    assert!(rec.is_tracking());
+    assert_eq!(rec.summary().unwrap().started_at, T0 + 70_000);
+}
+
 #[test]
 fn the_simulator_menu_does_not_end_an_interrupted_flight() {
     let menu = SimSample { latitude: 0.0004, longitude: 0.014, ..base() };
@@ -365,4 +382,75 @@ fn a_whole_flight_survives_being_interrupted_anywhere() {
         assert!(near(s.takeoff_at, expected.takeoff_at) && near(s.landing_at, expected.landing_at), "part {part}");
         assert!((s.distance_nm - expected.distance_nm).abs() < 12.0, "part {part}: {} / {}", s.distance_nm, expected.distance_nm);
     }
+}
+
+/// Feeds samples one second apart, with room for pauses in between.
+struct Clock {
+    rec: FlightRecorder,
+    t: i64,
+}
+
+impl Clock {
+    fn fly(&mut self, seconds: i64, s: SimSample) {
+        for _ in 0..seconds {
+            self.t += 1000;
+            self.rec.update(SimSample { time: self.t, ..s.clone() });
+        }
+    }
+
+    /// Paused this long: X-Plane keeps sending samples, MSFS may send nothing at all.
+    fn pause(&mut self, seconds: i64, samples: bool) {
+        self.rec.set_paused(Some(self.t), self.t);
+        assert!(self.rec.is_paused());
+        if samples {
+            let s = SimSample { paused: true, ..self.rec.last_sample().unwrap().clone() };
+            self.fly(seconds, s);
+        } else {
+            self.t += seconds * 1000;
+        }
+        assert!(self.rec.is_paused());
+    }
+}
+
+#[test]
+fn a_pause_does_not_count_in_the_flight_time() {
+    let mut c = Clock { rec: FlightRecorder::default(), t: 1_700_000_000_000 };
+    c.fly(5, ground(0.0));
+    // Before the flight leaves the gate a pause does not matter.
+    c.pause(600, true);
+    c.fly(60, ground(15.0));
+    assert_eq!(c.rec.summary().unwrap().paused_ms, 0);
+    c.pause(100, false);
+    c.fly(60, air(3000.0, 1500.0));
+    let at = c.rec.summary().unwrap().distance_nm;
+    c.pause(1000, true);
+    c.fly(60, air(3000.0, 0.0));
+    let s = c.rec.summary().unwrap();
+    assert_eq!(s.distance_nm, at);
+    // Until the first sample after it, a second later.
+    assert!((1_100_000..=1_102_000).contains(&s.paused_ms), "{}", s.paused_ms);
+    assert!((1_000_000..=1_001_000).contains(&s.paused_air_ms), "{}", s.paused_air_ms);
+    assert_eq!(s.pause_started_at, None);
+
+    // Ended while paused: that pause does not count either.
+    c.pause(50, false);
+    let before = c.rec.summary().unwrap().paused_ms;
+    c.rec.finish(c.t);
+    assert_eq!(c.rec.summary().unwrap().paused_ms, before + 50_000);
+}
+
+#[test]
+fn a_pause_goes_on_while_the_app_is_away() {
+    let mut c = Clock { rec: FlightRecorder::default(), t: 1_700_000_000_000 };
+    c.fly(10, ground(15.0));
+    c.fly(60, air(9000.0, 0.0));
+    c.pause(10, true);
+    let saved = serde_json::to_string(&c.rec.snapshot().unwrap()).unwrap();
+    let mut rec = FlightRecorder::default();
+    rec.restore(serde_json::from_str(&saved).unwrap());
+    let mut c = Clock { rec, t: c.t + 3_600_000 };
+    c.fly(5, air(9000.0, 0.0));
+    let s = c.rec.summary().unwrap();
+    assert_eq!((s.status, s.untracked_ms), (FlightStatus::Active, 0));
+    assert!((3_610_000..=3_612_000).contains(&s.paused_ms), "{}", s.paused_ms);
 }

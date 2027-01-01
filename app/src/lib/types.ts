@@ -58,6 +58,12 @@ export interface Flight {
   landing_at: string | null;
   block_on_at: string | null;
   ended_at: string | null;
+  /** The simulator was paused this long since leaving the gate; not part of the flight time. */
+  paused_seconds?: number;
+  /** The part of it in the air. */
+  paused_air_seconds?: number;
+  /** Paused right now, since when. */
+  paused_since?: string | null;
   distance_nm: number;
   max_altitude_ft: number;
   fuel_used_kg: number | null;

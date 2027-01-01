@@ -214,6 +214,7 @@ export const SCREENS: { to: string; title: string; where: string; words: string 
   { to: "/settings/printer", title: "Printer and Stream Deck", where: "Settings", words: "papers print" },
   { to: "/settings/data", title: "Import and export", where: "Settings", words: "volanta csv data" },
   { to: "/settings/about", title: "Updates and about", where: "Settings", words: "version setup wizard credits" },
+  { to: "/settings/about?report", title: "Report a problem", where: "Settings", words: "bug report error crash help support feedback broken log" },
 ];
 
 const manages = (x: { to: string }) => x.to.startsWith("/addons");

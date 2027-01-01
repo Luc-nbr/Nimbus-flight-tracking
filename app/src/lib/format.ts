@@ -32,11 +32,14 @@ export function minutesBetween(a: string | null, b: string | null): number | nul
   return (new Date(b).getTime() - new Date(a).getTime()) / 60_000;
 }
 
-/** Block time if available, else time from start to end. */
-export function flightMinutes(f: Pick<Flight, "block_off_at" | "block_on_at" | "started_at" | "ended_at" | "last_update_at" | "status">): number | null {
+/** Block time if available, else time from start to end; without the time the simulator was paused. */
+export function flightMinutes(f: Pick<Flight, "block_off_at" | "block_on_at" | "started_at" | "ended_at" | "last_update_at" | "status" | "paused_seconds" | "paused_since">): number | null {
   const start = f.block_off_at ?? f.started_at;
   const end = f.block_on_at ?? f.ended_at ?? (f.status === "active" ? f.last_update_at : null);
-  return minutesBetween(start, end);
+  const all = minutesBetween(start, end);
+  if (all === null) return null;
+  const now = f.status === "active" && !f.block_on_at && f.paused_since ? Math.max(0, minutesBetween(f.paused_since, end) ?? 0) : 0;
+  return Math.max(0, all - (f.paused_seconds ?? 0) / 60 - now);
 }
 
 export function formatNumber(n: number | null | undefined, digits = 0): string {

@@ -1,6 +1,7 @@
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { BugReportHost } from "./components/BugReport";
 import { ConfirmHost } from "./components/ConfirmDialog";
 // Keeps the last errors on this device, also uncaught ones (lib/errorLog).
 import "./lib/errorLog";
@@ -50,6 +51,7 @@ import { preloadPlaces } from "./lib/addons";
 import { usePilotFlights } from "./lib/queries";
 import { useTick } from "./lib/useTick";
 import { useLiveFlight } from "./lib/liveFlight";
+import { useRemotePause } from "./lib/pause";
 
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: (e, q) => log("warn", "data", `${String(q.queryKey[0])} could not be loaded: ${describe(e)}`) }),
@@ -129,6 +131,8 @@ function Shell() {
   const { session, loading, profile } = useAuth();
   // On the web: the flight in progress on your PC.
   useLiveFlight(session?.user.id, profile?.simbrief_username);
+  // On the PC: pausing from the companion.
+  useRemotePause(session?.user.id);
   useLiftOff(!loading);
   usePrefs(); // units, time zone: formatters read the current preferences
 
@@ -187,6 +191,10 @@ export default function App() {
       <AuthProvider>
         <HashRouter>
           {/* Anything outside the screens (title bar, sidebar, the map itself): a message and Reload instead of a white window. */}
+          {/* Next to the app, not in it: also when the app itself is what crashed. */}
+          <ErrorBoundary label="bug report" silent>
+            <BugReportHost />
+          </ErrorBoundary>
           <ErrorBoundary label="app" fullScreen>
             <Shell />
             <ControlsVoice />

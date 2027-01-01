@@ -1,9 +1,11 @@
 import { appShell } from "../../lib/appShell";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { Logo } from "../../components/Logo";
 import { Button } from "../../components/ui";
 import { DEFAULT_ACCENT, DEFAULT_ACCENT2, setAccent, setAccent2 } from "../../lib/accent";
+import { openBugReport } from "../../lib/bugReport";
 import { openLink } from "../../lib/links";
 import { setLayer } from "../../lib/networks";
 import { resetPrefs, setPref, usePrefs } from "../../lib/prefs";
@@ -42,6 +44,14 @@ export function AboutPane() {
   useEffect(() => {
     if (update.state === "idle") void checkForUpdate();
   }, []);
+  const [params, setParams] = useSearchParams();
+  const report = params.has("report");
+  // From the search: straight to the report.
+  useEffect(() => {
+    if (!report) return;
+    openBugReport();
+    setParams({}, { replace: true });
+  }, [report, setParams]);
   const qc = useQueryClient();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -108,6 +118,12 @@ export function AboutPane() {
           <div className="mt-0.5 text-[12px] text-muted">Free flight tracking for MSFS and X-Plane. Open source under the MIT licence.</div>
         </div>
       </div>
+
+      <Group title="Something wrong?">
+        <Row label="Report a problem" hint="Choose what it is about and send it. Everything needed to look into it goes along by itself.">
+          <Button onClick={openBugReport}>Report a problem</Button>
+        </Row>
+      </Group>
 
       <Group title="Updates">
         {hasTracker ? (
@@ -212,7 +228,6 @@ export function AboutPane() {
         {link("Release notes", `${REPO_URL}/releases`)}
         {link("Privacy", `${WEB_URL}/privacy/`)}
         {link("Source code", REPO_URL)}
-        {link("Report a problem", `${REPO_URL}/issues/new`)}
       </Group>
 
       <Group title="Troubleshooting">
@@ -222,7 +237,7 @@ export function AboutPane() {
           </Button>
         </Row>
         {hasTracker && (
-          <Row label="Log file" hint="Everything Kronos Flight does on this PC, step by step. Something went wrong? Save a report and send it along. Passwords, sign-in keys and email addresses are left out.">
+          <Row label="Log file" hint="Everything Kronos Flight does on this PC, step by step. It goes along with a report. Passwords, sign-in keys and email addresses are left out.">
             <div className="flex items-center gap-2">
               <Button variant="ghost" onClick={() => void appShell.openLog().catch((e) => setMsg({ ok: false, text: String(e) }))}>
                 Open

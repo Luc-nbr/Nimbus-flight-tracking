@@ -37,6 +37,12 @@ export function Privacy() {
               Your profile and each flight can be <strong>public or private</strong>. Private flights are only visible to you. Friends and teams see what you share with them.
             </p>
           </Block>
+          <Block title="Problem reports">
+            <p>
+              Only when <strong>you</strong> send one: details of your PC and graphics card, the app's settings, your flight at that moment, the last errors and the app's log, linked to your
+              account. Passwords, sign-in keys and email addresses are taken out, and you can read everything before you send it. Reports are used to fix problems and deleted after 90 days.
+            </p>
+          </Block>
           <Block title="Where it is stored">
             <p>
               Accounts and flights are stored with <strong>Supabase</strong> in the European Union (Ireland). Installers are downloaded from <strong>GitHub</strong>. We do not use
@@ -51,7 +57,7 @@ export function Privacy() {
           </Block>
           <Block title="Deleting your data">
             <p>
-              You can delete your account at any time under <strong>Settings → Account → Delete account</strong>. This removes your profile, all your flights and positions, your screenshots,
+              You can delete your account at any time under <strong>Settings → Account → Delete account</strong>. This removes your profile, all your flights and positions, your screenshots, your problem reports,
               friendships, team memberships and the teams you created.
             </p>
           </Block>

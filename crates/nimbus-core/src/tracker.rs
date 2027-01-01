@@ -172,6 +172,7 @@ enum Command {
     CancelStart,
     HoldRecording(bool),
     EndFlight(oneshot::Sender<Result<(), String>>),
+    Pause(bool, oneshot::Sender<Result<(), String>>),
     Shutdown(oneshot::Sender<bool>),
 }
 
@@ -230,6 +231,7 @@ impl Tracker {
             positions: Vec::new(),
             live_dirty: false,
             sims_cancel: CancellationToken::new(),
+            msfs_pause: None,
             demo_cancel: None,
             ai_traffic: Vec::new(),
             ai_traffic_at: None,
@@ -316,6 +318,14 @@ impl Tracker {
         rx.await.unwrap_or_else(|_| Err("The tracker is not running.".into()))
     }
 
+    /// Pause the simulator where it is (the active pause in MSFS), or let it fly on.
+    /// The status says so once the simulator did it.
+    pub async fn set_paused(&self, on: bool) -> Result<(), String> {
+        let (tx, rx) = oneshot::channel();
+        self.cmd.send(Command::Pause(on, tx)).await.map_err(|_| "The tracker is not running.".to_string())?;
+        rx.await.unwrap_or_else(|_| Err("The tracker is not running.".into()))
+    }
+
     /// The app closes: keep the flight in progress for the next run (or end it, when
     /// that is switched off) and wait (up to 15 s) for uploads to finish.
     /// Returns false when some uploads are still queued (they are kept on disk).
@@ -346,6 +356,8 @@ struct Runtime {
     positions: Vec<Value>,
     live_dirty: bool,
     sims_cancel: CancellationToken,
+    /// Turns the active pause of MSFS on and off.
+    msfs_pause: Option<mpsc::UnboundedSender<bool>>,
     demo_cancel: Option<CancellationToken>,
     ai_traffic: Vec<AiAircraft>,
     ai_traffic_at: Option<i64>,
@@ -382,6 +394,9 @@ fn summary_row(s: &FlightSummary) -> Value {
         "landing_bank_deg": s.landing_bank_deg,
         "landing_speed_kt": s.landing_speed_kt,
         "bounces": s.bounces,
+        "paused_seconds": (s.paused_ms as f64 / 1000.0).round() as i64,
+        "paused_air_seconds": (s.paused_air_ms as f64 / 1000.0).round() as i64,
+        "paused_since": iso(s.pause_started_at),
     })
 }
 
@@ -406,11 +421,14 @@ impl Runtime {
         }
         let msfs_possible = cfg!(windows) || !s.msfs_host.is_empty();
         if matches!(s.sim, SimSelection::Msfs) || (s.sim == SimSelection::Auto && msfs_possible) {
+            let (pause_tx, pause_rx) = mpsc::unbounded_channel();
+            self.msfs_pause = Some(pause_tx);
+            let s = &self.settings;
             let opts = MsfsOptions {
                 host: (!s.msfs_host.is_empty()).then(|| s.msfs_host.clone()),
                 port: Some(s.msfs_port),
             };
-            tokio::spawn(simconnect::run(opts, tx.clone(), self.sims_cancel.clone()));
+            tokio::spawn(simconnect::run(opts, tx.clone(), pause_rx, self.sims_cancel.clone()));
         }
     }
 
@@ -521,6 +539,9 @@ impl Runtime {
                         };
                         let _ = reply.send(r);
                     }
+                    Command::Pause(on, reply) => {
+                        let _ = reply.send(self.set_paused(on).await);
+                    }
                     Command::Shutdown(done) => {
                         self.sims_cancel.cancel();
                         if let Some(c) = self.demo_cancel.take() { c.cancel(); }
@@ -550,6 +571,33 @@ impl Runtime {
                 _ = si_tick.tick(), if self.active_sim.is_some_and(|s| s != SimName::Replay) => {
                     self.say_intentions = crate::sayintentions::probe(&si_http).await;
                 }
+            }
+        }
+    }
+
+    async fn set_paused(&mut self, on: bool) -> Result<(), String> {
+        let done = match self.active_sim {
+            None => return Err("The simulator is not running.".into()),
+            Some(SimName::Replay) => return Err("The demo flight cannot be paused.".into()),
+            Some(SimName::Msfs) => self.msfs_pause.as_ref().is_some_and(|p| p.send(on).is_ok()),
+            Some(SimName::Xplane) => xplane::set_paused(&self.settings.xplane_host, self.settings.xplane_port, on).await.is_ok(),
+        };
+        if !done {
+            return Err("The simulator does not listen.".into());
+        }
+        self.log(if on { "Asked the simulator to pause." } else { "Asked the simulator to fly on." });
+        Ok(())
+    }
+
+    /// The pause as the recorder has it now, in the flight that is shown and sent.
+    fn show_pause(&mut self) {
+        if let (Some(f), Some(s)) = (self.flight.as_mut(), self.recorder.summary()) {
+            let was = f.summary.as_ref().and_then(|x| x.pause_started_at);
+            f.summary = Some(s.clone());
+            self.live_dirty = true;
+            let is = s.pause_started_at;
+            if was.is_some() != is.is_some() {
+                self.log(if is.is_some() { "Paused: the flight time stands still." } else { "No longer paused." });
             }
         }
     }
@@ -732,6 +780,13 @@ impl Runtime {
                     self.ai_traffic_at = Some(now_ms());
                 }
             }
+            SimMessage::Paused { sim, since } => {
+                if self.active_sim == Some(sim) && self.recorder.is_tracking() && !self.recorder.is_interrupted() {
+                    self.recorder.set_paused(since, now_ms());
+                    self.show_pause();
+                    self.publish().await;
+                }
+            }
             SimMessage::Sample { sim, sample } => {
                 if self.active_sim.is_none() {
                     self.active_sim = Some(sim);
@@ -746,11 +801,13 @@ impl Runtime {
                     return; // still loading, in the menu or paused: not back in the flight yet
                 }
                 if let Some(since) = self.flight.as_mut().and_then(|f| f.paused_at.take()) {
+                    let untracked = |s: Option<&FlightSummary>| s.map_or(0, |s| s.untracked_ms);
+                    let counted = untracked(self.recorder.summary()) > untracked(self.flight.as_ref().and_then(|f| f.summary.as_ref()));
                     if let Some(f) = self.flight.as_mut() {
                         f.waits_until = None;
                     }
                     let minutes = (sample.time - since + 30_000) / 60_000;
-                    self.log(format!("Back in the flight: it carries on, with the {minutes} min in between counted."));
+                    self.log(format!("Back in the flight: it carries on, with the {minutes} min in between {}.", if counted { "counted" } else { "left out, it was paused" }));
                 }
                 // Start pressed before the simulator ran: start now that it does, once
                 // the aircraft is known (its registration goes on the flight), or
@@ -768,10 +825,9 @@ impl Runtime {
                         }
                     }
                 }
+                self.show_pause();
                 if let Some(f) = self.flight.as_mut() {
-                    f.summary = self.recorder.summary().cloned();
                     f.sample = Some(sample);
-                    self.live_dirty = true;
                 }
             }
         }
@@ -881,7 +937,8 @@ impl Runtime {
     }
 
     async fn push_live(&mut self) {
-        if !self.live_dirty {
+        // Paused nothing changes, but the flight is still there.
+        if !self.live_dirty && !(self.recorder.is_paused() && self.active_sim.is_some()) {
             return;
         }
         self.live_dirty = false;

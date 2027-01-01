@@ -76,6 +76,13 @@ if (typeof window !== "undefined") {
   }, REPEAT_MS);
 }
 
+/** The last lines of this window, without what lets somebody in or says who they are (in the desktop app logfile.rs does that). */
+export function recentLog(): string {
+  return withoutSecrets(recent.map((e) => `${new Date(e.time).toISOString()}  ${e.level.toUpperCase().padEnd(5)}  ${e.area}  ${e.message}`).join("\n"));
+}
+
+export const withoutSecrets = (text: string) => text.replace(/\b(eyJ|sb_secret)[\w.-]{14,}/g, "[token]").replace(/[\w.+%-]+@[\w-]+(\.[\w-]+)+/g, "[email]");
+
 /** Anything that was thrown or logged, as text. */
 export function describe(e: unknown): string {
   if (e instanceof Error) return e.stack?.includes(e.message) ? e.stack : `${e.name}: ${e.message}\n${e.stack ?? ""}`;

@@ -174,6 +174,8 @@ pub enum SimMessage {
     Disconnected { sim: SimName, reason: String },
     Aircraft { sim: SimName, info: AircraftInfo },
     Sample { sim: SimName, sample: SimSample },
+    /// The simulator stands still since then (Unix ms), or runs again (None).
+    Paused { sim: SimName, since: Option<i64> },
     /// Full list of other aircraft around the user, replacing the previous one.
     Traffic { sim: SimName, aircraft: Vec<AiAircraft> },
 }

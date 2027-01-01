@@ -55,6 +55,10 @@ export interface FlightSummary {
   bounces: number;
   /** Part of the flight nobody tracked (the app or the simulator was gone), in ms; it counts in the times. */
   untrackedMs?: number;
+  /** The simulator was paused this long since leaving the gate, in ms; it does not count in the flight time. */
+  pausedMs?: number;
+  /** Paused right now, since when (Unix ms); not in pausedMs yet. */
+  pauseStartedAt?: number | null;
 }
 
 export interface FlightPlan {
@@ -276,6 +280,8 @@ export const tracker = {
   cancelStart: () => invoke<void>("cancel_start"),
   /** Fly without the logbook: no flight starts until the pilot starts one or the simulator closes. */
   holdRecording: (on: boolean) => invoke<void>("hold_recording", { on }),
+  /** Pause the simulator (the active pause in MSFS), or let it fly on. The status follows once it did. */
+  setPaused: (on: boolean) => invoke<void>("set_paused", { on }),
   /** End the flight in progress now: completed when it has landed, else aborted. */
   endFlight: () => invoke<void>("end_flight"),
   fetchSimbrief: async (username: string): Promise<FlightPlan | null> => {

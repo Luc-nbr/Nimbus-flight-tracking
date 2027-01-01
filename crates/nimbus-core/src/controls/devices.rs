@@ -3,6 +3,7 @@
 //! It gives all buttons of a device, where the older ways stop at 32.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -189,12 +190,72 @@ impl State {
     }
 }
 
-#[cfg(windows)]
-pub use windows::listen;
+type Listener = Box<dyn FnMut(Event) + Send>;
 
-/// Listening to devices only exists on Windows.
-#[cfg(not(windows))]
-pub fn listen(_on: impl FnMut(Event) + Send + 'static) {}
+/// Windows sends the input of a kind of device to one window per program, so
+/// there is one listener for all of Kronos Flight, that passes everything on.
+#[derive(Default)]
+struct Hub {
+    listeners: Vec<Listener>,
+    /// How everything is now, for who comes later.
+    devices: Option<Vec<Device>>,
+    down: Vec<Input>,
+    axes: Vec<(Input, f64)>,
+}
+
+impl Hub {
+    fn join(&mut self, mut on: Listener) {
+        if let Some(list) = &self.devices {
+            on(Event::Devices(list.clone()));
+            for input in &self.down {
+                on(Event::Button { input: input.clone(), down: true, first: true });
+            }
+            for (input, value) in &self.axes {
+                on(Event::Axis { input: input.clone(), value: *value });
+            }
+        }
+        self.listeners.push(on);
+    }
+
+    fn tell(&mut self, e: Event) {
+        match &e {
+            Event::Devices(list) => {
+                let there = |i: &Input| list.iter().any(|d| d.key == i.device);
+                self.down.retain(there);
+                self.axes.retain(|(i, _)| there(i));
+                self.devices = Some(list.clone());
+            }
+            Event::Button { input, down, .. } => {
+                self.down.retain(|i| i != input);
+                if *down {
+                    self.down.push(input.clone());
+                }
+            }
+            Event::Axis { input, value } => match self.axes.iter_mut().find(|(i, _)| i == input) {
+                Some(a) => a.1 = *value,
+                None => self.axes.push((input.clone(), *value)),
+            },
+            _ => {}
+        }
+        for on in &mut self.listeners {
+            on(e.clone());
+        }
+    }
+}
+
+static HUB: Mutex<Hub> = Mutex::new(Hub { listeners: Vec::new(), devices: None, down: Vec::new(), axes: Vec::new() });
+
+/// Hear of every device and everything it does, for as long as the program
+/// runs. Who comes later first gets how everything is. `on` is called on the
+/// thread that listens: it must be quick. Only Windows has devices.
+pub fn listen(on: impl FnMut(Event) + Send + 'static) {
+    static START: std::sync::Once = std::sync::Once::new();
+    HUB.lock().unwrap_or_else(|e| e.into_inner()).join(Box::new(on));
+    START.call_once(|| {
+        #[cfg(windows)]
+        windows::listen(|e| HUB.lock().unwrap_or_else(|e| e.into_inner()).tell(e));
+    });
+}
 
 #[cfg(windows)]
 mod windows {
@@ -464,10 +525,12 @@ mod windows {
                 RegisterClassW(&class);
                 let hwnd = CreateWindowExW(0, name.as_ptr(), name.as_ptr(), 0, 0, 0, 0, 0, HWND_MESSAGE, null_mut(), class.hInstance, null());
                 if hwnd.is_null() {
+                    log::error!("No window to listen to joysticks with: {}", std::io::Error::last_os_error());
                     return;
                 }
                 let want = [4u16, 5, 8].map(|usage| RAWINPUTDEVICE { usUsagePage: 1, usUsage: usage, dwFlags: RIDEV_INPUTSINK | RIDEV_DEVNOTIFY, hwndTarget: hwnd });
                 if RegisterRawInputDevices(want.as_ptr(), want.len() as u32, size_of::<RAWINPUTDEVICE>() as u32) == 0 {
+                    log::error!("Windows does not pass on the joysticks: {}", std::io::Error::last_os_error());
                     return;
                 }
             }
@@ -523,6 +586,38 @@ mod tests {
 
     fn buttons(e: Vec<Event>) -> Vec<(String, bool, bool)> {
         e.into_iter().filter_map(|e| if let Event::Button { input, down, first } = e { Some((input.control, down, first)) } else { None }).collect()
+    }
+
+    #[test]
+    fn who_comes_later_hears_how_it_is() {
+        let heard = || {
+            let list = std::sync::Arc::new(Mutex::new(Vec::new()));
+            let to = list.clone();
+            (list, Box::new(move |e| to.lock().unwrap().push(e)) as Listener)
+        };
+        let input = |device: &str, control: &str| Input { device: device.into(), control: control.into() };
+        let stick = Device { key: "044F:0402".into(), ..Default::default() };
+        let mut hub = Hub::default();
+        let (one, on) = heard();
+        hub.join(on);
+        assert!(one.lock().unwrap().is_empty());
+        hub.tell(Event::Devices(vec![stick.clone()]));
+        for (control, down) in [("b1", true), ("b2", true), ("b1", false)] {
+            hub.tell(Event::Button { input: input(&stick.key, control), down, first: false });
+        }
+        hub.tell(Event::Axis { input: input(&stick.key, "x"), value: 0.2 });
+        hub.tell(Event::Axis { input: input(&stick.key, "x"), value: 0.4 });
+        let (two, on) = heard();
+        hub.join(on);
+        assert_eq!(*two.lock().unwrap(), [
+            Event::Devices(vec![stick.clone()]),
+            Event::Button { input: input(&stick.key, "b2"), down: true, first: true },
+            Event::Axis { input: input(&stick.key, "x"), value: 0.4 },
+        ]);
+        // Unplugged: nothing of it is left.
+        hub.tell(Event::Devices(Vec::new()));
+        assert_eq!((one.lock().unwrap().len(), two.lock().unwrap().len()), (7, 4));
+        assert!(hub.down.is_empty() && hub.axes.is_empty());
     }
 
     #[test]

@@ -124,12 +124,12 @@ Eigen commands hebben geen aparte permission nodig, want ze zijn geregistreerd i
 
 | Groep | Commands |
 | --- | --- |
-| Tracker | `tracker_status`, `set_session`, `clear_session`, `get_settings`, `save_settings`, `start_demo`, `stop_demo`, `start_flight`, `end_flight` |
+| Tracker | `tracker_status`, `set_session`, `clear_session`, `get_settings`, `save_settings`, `start_demo`, `stop_demo`, `start_flight`, `end_flight`, `set_paused` (actieve pauze in MSFS via `PAUSE_SET`, pauze in X-Plane; de companion vraagt erom via de tabel `remote_commands`, zie `lib/pause.ts`) |
 | SimBrief | `fetch_simbrief`, `import_simbrief` (via Rust, omdat SimBrief geen CORS-headers stuurt) |
 | Inloggen | `oauth_start`, `oauth_finish` |
 | Screenshots | `screenshot_folders`, `find_screenshots`, `read_screenshot` (leest alleen uit bewaakte mappen) |
 | Printer | `printer_settings`, `printer_save_settings`, `printer_set_simbrief`, `printer_list`, `printer_preview`, `printer_print`, `printer_sample`, `printer_print_sample`, `printer_test`, `printer_open_logos`, `streamdeck_install` |
-| Desktop | `app_settings`, `app_save_settings`, `open_log_file`, `app_log` (regels van het venster, `lib/log.ts`), `save_log_report` (alles voor een foutmelding in één bestand), `save_text_file` |
+| Desktop | `app_settings`, `app_save_settings`, `open_log_file`, `app_log` (regels van het venster, `lib/log.ts`), `save_log_report` (alles voor een foutmelding in één bestand), `bug_report` (gegevens en log voor een bugreport; gaat via `lib/bugReport.ts` naar de tabel `bug_reports`, te lezen met `scripts/bug-reports.mjs`), `save_text_file` |
 | Cabin PA (`omroep.rs`) | `omroep_load_config`, `omroep_save_config`, `omroep_import_sound`, `omroep_read_sound`, `omroep_delete_sound`, `omroep_open_folder`, `omroep_reset_flight`, `omroep_phase`, `omroep_joy_devices`. Events: `omroep://trigger`, `omroep://telemetry`, `omroep://joy-devices`, `omroep://joy-button` |
 
 ### Bestanden op schijf
@@ -157,7 +157,7 @@ De engine bevat geen GUI-code. Zowel de Tauri-app als `src/bin/headless.rs` stur
 | `simconnect/` | Eigen SimConnect-protocol over TCP (MSFS 2020/2024), zonder SDK-DLL |
 | `xplane.rs` | X-Plane 11/12 via UDP-datarefs (poort 49000) |
 | `replay.rs` | Demovlucht / replay als nep-simulator |
-| `crates/omroep-core` | Cabin PA: fase-engine (samples → omroepmomenten) en joystick-lezer (WinMM). Krijgt elke sample via `Tracker::subscribe_samples` |
+| `crates/omroep-core` | Cabin PA: fase-engine (samples → omroepmomenten) en joystick-knoppen (via `controls/devices` van nimbus-core, Raw Input; niet via WinMM, dat liet het programma crashen). Krijgt elke sample via `Tracker::subscribe_samples` |
 | `uploader.rs`, `supabase.rs` | REST-calls naar Supabase met de sessie van de UI; wachtrij die bestand is tegen offline gaan |
 | `simbrief.rs` | Laatste OFP ophalen en omzetten (route, SID/STAR, T/C, T/D, schema) |
 | `receipts/` | Bonprinter: documenten (loadsheet, OFP, takeoff, ATIS, landing), ESC/POS, Windows-printers (GDI/raw), stijlen, weer |
